@@ -703,7 +703,10 @@ async fn refresh_news_sentiment(
     instrument_key: String,
 ) -> CmdResult<Vec<StoredNewsSentiment>> {
     let iid = InstrumentId::parse_canonical(&instrument_key)?;
-    engine.refresh_news_sentiment(&iid).await.map_err(Into::into)
+    engine
+        .refresh_news_sentiment(&iid)
+        .await
+        .map_err(Into::into)
 }
 
 #[tauri::command]

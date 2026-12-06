@@ -1144,8 +1144,7 @@ impl SqliteResearchStore {
         let lim = limit.clamp(1, 100) as i64;
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<StoredNewsSentiment> {
             let tags_raw: String = r.get(10)?;
-            let instrument_tags: Vec<String> =
-                serde_json::from_str(&tags_raw).unwrap_or_default();
+            let instrument_tags: Vec<String> = serde_json::from_str(&tags_raw).unwrap_or_default();
             let doc_id: String = r.get(0)?;
             let doc = NewsDocument {
                 id: doc_id.clone(),
@@ -1163,7 +1162,9 @@ impl SqliteResearchStore {
             let sent_model: Option<String> = r.get(11)?;
             let sentiment = match sent_model {
                 Some(model_version) => {
-                    let spans_raw: String = r.get::<_, Option<String>>(15)?.unwrap_or_else(|| "[]".into());
+                    let spans_raw: String = r
+                        .get::<_, Option<String>>(15)?
+                        .unwrap_or_else(|| "[]".into());
                     let evidence_spans: Vec<String> =
                         serde_json::from_str(&spans_raw).unwrap_or_default();
                     Some(SentimentRecord {
@@ -1171,7 +1172,9 @@ impl SqliteResearchStore {
                         model_version,
                         score: r.get::<_, Option<f64>>(12)?.unwrap_or(0.0),
                         uncertainty: r.get::<_, Option<f64>>(13)?.unwrap_or(1.0),
-                        language: r.get::<_, Option<String>>(14)?.unwrap_or_else(|| doc.language.clone()),
+                        language: r
+                            .get::<_, Option<String>>(14)?
+                            .unwrap_or_else(|| doc.language.clone()),
                         evidence_spans,
                     })
                 }

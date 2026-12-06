@@ -25,8 +25,8 @@ use market_plus_indicators::{
 use market_plus_market_data::{
     validate_readonly_provider_key, BinanceProvider, CancellationRegistry, EventBus,
     FearGreedPoint, FxProvider, GateDerivativesProvider, GateSpotProvider, IdxAdapter,
-    InMemorySecretStore, IndodaxProvider, KlineStreamMessage, NewsSentimentFeed,
-    StreamKlineUpdate, TwelveDataFxProvider, YahooPublicProvider,
+    InMemorySecretStore, IndodaxProvider, KlineStreamMessage, NewsSentimentFeed, StreamKlineUpdate,
+    TwelveDataFxProvider, YahooPublicProvider,
 };
 use market_plus_ml::{train_and_evaluate_baseline, ModelCard};
 use market_plus_patterns::{
@@ -2083,21 +2083,17 @@ impl MarketPlusEngine {
             .strip_suffix(&instrument_id.quote_currency)
             .unwrap_or(&instrument_id.symbol)
             .to_lowercase();
-        let inst_name_token = self
-            .store
-            .list_instruments(None)
-            .ok()
-            .and_then(|list| {
-                list.into_iter()
-                    .find(|i| i.id == *instrument_id)
-                    .and_then(|i| {
-                        i.name
-                            .split(['/', '(', ' '])
-                            .next()
-                            .map(|w| w.trim().to_lowercase())
-                            .filter(|w| w.len() >= 3)
-                    })
-            });
+        let inst_name_token = self.store.list_instruments(None).ok().and_then(|list| {
+            list.into_iter()
+                .find(|i| i.id == *instrument_id)
+                .and_then(|i| {
+                    i.name
+                        .split(['/', '(', ' '])
+                        .next()
+                        .map(|w| w.trim().to_lowercase())
+                        .filter(|w| w.len() >= 3)
+                })
+        });
 
         let mut any_ok = false;
         let mut last_err: Option<MarketError> = None;
@@ -2107,14 +2103,12 @@ impl MarketPlusEngine {
                     any_ok = true;
                     for mut doc in items {
                         if require_match {
-                            let haystack = format!("{} {}", doc.title, doc.summary_text).to_lowercase();
-                            let has_word = haystack
-                                .split(|c: char| !c.is_alphanumeric())
-                                .any(|w| {
+                            let haystack =
+                                format!("{} {}", doc.title, doc.summary_text).to_lowercase();
+                            let has_word =
+                                haystack.split(|c: char| !c.is_alphanumeric()).any(|w| {
                                     w == base_token
-                                        || inst_name_token
-                                            .as_ref()
-                                            .is_some_and(|n| w == n.as_str())
+                                        || inst_name_token.as_ref().is_some_and(|n| w == n.as_str())
                                 });
                             if !has_word {
                                 continue;
@@ -2139,7 +2133,9 @@ impl MarketPlusEngine {
                 Err(err) => last_err = Some(err),
             }
         }
-        let stored = self.store.list_documents_with_sentiment(Some(&canonical), 20)?;
+        let stored = self
+            .store
+            .list_documents_with_sentiment(Some(&canonical), 20)?;
         if !any_ok && stored.is_empty() {
             if let Some(err) = last_err {
                 return Err(err);
@@ -2305,17 +2301,28 @@ mod tests {
             .store
             .search_evidence("bitcoin inflow", Some(&btc.canonical_key()), now, 5)
             .unwrap();
-        assert!(fts_hits.iter().any(|item| item.evidence_id == "news-btc-offline-1"));
+        assert!(fts_hits
+            .iter()
+            .any(|item| item.evidence_id == "news-btc-offline-1"));
 
         let sig = engine
-            .evaluate_signal(&btc, Interval::D1, &StrategySpec::default(), None, 7 * 86_400_000)
+            .evaluate_signal(
+                &btc,
+                Interval::D1,
+                &StrategySpec::default(),
+                None,
+                7 * 86_400_000,
+            )
             .unwrap();
         let fallback = market_plus_retrieval::deterministic_grounded_fallback(
             "2026-12-06T00:00:00Z",
             &sig,
             &fts_hits,
         );
-        assert!(fallback.evidence_ids.iter().any(|id| id == "news-btc-offline-1"));
+        assert!(fallback
+            .evidence_ids
+            .iter()
+            .any(|id| id == "news-btc-offline-1"));
 
         // Guaranteed offline client abstains honestly and keeps deterministic indicators authoritative
         let offline_client = OllamaClient::new("http://127.0.0.1:1", "gemma4:e2b");

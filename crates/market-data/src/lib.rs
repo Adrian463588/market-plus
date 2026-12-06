@@ -254,10 +254,19 @@ pub struct StreamKlineUpdate {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KlineStreamMessage {
-    Connected { reconnected: bool },
+    Connected {
+        reconnected: bool,
+    },
     Tick(StreamKlineUpdate),
-    Gap { expected_open_ts: i64, got_open_ts: i64 },
-    Reconnecting { attempt: u32, wait_ms: u64, reason: String },
+    Gap {
+        expected_open_ts: i64,
+        got_open_ts: i64,
+    },
+    Reconnecting {
+        attempt: u32,
+        wait_ms: u64,
+        reason: String,
+    },
 }
 
 /// Detects skipped kline intervals between successive stream packets.
@@ -1139,7 +1148,8 @@ impl BinanceProvider {
                             }
                             Ok(Some(Err(err))) => {
                                 if let Some(tx) = &updates {
-                                    let wait_ms = compute_reconnect_backoff_ms(attempt, 500, 30_000);
+                                    let wait_ms =
+                                        compute_reconnect_backoff_ms(attempt, 500, 30_000);
                                     let _ = tx.send(KlineStreamMessage::Reconnecting {
                                         attempt,
                                         wait_ms,
@@ -3684,8 +3694,12 @@ mod tests {
         });
         let received_ts = 1700000040001;
         let update = BinanceProvider::parse_stream_kline(
-            &symbol, Interval::M1, &packet.to_string(), received_ts,
-        ).unwrap();
+            &symbol,
+            Interval::M1,
+            &packet.to_string(),
+            received_ts,
+        )
+        .unwrap();
         assert_eq!(update.event_ts, 1700000040000);
         assert_eq!(update.bar.received_ts, received_ts);
         assert_eq!(update.bar.close, Decimal::from(102));
@@ -3694,25 +3708,40 @@ mod tests {
 
         packet["k"]["x"] = true.into();
         let closed = BinanceProvider::parse_stream_kline(
-            &symbol, Interval::M1, &packet.to_string(), received_ts,
-        ).unwrap();
+            &symbol,
+            Interval::M1,
+            &packet.to_string(),
+            received_ts,
+        )
+        .unwrap();
         assert!(closed.bar.is_final);
         assert!(BinanceProvider::parse_stream_kline(
-            &symbol, Interval::M5, &packet.to_string(), received_ts,
-        ).is_err());
+            &symbol,
+            Interval::M5,
+            &packet.to_string(),
+            received_ts,
+        )
+        .is_err());
         packet["k"]["s"] = "ETHUSDT".into();
         assert!(BinanceProvider::parse_stream_kline(
-            &symbol, Interval::M1, &packet.to_string(), received_ts,
-        ).is_err());
+            &symbol,
+            Interval::M1,
+            &packet.to_string(),
+            received_ts,
+        )
+        .is_err());
     }
 
     #[test]
     fn binance_stream_rejects_malformed_and_ohlc_violating_packets() {
         let symbol = InstrumentId::new("BINANCE", "SOLUSDT", AssetClass::Crypto, "USDT").unwrap();
-        assert!(
-            BinanceProvider::parse_stream_kline(&symbol, Interval::M1, "not-json", 1_700_000_000_000)
-                .is_err()
-        );
+        assert!(BinanceProvider::parse_stream_kline(
+            &symbol,
+            Interval::M1,
+            "not-json",
+            1_700_000_000_000
+        )
+        .is_err());
         let invalid_ohlc = serde_json::json!({
             "e": "kline", "E": 1700000040000_i64, "s": "SOLUSDT",
             "k": {
