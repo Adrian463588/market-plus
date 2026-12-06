@@ -4,6 +4,15 @@ members = [
     "crates/domain",
     "crates/storage",
     "crates/market-data",
+    "crates/indicators",
+    "crates/patterns",
+    "crates/fundamentals",
+    "crates/flow",
+    "crates/strategy",
+    "crates/backtest",
+    "crates/risk",
+    "crates/ml",
+    "crates/retrieval",
     "crates/application",
 ]
 

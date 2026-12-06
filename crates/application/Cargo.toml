@@ -8,10 +8,18 @@ authors.workspace = true
 market-plus-domain = { path = "../domain" }
 market-plus-storage = { path = "../storage" }
 market-plus-market-data = { path = "../market-data" }
+market-plus-indicators = { path = "../indicators" }
+market-plus-patterns = { path = "../patterns" }
+market-plus-fundamentals = { path = "../fundamentals" }
+market-plus-flow = { path = "../flow" }
+market-plus-strategy = { path = "../strategy" }
+market-plus-backtest = { path = "../backtest" }
+market-plus-risk = { path = "../risk" }
+market-plus-ml = { path = "../ml" }
+market-plus-retrieval = { path = "../retrieval" }
 rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
-uuid.workspace = true
 tokio.workspace = true
 tracing.workspace = true
