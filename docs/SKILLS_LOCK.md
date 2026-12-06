@@ -1,17 +1,19 @@
 # Skills, Methodologies & Tooling Lock
 
-Verified on 2026-12-06 in local execution environment (`AGENTS.md` / `SKILLS.md` governance).
+Verified on `2026-12-06` in local execution environment (`AGENTS.md`, `SKILLS.md`, and `03_SKILLS_AND_TOOLS.md` governance).
 
-| Tool / Skill | Source / Version | License | Touches | Status | Reason |
-|---|---|---|---|---|---|
-| `figcraft-cli` | `D:\ArtCraft\FigCraft\figcraft-cli.exe` (`0.19.0`, ArtCraft) | Commercial / Local CLI | Filesystem (`design/`) | **APPROVED** | Design tokens, `.figcraft` wireframes/hi-fi, SVG/PNG exports |
-| `figcraft-mcp-design` | `C:\Users\HP OMEN\.gemini\config\skills\figcraft-mcp-design\SKILL.md` | Local Skill | Design files | **APPROVED** | Spec -> Canvas -> QA -> Code contract |
-| `andrej-karpathy` | `C:\Users\HP OMEN\.gemini\config\skills\andrej-karpathy\SKILL.md` | Local Skill | Code edits | **APPROVED** | Surgical changes, simplicity, explicit verification |
-| `test-driven-development` | `C:\Users\HP OMEN\.gemini\config\skills\test-driven-development\SKILL.md` | Local Skill | Rust/TS/Kotlin tests | **APPROVED** | RED-GREEN-REFACTOR test-first workflow |
-| `systematic-debugging` | `C:\Users\HP OMEN\.gemini\config\skills\systematic-debugging\SKILL.md` | Local Skill | Diagnostics & fixes | **APPROVED** | Root-cause analysis before patching |
-| `verification-before-completion` | `C:\Users\HP OMEN\.gemini\config\skills\verification-before-completion\SKILL.md` | Local Skill | CLI/UI/Device checks | **APPROVED** | Evidence-gated completion checks |
-| `web-design-guidelines` / `frontend-design` | `C:\Users\HP OMEN\.gemini\config\skills\` | Local Skills | `apps/desktop/ui` | **APPROVED** | WCAG 2.2 AA & calm pastel anti-slop UI review |
-| `android-jetpack-compose-expert` / `edge-to-edge` | `C:\Users\HP OMEN\.gemini\config\skills\` | Local Skills | `apps/mobile` | **APPROVED** | Material 3 Compose, insets, 48dp touch targets |
-| `ollama` | `ollama.exe` (`gemma4:e2b`, `gemma4:e4b`) | Apache-2.0 / Gemma Terms | Local HTTP `127.0.0.1:11434` | **APPROVED** | Optional offline explanation narrative (deterministic Rust owns all numbers) |
-| `rtk` | `C:\Users\HP OMEN\.local\bin\rtk.exe` | MIT / Apache-2.0 | Shell wrapper | **APPROVED** | Compact test/git output filtering |
-| Unresolved external skills (Graphify, Taste, Unslop, Humanizer) | Unverified external references | N/A | N/A | **DISABLED** | Not verified in local workspace; fallback to manual design/copy rubric |
+| Name | Upstream / Source | Pinned Revision / Version | License | Host Compatibility | Scope / Permissions | Stage | Invocation / Evidence | Status |
+|---|---|---|---|---|---|---|---|---|
+| Spec Kit / OpenSpec style ledger | Existing repo `PRD.md`, `ROADMAP.md`, `docs/STATE.md`, `docs/EXECUTION_LEDGER.md` | Repo `main@3f777f2` | Repo-local | Windows + Git | Docs read/write | Phase 0, 2, 5 | Retained existing workflow instead of adding duplicate frameworks | **used** |
+| `figcraft-cli` | `D:\ArtCraft\FigCraft\figcraft-cli.exe` | `0.19.0` | Commercial / Local CLI | Windows | Read/write `design/` | Design tokens & icon source | `design/figcraft/*.figcraft`, `design/exports/app-icon.png` | **used** |
+| `andrej-karpathy` | `C:\Users\HP OMEN\.gemini\config\skills\andrej-karpathy\SKILL.md` | Local pinned | MIT (community adaptation) | Windows host | Prompt guidance | Phase 3 implementation & review | Surgical diffs across Rust/TS/Kotlin | **used** |
+| `test-driven-development` | `C:\Users\HP OMEN\.gemini\config\skills\test-driven-development\SKILL.md` | Local pinned | MIT | Windows host | Code & test files | Phase 3 (`StateTests.kt`, `reconciliation_and_recovery.rs`, `App.test.tsx`) | Red-green-refactor unit & integration gates | **used** |
+| `systematic-debugging` | `C:\Users\HP OMEN\.gemini\config\skills\systematic-debugging\SKILL.md` | Local pinned | MIT | Windows host | Diagnostics & targeted patches | Phase 0–3 | Root-cause analysis on `/favicon.ico` console error & `act(...)` warnings | **used** |
+| `verification-before-completion` | `C:\Users\HP OMEN\.gemini\config\skills\verification-before-completion\SKILL.md` | Local pinned | MIT | Windows host | Command & device gates | Phase 4–5 | Cargo/Gradle/Playwright/NSIS/S20 Ultra exit gates | **used** |
+| `web-design-guidelines` / `frontend-design` | `C:\Users\HP OMEN\.gemini\config\skills\` | Local pinned | Apache-2.0 | Windows host | `apps/desktop/ui` | Phase 3–4 desktop polish | Playwright `1440px`/`1366px`/`1024px`, `reduced-motion`, 0 console errors | **used** |
+| `android-jetpack-compose-expert` / `edge-to-edge` | `C:\Users\HP OMEN\.gemini\config\skills\` | Local pinned | Apache-2.0 | Windows + Android | `apps/mobile` | Phase 3–4 Android polish | `:androidApp:lintDebug`, `48.dp` targets, TalkBack semantics, S20 Ultra landscape | **used** |
+| `playwright-core` (Edge Chromium) | `apps/desktop/ui/node_modules/playwright-core` | Package-locked | Apache-2.0 | Windows x64 (`msedge.exe`) | Isolated preview `localhost:4173` | Phase 0, 3, 4 | `node tests/e2e/desktop-ui.mjs` | **used** |
+| Native Git, Cargo, Gradle, ADB, Edge/NSIS, Python | Host SDKs (`rustc 1.100.0`, Gradle, Android SDK, `gh` token via Python SSL) | Host pinned | Respective OSS / vendor | Windows + `RRCN3008VYE` | Local repo + authorized GitHub release | All phases | Build, lint, test, S20 Ultra ADB, PR & GitHub Release | **used** |
+| `ollama` | `http://127.0.0.1:11434` (`gemma4:e2b`) | Local Ollama binary | Apache-2.0 / Gemma Terms | Windows host | Read-only loopback inference | Optional AI narrative | Deterministic fallback tested when offline (`abstain: true`) | **used** |
+| `rtk` | `C:\Users\HP OMEN\.local\bin\rtk.exe` | Local binary | MIT / Apache-2.0 | Windows host | Read-only shell output formatting | Optional shell diagnostics | Concise command logs | **used** |
+| External unpinned skills (`Graphify`, `Understand Anything`, `Taste Skill`, `Unslop`, `Impeccable`, `Humanizer`, `Cloudflare Security Audit`, `Create Verification Skill`, `Thermo-Nuclear Code Quality Review`) | Registry references in `03_SKILLS_AND_TOOLS.md` | Uninstalled | N/A | N/A | N/A | Phase 1, 3, 4 | Substituted native scripts (`secret_scan.py`, `no-mock-guard.sh`, `reconciliation_and_recovery.rs`, `android-s20-ultra-acceptance.py`, manual WCAG 2.2 AA & copy audit) | **unavailable** (substituted with native checks) |
