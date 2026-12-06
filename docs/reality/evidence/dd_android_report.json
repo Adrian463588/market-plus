@@ -1,0 +1,15 @@
+{
+  "serial": "RRCN3008VYE",
+  "markets_loaded": true,
+  "bmri_chart_loaded": true,
+  "sol_chart_30m_loaded": true,
+  "audjpy_chart_loaded": true,
+  "tapped_draw": true,
+  "tapped_trendline": true,
+  "initial_sol_draw_count": 1,
+  "after_draw_count": 2,
+  "audjpy_draw_count_no_bleed": 0,
+  "relaunch_sol_draw_count": 2,
+  "adb_fatal_count": 0,
+  "fatals_sample": []
+}

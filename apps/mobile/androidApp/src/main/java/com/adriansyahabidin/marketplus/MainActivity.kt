@@ -11,6 +11,8 @@ import com.adriansyahabidin.marketplus.shared.*
 import com.adriansyahabidin.marketplus.ui.MarketPlusMobileApp
 import com.adriansyahabidin.marketplus.ui.MarketPlusTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -18,6 +20,7 @@ import org.json.JSONObject
 import uniffi.market_plus_ffi.MobileEngine
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : ComponentActivity() {
     private var rustEngine: MobileEngine? = null
@@ -113,6 +116,123 @@ class MainActivity : ComponentActivity() {
         return List(arr.length()) { idx -> if (arr.isNull(idx)) null else arr.optDouble(idx) }
     }
 
+    private fun parseInstrumentsJson(raw: String): List<MobileInstrument> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val iid = o.optJSONObject("id") ?: continue
+                val venue = iid.optString("venue")
+                val symbol = iid.optString("symbol")
+                val assetClass = iid.optString("asset_class")
+                val quoteCurrency = iid.optString("quote_currency")
+                add(
+                    MobileInstrument(
+                        canonicalKey = "$venue:$symbol:$assetClass:$quoteCurrency",
+                        venue = venue,
+                        symbol = symbol,
+                        assetClass = assetClass,
+                        quoteCurrency = quoteCurrency,
+                        name = o.optString("name", symbol),
+                        timezone = o.optString("timezone", "UTC")
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun instrumentToJson(inst: MobileInstrument): String = JSONObject().apply {
+        put("id", JSONObject().apply {
+            put("venue", inst.venue)
+            put("symbol", inst.symbol)
+            put("asset_class", inst.assetClass)
+            put("quote_currency", inst.quoteCurrency)
+        })
+        put("name", inst.name)
+        put("tick_size", if (inst.assetClass == "equity") "1" else "0.0001")
+        put("lot_size", if (inst.assetClass == "equity") "100" else "0.001")
+        put("timezone", inst.timezone)
+        put("sector", JSONObject.NULL)
+        put("active", true)
+    }.toString()
+
+    private fun parseQuoteJson(key: String, raw: String): MobileQuote? = runCatching {
+        val o = JSONObject(raw)
+        MobileQuote(
+            instrumentKey = key,
+            price = o.optDouble("price"),
+            changePct24h = if (o.isNull("change_pct_24h")) null else o.optDouble("change_pct_24h"),
+            providerId = o.optString("provider_id"),
+            marketState = o.optString("market_state", "LIVE"),
+            asOfTs = o.optLong("as_of_ts"),
+        )
+    }.getOrNull()
+
+    private fun parseDrawingsJson(key: String, raw: String): List<MobileDrawing> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val ancArr = o.optJSONArray("anchors") ?: JSONArray()
+                val anchors = buildList {
+                    for (k in 0 until ancArr.length()) {
+                        val a = ancArr.optJSONObject(k) ?: continue
+                        val priceVal = a.optString("price").toDoubleOrNull() ?: a.optDouble("price", 0.0)
+                        add(MobileDrawingAnchor(ts = a.optLong("ts"), price = priceVal))
+                    }
+                }
+                val styleObj = o.optJSONObject("style_json")
+                add(
+                    MobileDrawing(
+                        id = o.optString("id"),
+                        instrumentKey = key,
+                        interval = o.optString("interval", "1d"),
+                        drawingType = o.optString("drawing_type", "trendline"),
+                        anchors = anchors,
+                        colorHex = styleObj?.optString("color", "#38BDF8") ?: "#38BDF8",
+                        note = if (o.isNull("note")) null else o.optString("note"),
+                        locked = o.optBoolean("locked", false),
+                        hidden = o.optBoolean("hidden", false),
+                        zOrder = o.optInt("z_order", 1),
+                        revision = o.optInt("revision", 1),
+                        updatedTs = o.optLong("updated_ts", 0L),
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun drawingToJson(d: MobileDrawing): String {
+        val parts = d.instrumentKey.split(":")
+        return JSONObject().apply {
+            put("id", d.id)
+            put("instrument_id", JSONObject().apply {
+                put("venue", parts.getOrElse(0) { "BINANCE" })
+                put("symbol", parts.getOrElse(1) { "BTCUSDT" })
+                put("asset_class", parts.getOrElse(2) { "crypto" })
+                put("quote_currency", parts.getOrElse(3) { "USDT" })
+            })
+            put("interval", d.interval)
+            put("workspace_id", "mobile")
+            put("drawing_type", d.drawingType)
+            put("anchors", JSONArray().apply {
+                d.anchors.forEach { a ->
+                    put(JSONObject().apply {
+                        put("ts", a.ts)
+                        put("price", "%.6f".format(a.price))
+                    })
+                }
+            })
+            put("style_json", JSONObject().apply { put("color", d.colorHex); put("width", 2) })
+            put("note", d.note ?: JSONObject.NULL)
+            put("locked", d.locked)
+            put("hidden", d.hidden)
+            put("z_order", d.zOrder)
+            put("revision", d.revision)
+            put("updated_ts", d.updatedTs)
+        }.toString()
+    }
+
     private data class ChartOverlayBundle(
         val ma7: List<Double?>,
         val ma30: List<Double?>,
@@ -176,6 +296,9 @@ class MainActivity : ComponentActivity() {
             var savedDark by rememberSaveable { mutableStateOf(false) }
             var savedLocaleName by rememberSaveable { mutableStateOf(AppLocale.EN.name) }
             val freshSessionKeys = remember { mutableSetOf<String>() }
+            val symbolLoadSeq = remember { AtomicLong(0L) }
+            var symbolLoadJob by remember { mutableStateOf<Job?>(null) }
+            var searchJob by remember { mutableStateOf<Job?>(null) }
 
             var state by remember {
                 mutableStateOf(
@@ -222,6 +345,12 @@ class MainActivity : ComponentActivity() {
                             MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                         }
                         val overlays = loadChartOverlays(eng, state.selectedKey, state.interval)
+                        val initialDrawings = parseDrawingsJson(
+                            state.selectedKey,
+                            runCatching { eng.listDrawingsJson(state.selectedKey, state.interval) }.getOrDefault("[]")
+                        )
+                        val initialQuote = runCatching { eng.fetchLiveQuoteJson(state.selectedKey) }
+                            .getOrNull()?.let { parseQuoteJson(state.selectedKey, it) }
                         val track = parseJournalTrack(eng)
                         val recs = parseJournalEntries(eng)
                         val positions = parseManualPositions(eng)
@@ -238,6 +367,8 @@ class MainActivity : ComponentActivity() {
                                 ma30 = overlays.ma30,
                                 ma50 = overlays.ma50,
                                 patterns = overlays.patterns,
+                                drawingsByKey = state.drawingsByKey + (state.selectedKey to initialDrawings),
+                                quoteByKey = if (initialQuote != null) state.quoteByKey + (state.selectedKey to initialQuote) else state.quoteByKey,
                                 journalTrackRecord = track,
                                 journalEntries = recs,
                                 manualPositions = positions,
@@ -255,54 +386,100 @@ class MainActivity : ComponentActivity() {
             }
 
             MarketPlusTheme(darkTheme = state.darkTheme) {
-                val triggerRefresh: () -> Unit = {
-                    val key = state.selectedKey
-                    updateState { it.copy(loading = true, errorMessage = null, errorByKey = it.errorByKey - key) }
-                    lifecycleScope.launch(Dispatchers.IO) {
+                fun loadSymbolWorkspace(targetKey: String, targetIv: String, targetRange: String, forceRefresh: Boolean) {
+                    val seq = symbolLoadSeq.incrementAndGet()
+                    symbolLoadJob?.cancel()
+                    updateState { cur ->
+                        val switched = cur.selectedKey != targetKey || cur.interval != targetIv
+                        cur.copy(
+                            selectedKey = targetKey,
+                            interval = targetIv,
+                            rangeCode = targetRange,
+                            selectedDrawingId = null,
+                            activeTool = MobileDrawingTool.NONE,
+                            bars = if (switched) emptyList() else cur.bars,
+                            ma7 = if (switched) emptyList() else cur.ma7,
+                            ma30 = if (switched) emptyList() else cur.ma30,
+                            ma50 = if (switched) emptyList() else cur.ma50,
+                            patterns = if (switched) emptyList() else cur.patterns,
+                            signal = if (switched) null else cur.signal,
+                            loading = true,
+                            errorMessage = null,
+                            errorByKey = cur.errorByKey - targetKey,
+                        )
+                    }
+                    symbolLoadJob = lifecycleScope.launch(Dispatchers.IO) {
                         try {
                             val eng = rustEngine ?: error("Engine unavailable")
-                            val fetched = eng.refreshBars(key, state.interval, 120u).map {
+                            val rawBars = if (forceRefresh) {
+                                eng.refreshBarsRange(targetKey, targetIv, targetRange, 250u)
+                            } else {
+                                val cached = eng.getBars(targetKey, targetIv, 250u)
+                                cached.ifEmpty { eng.refreshBarsRange(targetKey, targetIv, targetRange, 250u) }
+                            }
+                            if (symbolLoadSeq.get() != seq) return@launch
+                            val mappedBars = rawBars.map {
                                 MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                             }
-                            val overlays = loadChartOverlays(eng, key, state.interval)
-                            val sig = runCatching { eng.evaluateSignal(key, state.interval) }.getOrNull()
+                            val overlays = if (mappedBars.isNotEmpty()) loadChartOverlays(eng, targetKey, targetIv) else ChartOverlayBundle(emptyList(), emptyList(), emptyList(), emptyList())
+                            val sig = if (mappedBars.isNotEmpty()) runCatching { eng.evaluateSignal(targetKey, targetIv) }.getOrNull() else null
                             val mobSig = sig?.let {
                                 MobileSignal(it.instrumentKey, it.direction, it.score, it.strategyVersion, it.invalidationPrice, it.freshness, it.reason)
                             }
-                            freshSessionKeys.add(key)
+                            val drawings = parseDrawingsJson(
+                                targetKey,
+                                runCatching { eng.listDrawingsJson(targetKey, targetIv) }.getOrDefault("[]")
+                            )
+                            val quote = runCatching { eng.fetchLiveQuoteJson(targetKey) }
+                                .getOrNull()?.let { parseQuoteJson(targetKey, it) }
+                            if (forceRefresh || rawBars.isNotEmpty()) {
+                                freshSessionKeys.add(targetKey)
+                            }
                             val provs = parseProviderStatuses(eng)
+                            val staleBanner = if (mappedBars.isNotEmpty() && !freshSessionKeys.contains(targetKey)) {
+                                mapOf(targetKey to "Cached (as of ${Instant.ofEpochMilli(mappedBars.last().closeTs)}) — Stale until refreshed")
+                            } else emptyMap()
                             withContext(Dispatchers.Main) {
+                                if (symbolLoadSeq.get() != seq) return@withContext
                                 updateState { cur ->
                                     cur.copy(
                                         loading = false,
-                                        bars = fetched,
+                                        bars = mappedBars,
                                         ma7 = overlays.ma7,
                                         ma30 = overlays.ma30,
                                         ma50 = overlays.ma50,
                                         patterns = overlays.patterns,
+                                        drawingsByKey = cur.drawingsByKey + (targetKey to drawings),
+                                        quoteByKey = if (quote != null) cur.quoteByKey + (targetKey to quote) else cur.quoteByKey,
                                         signal = mobSig,
-                                        signalByKey = if (mobSig != null) cur.signalByKey + (key to mobSig) else cur.signalByKey,
+                                        signalByKey = if (mobSig != null) cur.signalByKey + (targetKey to mobSig) else cur.signalByKey,
                                         providers = provs,
-                                        cachedStaleByKey = cur.cachedStaleByKey - key,
-                                        statusMessage = "Updated ${fetched.size} price bars",
-                                        statusByKey = cur.statusByKey + (key to "Updated · ${fetched.size} price bars"),
-                                        errorByKey = cur.errorByKey - key,
+                                        cachedStaleByKey = (cur.cachedStaleByKey - targetKey) + staleBanner,
+                                        statusMessage = "Loaded ${mappedBars.size} bars for ${targetKey.split(":").getOrNull(1) ?: targetKey}",
+                                        statusByKey = cur.statusByKey + (targetKey to "Updated · ${mappedBars.size} bars"),
+                                        errorByKey = cur.errorByKey - targetKey,
                                     )
                                 }
                             }
                         } catch (t: Throwable) {
+                            if (symbolLoadSeq.get() != seq) return@launch
                             val mapped = UiErrorMapper.fromThrowable(t, state.locale)
                             withContext(Dispatchers.Main) {
+                                if (symbolLoadSeq.get() != seq) return@withContext
                                 updateState { cur ->
                                     cur.copy(
                                         loading = false,
                                         errorMessage = null,
-                                        errorByKey = cur.errorByKey + (key to mapped)
+                                        errorByKey = cur.errorByKey + (targetKey to mapped)
                                     )
                                 }
                             }
                         }
                     }
+                }
+
+                val triggerRefresh: () -> Unit = {
+                    loadSymbolWorkspace(state.selectedKey, state.interval, state.rangeCode, forceRefresh = true)
                 }
 
                 val triggerLiveAnalysis: (String) -> Unit = { targetKey ->
@@ -572,32 +749,164 @@ class MainActivity : ComponentActivity() {
 
                 MarketPlusMobileApp(
                     state = state,
-                    onSelectTab = { nextTab -> updateState { it.copy(tab = nextTab) } },
-                    onSelectSymbol = { key ->
-                        updateState { it.copy(selectedKey = key) }
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            val eng = rustEngine ?: return@launch
-                            val b = eng.getBars(key, state.interval, 200u).map {
-                                MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
+                    onSelectTab = { nextTab -> updateState { it.copy(tab = nextTab, fullscreenChart = false) } },
+                    onSelectSymbol = { key -> loadSymbolWorkspace(key, state.interval, state.rangeCode, forceRefresh = false) },
+                    onSearchQueryChange = { q ->
+                        updateState { it.copy(searchQuery = q, searching = q.isNotBlank()) }
+                        searchJob?.cancel()
+                        if (q.isNotBlank()) {
+                            searchJob = lifecycleScope.launch(Dispatchers.IO) {
+                                delay(220)
+                                val eng = rustEngine ?: return@launch
+                                val ac = when (state.assetFilter) {
+                                    "equity", "crypto", "fx" -> state.assetFilter
+                                    else -> null
+                                }
+                                val results = parseInstrumentsJson(
+                                    runCatching { eng.searchInstrumentsJson(q, ac) }.getOrDefault("[]")
+                                )
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(searchResults = results, searching = false) }
+                                }
                             }
-                            val overlays = loadChartOverlays(eng, key, state.interval)
-                            val staleBanner = if (b.isNotEmpty() && !freshSessionKeys.contains(key)) {
-                                mapOf(key to "Cached (as of ${Instant.ofEpochMilli(b.last().closeTs)}) — Stale until refreshed")
-                            } else emptyMap()
+                        } else {
+                            updateState { it.copy(searchResults = emptyList(), searching = false) }
+                        }
+                    },
+                    onAssetFilterChange = { af ->
+                        updateState { it.copy(assetFilter = af) }
+                    },
+                    onSelectSearchInstrument = { inst ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            runCatching {
+                                rustEngine?.ensureInstrumentJson(instrumentToJson(inst))
+                            }
                             withContext(Dispatchers.Main) {
-                                updateState {
-                                    it.copy(
-                                        bars = b,
-                                        ma7 = overlays.ma7,
-                                        ma30 = overlays.ma30,
-                                        ma50 = overlays.ma50,
-                                        patterns = overlays.patterns,
-                                        cachedStaleByKey = (it.cachedStaleByKey - key) + staleBanner,
-                                    )
+                                updateState { cur ->
+                                    val exists = cur.instruments.any { it.canonicalKey == inst.canonicalKey }
+                                    cur.copy(instruments = if (exists) cur.instruments else cur.instruments + inst)
+                                }
+                                loadSymbolWorkspace(inst.canonicalKey, state.interval, state.rangeCode, forceRefresh = false)
+                            }
+                        }
+                    },
+                    onSelectInterval = { iv ->
+                        loadSymbolWorkspace(state.selectedKey, iv, state.rangeCode, forceRefresh = true)
+                    },
+                    onSelectRange = { rc ->
+                        loadSymbolWorkspace(state.selectedKey, state.interval, rc, forceRefresh = true)
+                    },
+                    onSelectChartStyle = { st -> updateState { it.copy(chartStyle = st) } },
+                    onSelectDrawingTool = { tool -> updateState { it.copy(activeTool = tool) } },
+                    onSelectDrawing = { id -> updateState { it.copy(selectedDrawingId = id) } },
+                    onCommitNewDrawing = { tool, anchors, note ->
+                        val key = state.selectedKey
+                        val iv = state.interval
+                        val existing = state.activeDrawings()
+                        val d = MobileDrawing(
+                            id = "dr-${System.currentTimeMillis()}-${(100..999).random()}",
+                            instrumentKey = key,
+                            interval = iv,
+                            drawingType = tool.wireName,
+                            anchors = anchors,
+                            colorHex = "#38BDF8",
+                            note = note,
+                            locked = false,
+                            hidden = false,
+                            zOrder = existing.size + 1,
+                            revision = 1,
+                            updatedTs = System.currentTimeMillis(),
+                        )
+                        updateState { cur ->
+                            val curList = cur.drawingsByKey[key].orEmpty()
+                            cur.copy(
+                                undoDrawings = cur.undoDrawings + listOf(curList),
+                                redoDrawings = emptyList(),
+                                drawingsByKey = cur.drawingsByKey + (key to (curList + d)),
+                                selectedDrawingId = d.id,
+                                statusMessage = "Saved ${tool.label} on ${key.split(":").getOrNull(1) ?: key}"
+                            )
+                        }
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            runCatching { rustEngine?.saveDrawingJson(drawingToJson(d)) }
+                        }
+                    },
+                    onUpdateDrawing = { updated, persist ->
+                        val key = state.selectedKey
+                        updateState { cur ->
+                            val curList = cur.drawingsByKey[key].orEmpty()
+                            cur.copy(drawingsByKey = cur.drawingsByKey + (key to curList.map { if (it.id == updated.id) updated else it }))
+                        }
+                        if (persist) {
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                runCatching { rustEngine?.saveDrawingJson(drawingToJson(updated)) }
+                            }
+                        }
+                    },
+                    onDeleteDrawing = { id ->
+                        val key = state.selectedKey
+                        val curList = state.activeDrawings()
+                        val target = curList.firstOrNull { it.id == id }
+                        if (target?.locked != true) {
+                            updateState { cur ->
+                                cur.copy(
+                                    undoDrawings = cur.undoDrawings + listOf(curList),
+                                    redoDrawings = emptyList(),
+                                    drawingsByKey = cur.drawingsByKey + (key to curList.filterNot { it.id == id }),
+                                    selectedDrawingId = if (cur.selectedDrawingId == id) null else cur.selectedDrawingId,
+                                )
+                            }
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                runCatching { rustEngine?.deleteDrawing(id) }
+                            }
+                        }
+                    },
+                    onUndoDrawing = {
+                        val key = state.selectedKey
+                        val prev = state.undoDrawings.lastOrNull()
+                        if (prev != null) {
+                            val current = state.activeDrawings()
+                            updateState { cur ->
+                                cur.copy(
+                                    undoDrawings = cur.undoDrawings.dropLast(1),
+                                    redoDrawings = cur.redoDrawings + listOf(current),
+                                    drawingsByKey = cur.drawingsByKey + (key to prev),
+                                )
+                            }
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                runCatching {
+                                    val eng = rustEngine ?: return@launch
+                                    val prevIds = prev.map { it.id }.toSet()
+                                    current.filterNot { it.id in prevIds }.forEach { eng.deleteDrawing(it.id) }
+                                    prev.forEach { eng.saveDrawingJson(drawingToJson(it)) }
                                 }
                             }
                         }
                     },
+                    onRedoDrawing = {
+                        val key = state.selectedKey
+                        val next = state.redoDrawings.lastOrNull()
+                        if (next != null) {
+                            val current = state.activeDrawings()
+                            updateState { cur ->
+                                cur.copy(
+                                    redoDrawings = cur.redoDrawings.dropLast(1),
+                                    undoDrawings = cur.undoDrawings + listOf(current),
+                                    drawingsByKey = cur.drawingsByKey + (key to next),
+                                )
+                            }
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                runCatching {
+                                    val eng = rustEngine ?: return@launch
+                                    val nextIds = next.map { it.id }.toSet()
+                                    current.filterNot { it.id in nextIds }.forEach { eng.deleteDrawing(it.id) }
+                                    next.forEach { eng.saveDrawingJson(drawingToJson(it)) }
+                                }
+                            }
+                        }
+                    },
+                    onToggleMagnetSnap = { updateState { it.copy(magnetSnap = !it.magnetSnap) } },
+                    onToggleFullscreenChart = { updateState { it.copy(fullscreenChart = !it.fullscreenChart) } },
                     onRefreshFeed = triggerRefresh,
                     onExplainAi = {
                         val key = state.selectedKey

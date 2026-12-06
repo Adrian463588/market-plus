@@ -1,0 +1,225 @@
+{
+  "drawing_persistence_isolated": true,
+  "failures": [],
+  "failures_count": 0,
+  "generated_at_ms": 1796554655098,
+  "reports": [
+    {
+      "as_of_ts": 1796375646000,
+      "bars": 129,
+      "group": "IDX",
+      "key": "IDX:BBCA:equity:IDR",
+      "last_close": "6100",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 6100.0,
+      "symbol": "BBCA"
+    },
+    {
+      "as_of_ts": 1796375690000,
+      "bars": 129,
+      "group": "IDX",
+      "key": "IDX:BMRI:equity:IDR",
+      "last_close": "4000",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 4000.0,
+      "symbol": "BMRI"
+    },
+    {
+      "as_of_ts": 1796375687000,
+      "bars": 129,
+      "group": "IDX",
+      "key": "IDX:BBRI:equity:IDR",
+      "last_close": "3100",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 3100.0,
+      "symbol": "BBRI"
+    },
+    {
+      "as_of_ts": 1796375566000,
+      "bars": 129,
+      "group": "IDX",
+      "key": "IDX:BBNI:equity:IDR",
+      "last_close": "3640",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 3640.0,
+      "symbol": "BBNI"
+    },
+    {
+      "as_of_ts": 1796375676000,
+      "bars": 129,
+      "group": "IDX",
+      "key": "IDX:TLKM:equity:IDR",
+      "last_close": "2120",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 2120.0,
+      "symbol": "TLKM"
+    },
+    {
+      "as_of_ts": 1796374806000,
+      "bars": 129,
+      "group": "IDX",
+      "key": "IDX:IHSG:index:IDR",
+      "last_close": "5410.69",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 5410.689,
+      "symbol": "IHSG"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "4h",
+      "key": "BINANCE:XRPUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 0.751,
+      "quote2_price": 0.751,
+      "quote2_retrieved_ts": 1796554650079,
+      "symbol": "XRPUSDT"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "30m",
+      "key": "BINANCE:SOLUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 59.97,
+      "quote2_price": 59.97,
+      "quote2_retrieved_ts": 1796554650697,
+      "symbol": "SOLUSDT"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "4h",
+      "key": "BINANCE:TRXUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 0.2596,
+      "quote2_price": 0.2596,
+      "quote2_retrieved_ts": 1796554651273,
+      "symbol": "TRXUSDT"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "4h",
+      "key": "BINANCE:DOGEUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 0.04677,
+      "quote2_price": 0.04677,
+      "quote2_retrieved_ts": 1796554651835,
+      "symbol": "DOGEUSDT"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "4h",
+      "key": "BINANCE:BTCUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 44949.77,
+      "quote2_price": 44949.77,
+      "quote2_retrieved_ts": 1796554652412,
+      "symbol": "BTCUSDT"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "4h",
+      "key": "BINANCE:ETHUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 1413.81,
+      "quote2_price": 1413.81,
+      "quote2_retrieved_ts": 1796554652988,
+      "symbol": "ETHUSDT"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "4h",
+      "key": "BINANCE:LTCUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 33.19,
+      "quote2_price": 33.19,
+      "quote2_retrieved_ts": 1796554653623,
+      "symbol": "LTCUSDT"
+    },
+    {
+      "bars": 200,
+      "group": "CRYPTO",
+      "interval": "4h",
+      "key": "BINANCE:BNBUSDT:crypto:USDT",
+      "market_state": "LIVE",
+      "provider": "binance_public",
+      "quote1_price": 444.61,
+      "quote2_price": 444.61,
+      "quote2_retrieved_ts": 1796554654187,
+      "symbol": "BNBUSDT"
+    },
+    {
+      "bars": 1422,
+      "group": "FOREX",
+      "key": "FX_REF:AUDJPY:fx:JPY",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 105.797,
+      "symbol": "AUDJPY"
+    },
+    {
+      "bars": 1416,
+      "group": "FOREX",
+      "key": "FX_REF:USDJPY:fx:JPY",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 160.706,
+      "symbol": "USDJPY"
+    },
+    {
+      "bars": 1422,
+      "group": "FOREX",
+      "key": "FX_REF:EURUSD:fx:USD",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 1.083,
+      "symbol": "EURUSD"
+    },
+    {
+      "bars": 1422,
+      "group": "FOREX",
+      "key": "FX_REF:GBPUSD:fx:USD",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 1.2988,
+      "symbol": "GBPUSD"
+    },
+    {
+      "bars": 1429,
+      "group": "FOREX",
+      "key": "FX_REF:AUDUSD:fx:USD",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 0.6586,
+      "symbol": "AUDUSD"
+    },
+    {
+      "bars": 164,
+      "group": "FOREX",
+      "key": "FX_REF:USDIDR:fx:IDR",
+      "market_state": "DELAYED",
+      "provider": "yahoo_public",
+      "quote_price": 18400.0,
+      "symbol": "USDIDR"
+    }
+  ],
+  "symbols_verified": 20
+}

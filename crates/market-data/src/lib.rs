@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use market_plus_domain::{
     sha256_hex, AssetClass, Bar, BookLevel, BrokerFlowRecord, CorporateAction, EventEnvelope,
     Filing, FinancialFact, IndexMembership, Instrument, InstrumentId, Interval, InvestorType,
-    MarketDataProvider, MarketError, MarketEvent, NewsDocument, OrderBookDelta, OrderBookSnapshot,
-    ProviderEntitlement, ProviderStatus, SecretStore, VolumeKind,
+    LiveQuote, MarketDataProvider, MarketError, MarketEvent, NewsDocument, OrderBookDelta,
+    OrderBookSnapshot, ProviderEntitlement, ProviderStatus, SecretStore, VolumeKind,
 };
 use reqwest::Client;
 use rust_decimal::Decimal;
@@ -503,6 +503,7 @@ pub struct BinanceProvider {
     base_url: String,
     rate_budget: ProviderRateBudget,
     last_status: Mutex<ProviderStatus>,
+    catalog_cache: Mutex<Option<(std::time::Instant, Vec<Instrument>)>>,
 }
 
 impl Default for BinanceProvider {
@@ -513,7 +514,7 @@ impl Default for BinanceProvider {
 
 impl BinanceProvider {
     pub fn new(base_url: impl Into<String>) -> Self {
-        let client = build_http_client("MarketPlus/2.0.0", 15);
+        let client = build_http_client("MarketPlus/2.1.0", 15);
         Self {
             client,
             base_url: base_url.into().trim_end_matches('/').to_string(),
@@ -530,7 +531,203 @@ impl BinanceProvider {
                 last_latency_ms: None,
                 last_error: None,
             }),
+            catalog_cache: Mutex::new(None),
         }
+    }
+
+    fn friendly_crypto_name(base: &str, quote: &str) -> String {
+        let asset = match base {
+            "BTC" => "Bitcoin",
+            "ETH" => "Ethereum",
+            "BNB" => "BNB",
+            "LTC" => "Litecoin",
+            "XRP" => "Ripple (XRP)",
+            "SOL" => "Solana",
+            "TRX" => "TRON",
+            "DOGE" => "Dogecoin",
+            "ADA" => "Cardano",
+            "AVAX" => "Avalanche",
+            "DOT" => "Polkadot",
+            "LINK" => "Chainlink",
+            "TON" => "Toncoin",
+            "SUI" => "Sui",
+            other => other,
+        };
+        format!("{asset} / {quote}")
+    }
+
+    pub fn parse_exchange_info_json(json_text: &str) -> Result<Vec<Instrument>, MarketError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct RawFilter {
+            filter_type: String,
+            tick_size: Option<String>,
+            step_size: Option<String>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct RawSym {
+            symbol: String,
+            status: String,
+            base_asset: String,
+            quote_asset: String,
+            filters: Option<Vec<RawFilter>>,
+        }
+        #[derive(Deserialize)]
+        struct RawInfo {
+            symbols: Vec<RawSym>,
+        }
+        let parsed: RawInfo = serde_json::from_str(json_text).map_err(|e| {
+            MarketError::InvalidInput(format!("Binance exchangeInfo JSON error: {e}"))
+        })?;
+        let mut out = Vec::new();
+        for s in parsed.symbols {
+            if s.status != "TRADING" || (s.quote_asset != "USDT" && s.quote_asset != "BTC") {
+                continue;
+            }
+            let Ok(iid) = InstrumentId::new(
+                "BINANCE",
+                s.symbol.to_uppercase(),
+                AssetClass::Crypto,
+                s.quote_asset.clone(),
+            ) else {
+                continue;
+            };
+            let mut tick = Decimal::new(1, 4);
+            let mut lot = Decimal::new(1, 3);
+            if let Some(filters) = s.filters {
+                for f in filters {
+                    if f.filter_type == "PRICE_FILTER" {
+                        if let Some(ts) = f.tick_size.and_then(|v| Decimal::from_str(&v).ok()) {
+                            if ts > Decimal::ZERO {
+                                tick = ts.normalize();
+                            }
+                        }
+                    } else if f.filter_type == "LOT_SIZE" {
+                        if let Some(ss) = f.step_size.and_then(|v| Decimal::from_str(&v).ok()) {
+                            if ss > Decimal::ZERO {
+                                lot = ss.normalize();
+                            }
+                        }
+                    }
+                }
+            }
+            out.push(Instrument {
+                id: iid,
+                name: Self::friendly_crypto_name(&s.base_asset, &s.quote_asset),
+                tick_size: tick,
+                lot_size: lot,
+                timezone: "UTC".into(),
+                sector: Some("Crypto Spot".into()),
+                active: true,
+            });
+        }
+        Ok(out)
+    }
+
+    pub async fn fetch_spot_catalog(&self) -> Result<Vec<Instrument>, MarketError> {
+        if let Ok(guard) = self.catalog_cache.lock() {
+            if let Some((at, list)) = guard.as_ref() {
+                if at.elapsed() < Duration::from_secs(600) && !list.is_empty() {
+                    return Ok(list.clone());
+                }
+            }
+        }
+        self.rate_budget.try_acquire("binance_public")?;
+        let url = format!("{}/api/v3/exchangeInfo?permissions=SPOT", self.base_url);
+        let t0 = std::time::Instant::now();
+        let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
+            let msg = format!("Binance catalog error: {e}");
+            self.record_outcome(false, t0.elapsed().as_millis() as u64, Some(msg.clone()));
+            MarketError::Offline(msg)
+        })?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if !resp.status().is_success() {
+            let msg = format!("Binance catalog HTTP {}", resp.status());
+            self.record_outcome(false, ms, Some(msg.clone()));
+            return Err(MarketError::Internal(msg));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        let list = Self::parse_exchange_info_json(&body)?;
+        self.record_outcome(true, ms, None);
+        if let Ok(mut guard) = self.catalog_cache.lock() {
+            *guard = Some((std::time::Instant::now(), list.clone()));
+        }
+        Ok(list)
+    }
+
+    pub fn parse_ticker_24hr_json(
+        instrument: &InstrumentId,
+        json_text: &str,
+        retrieved_ts: i64,
+    ) -> Result<LiveQuote, MarketError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct RawTicker {
+            last_price: String,
+            price_change_percent: Option<String>,
+            bid_price: Option<String>,
+            ask_price: Option<String>,
+            quote_volume: Option<String>,
+            close_time: Option<i64>,
+        }
+        let parsed: RawTicker = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Binance ticker JSON error: {e}")))?;
+        let price = parsed
+            .last_price
+            .parse::<f64>()
+            .map_err(|_| MarketError::InvalidInput("Invalid Binance ticker lastPrice".into()))?;
+        Ok(LiveQuote {
+            instrument_id: instrument.clone(),
+            price,
+            change_pct: parsed.price_change_percent.and_then(|s| s.parse().ok()),
+            bid: parsed
+                .bid_price
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| *v > 0.0),
+            ask: parsed
+                .ask_price
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| *v > 0.0),
+            volume_24h: parsed.quote_volume.and_then(|s| s.parse().ok()),
+            provider_id: "binance_public".into(),
+            venue: "Binance Spot".into(),
+            market_state: "LIVE".into(),
+            as_of_ts: parsed.close_time.unwrap_or(retrieved_ts),
+            retrieved_ts,
+        })
+    }
+
+    pub async fn fetch_ticker_24hr(
+        &self,
+        instrument: &InstrumentId,
+    ) -> Result<LiveQuote, MarketError> {
+        self.rate_budget.try_acquire("binance_public")?;
+        let url = format!(
+            "{}/api/v3/ticker/24hr?symbol={}",
+            self.base_url, instrument.symbol
+        );
+        let t0 = std::time::Instant::now();
+        let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
+            let msg = format!("Binance ticker error: {e}");
+            self.record_outcome(false, t0.elapsed().as_millis() as u64, Some(msg.clone()));
+            MarketError::Offline(msg)
+        })?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if !resp.status().is_success() {
+            let msg = format!("Binance ticker HTTP {}", resp.status());
+            self.record_outcome(false, ms, Some(msg.clone()));
+            return Err(MarketError::Internal(msg));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        self.record_outcome(true, ms, None);
+        Self::parse_ticker_24hr_json(instrument, &body, chrono::Utc::now().timestamp_millis())
     }
 
     pub fn parse_klines_json(
@@ -1253,6 +1450,79 @@ impl MarketDataProvider for GateSpotProvider {
     }
 }
 
+impl GateSpotProvider {
+    pub fn parse_spot_ticker_json(
+        instrument: &InstrumentId,
+        json_text: &str,
+        retrieved_ts: i64,
+    ) -> Result<LiveQuote, MarketError> {
+        #[derive(Deserialize)]
+        struct GateTicker {
+            last: String,
+            lowest_ask: Option<String>,
+            highest_bid: Option<String>,
+            change_percentage: Option<String>,
+            quote_volume: Option<String>,
+        }
+        let rows: Vec<GateTicker> = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Gate ticker JSON error: {e}")))?;
+        let row = rows
+            .into_iter()
+            .next()
+            .ok_or_else(|| MarketError::InvalidInput("Empty Gate spot ticker response".into()))?;
+        let price = row
+            .last
+            .parse::<f64>()
+            .map_err(|_| MarketError::InvalidInput("Invalid Gate ticker last price".into()))?;
+        Ok(LiveQuote {
+            instrument_id: instrument.clone(),
+            price,
+            change_pct: row.change_percentage.and_then(|s| s.parse().ok()),
+            bid: row
+                .highest_bid
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| *v > 0.0),
+            ask: row
+                .lowest_ask
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| *v > 0.0),
+            volume_24h: row.quote_volume.and_then(|s| s.parse().ok()),
+            provider_id: "gate_spot".into(),
+            venue: "Gate.io Spot".into(),
+            market_state: "LIVE".into(),
+            as_of_ts: retrieved_ts,
+            retrieved_ts,
+        })
+    }
+
+    pub async fn fetch_ticker(&self, instrument: &InstrumentId) -> Result<LiveQuote, MarketError> {
+        self.rate_budget.try_acquire("gate_spot")?;
+        let pair = Self::to_currency_pair(&instrument.symbol);
+        let url = format!(
+            "{}/api/v4/spot/tickers?currency_pair={}",
+            self.base_url, pair
+        );
+        let t0 = std::time::Instant::now();
+        let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
+            let msg = format!("Gate spot ticker error: {e}");
+            self.record_outcome(false, t0.elapsed().as_millis() as u64, Some(msg.clone()));
+            MarketError::Offline(msg)
+        })?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if !resp.status().is_success() {
+            let msg = format!("Gate spot ticker HTTP {}", resp.status());
+            self.record_outcome(false, ms, Some(msg.clone()));
+            return Err(MarketError::Internal(msg));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        self.record_outcome(true, ms, None);
+        Self::parse_spot_ticker_json(instrument, &body, chrono::Utc::now().timestamp_millis())
+    }
+}
+
 /// Public reference FX provider (Frankfurter / ECB) with explicit `TickVolume` labeling
 /// plus OANDA v20 read-only entitlement gating via `SecretStore`.
 pub struct FxProvider {
@@ -1524,6 +1794,7 @@ impl TwelveDataFxProvider {
             Interval::M1 => "1min",
             Interval::M5 => "5min",
             Interval::M15 => "15min",
+            Interval::M30 => "30min",
             Interval::H1 => "1h",
             Interval::H4 => "4h",
             Interval::D1 => "1day",
@@ -2225,6 +2496,7 @@ impl YahooPublicProvider {
             Interval::M1 => "1m",
             Interval::M5 => "5m",
             Interval::M15 => "15m",
+            Interval::M30 => "30m",
             Interval::H1 => "60m",
             Interval::D1 => "1d",
             Interval::W1 => "1wk",
@@ -2282,6 +2554,227 @@ impl YahooPublicProvider {
             .fetch_chart_with_events(instrument, yahoo_symbol, interval, range)
             .await?;
         Ok(bars)
+    }
+
+    pub fn yahoo_symbol_for(instrument: &InstrumentId) -> String {
+        match instrument.asset_class {
+            AssetClass::Index if instrument.symbol == "IHSG" => "^JKSE".into(),
+            AssetClass::Equity if instrument.venue == "IDX" => format!("{}.JK", instrument.symbol),
+            AssetClass::Fx => format!("{}=X", instrument.symbol),
+            _ => instrument.symbol.clone(),
+        }
+    }
+
+    pub fn parse_search_json(json_text: &str) -> Result<Vec<Instrument>, MarketError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct RawQuote {
+            symbol: String,
+            shortname: Option<String>,
+            longname: Option<String>,
+            quote_type: Option<String>,
+            exchange: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct RawSearch {
+            quotes: Option<Vec<RawQuote>>,
+        }
+        let parsed: RawSearch = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Yahoo search JSON error: {e}")))?;
+        let mut out = Vec::new();
+        for q in parsed.quotes.unwrap_or_default() {
+            let sym = q.symbol.trim();
+            let name = q
+                .longname
+                .or(q.shortname)
+                .unwrap_or_else(|| sym.to_string());
+            let qtype = q.quote_type.as_deref().unwrap_or("");
+            let exch = q.exchange.as_deref().unwrap_or("");
+            if sym == "^JKSE" {
+                if let Ok(iid) = InstrumentId::new("IDX", "IHSG", AssetClass::Index, "IDR") {
+                    out.push(Instrument {
+                        id: iid,
+                        name: "IDX Composite (IHSG)".into(),
+                        tick_size: Decimal::new(1, 2),
+                        lot_size: Decimal::ONE,
+                        timezone: "Asia/Jakarta".into(),
+                        sector: Some("Index".into()),
+                        active: true,
+                    });
+                }
+            } else if sym.ends_with(".JK") || exch == "JKT" {
+                let clean = sym.trim_end_matches(".JK").to_uppercase();
+                if clean.len() >= 2 {
+                    if let Ok(iid) = InstrumentId::new("IDX", clean, AssetClass::Equity, "IDR") {
+                        out.push(Instrument {
+                            id: iid,
+                            name,
+                            tick_size: Decimal::from(5),
+                            lot_size: Decimal::from(100),
+                            timezone: "Asia/Jakarta".into(),
+                            sector: Some("IDX Equity".into()),
+                            active: true,
+                        });
+                    }
+                }
+            } else if sym.ends_with("=X") || qtype == "CURRENCY" {
+                let raw_pair = sym.trim_end_matches("=X").to_uppercase();
+                let pair = if raw_pair.len() == 3 {
+                    format!("USD{raw_pair}")
+                } else {
+                    raw_pair
+                };
+                if pair.len() == 6 {
+                    let quote = pair[3..6].to_string();
+                    let tick = if quote == "JPY" {
+                        Decimal::new(1, 3)
+                    } else if quote == "IDR" {
+                        Decimal::ONE
+                    } else {
+                        Decimal::new(1, 4)
+                    };
+                    if let Ok(iid) = InstrumentId::new("FX_REF", pair, AssetClass::Fx, quote) {
+                        out.push(Instrument {
+                            id: iid,
+                            name,
+                            tick_size: tick,
+                            lot_size: Decimal::from(1000),
+                            timezone: "UTC".into(),
+                            sector: Some("FX Reference".into()),
+                            active: true,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn search_symbols(&self, query: &str) -> Result<Vec<Instrument>, MarketError> {
+        let encoded: String = query
+            .trim()
+            .bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
+                    (b as char).to_string()
+                }
+                b' ' => "%20".to_string(),
+                other => format!("%{other:02X}"),
+            })
+            .collect();
+        if encoded.is_empty() {
+            return Ok(Vec::new());
+        }
+        let url = format!(
+            "{}/v1/finance/search?q={}&quotesCount=15&newsCount=0",
+            self.base_url, encoded
+        );
+        let resp = send_get_with_retry(&self.client, &url)
+            .await
+            .map_err(|e| MarketError::Offline(format!("Yahoo search error: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(MarketError::Internal(format!(
+                "Yahoo search HTTP {}",
+                resp.status()
+            )));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        Self::parse_search_json(&body)
+    }
+
+    pub fn parse_chart_quote_json(
+        instrument: &InstrumentId,
+        json_text: &str,
+        retrieved_ts: i64,
+    ) -> Result<LiveQuote, MarketError> {
+        let root: serde_json::Value = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Yahoo quote JSON error: {e}")))?;
+        let meta = root
+            .pointer("/chart/result/0/meta")
+            .ok_or_else(|| MarketError::InvalidInput("Missing Yahoo chart meta".into()))?;
+        let price = meta
+            .get("regularMarketPrice")
+            .and_then(|v| v.as_f64())
+            .ok_or_else(|| MarketError::InvalidInput("Missing regularMarketPrice".into()))?;
+        let prev = meta
+            .get("chartPreviousClose")
+            .or_else(|| meta.get("previousClose"))
+            .and_then(|v| v.as_f64())
+            .filter(|v| *v > 0.0);
+        let change_pct = prev.map(|p| ((price - p) / p) * 100.0);
+        let market_time_ms = meta
+            .get("regularMarketTime")
+            .and_then(|v| v.as_i64())
+            .map(|s| s * 1000)
+            .unwrap_or(retrieved_ts);
+        let market_state = meta
+            .get("marketState")
+            .and_then(|v| v.as_str())
+            .unwrap_or("DELAYED")
+            .to_string();
+        let vol = meta
+            .get("regularMarketVolume")
+            .and_then(|v| v.as_f64())
+            .filter(|_| instrument.asset_class != AssetClass::Fx);
+        Ok(LiveQuote {
+            instrument_id: instrument.clone(),
+            price,
+            change_pct,
+            bid: None,
+            ask: None,
+            volume_24h: vol,
+            provider_id: "yahoo_public".into(),
+            venue: if instrument.venue == "IDX" {
+                "IDX (Yahoo Delayed)".into()
+            } else {
+                "Yahoo Finance Reference".into()
+            },
+            market_state,
+            as_of_ts: market_time_ms,
+            retrieved_ts,
+        })
+    }
+
+    pub async fn fetch_quote(
+        &self,
+        instrument: &InstrumentId,
+        yahoo_symbol: &str,
+    ) -> Result<LiveQuote, MarketError> {
+        let url = format!(
+            "{}/v8/finance/chart/{}?interval=1d&range=5d",
+            self.base_url, yahoo_symbol
+        );
+        let t0 = std::time::Instant::now();
+        let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
+            let msg = format!("Yahoo quote error: {e}");
+            if let Ok(mut st) = self.last_status.lock() {
+                st.healthy = false;
+                st.last_latency_ms = Some(t0.elapsed().as_millis() as u64);
+                st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+                st.last_error = Some(msg.clone());
+            }
+            MarketError::Offline(msg)
+        })?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if let Ok(mut st) = self.last_status.lock() {
+            st.healthy = resp.status().is_success();
+            st.last_latency_ms = Some(ms);
+            st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+        }
+        if !resp.status().is_success() {
+            return Err(MarketError::Internal(format!(
+                "Yahoo quote HTTP {}",
+                resp.status()
+            )));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        Self::parse_chart_quote_json(instrument, &body, chrono::Utc::now().timestamp_millis())
     }
 
     pub fn parse_fundamentals_timeseries_json(
@@ -3062,5 +3555,32 @@ mod tests {
             .unwrap();
         assert_eq!(book.provider_id, "gate_spot");
         assert_eq!(book.sequence, 1796548534174);
+    }
+
+    #[test]
+    fn parses_binance_catalog_ticker_and_yahoo_search_with_m30() {
+        assert_eq!(Interval::M30.as_str(), "30m");
+        assert_eq!(Interval::M30.duration_ms(), 1_800_000);
+
+        let info_json = r#"{"symbols":[{"symbol":"SOLUSDT","status":"TRADING","baseAsset":"SOL","quoteAsset":"USDT","filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01000000"},{"filterType":"LOT_SIZE","stepSize":"0.00100000"}]},{"symbol":"DEADCOIN","status":"BREAK","baseAsset":"DEAD","quoteAsset":"USDT","filters":[]}]}"#;
+        let cat = BinanceProvider::parse_exchange_info_json(info_json).unwrap();
+        assert_eq!(cat.len(), 1);
+        assert_eq!(cat[0].id.symbol, "SOLUSDT");
+        assert_eq!(cat[0].name, "Solana / USDT");
+
+        let sol_id = cat[0].id.clone();
+        let t_json = r#"{"lastPrice":"148.52","priceChangePercent":"4.25","bidPrice":"148.51","askPrice":"148.53","quoteVolume":"9876543.21","closeTime":1796550000000}"#;
+        let quote =
+            BinanceProvider::parse_ticker_24hr_json(&sol_id, t_json, 1_796_550_001_000).unwrap();
+        assert_eq!(quote.price, 148.52);
+        assert_eq!(quote.market_state, "LIVE");
+
+        let y_search = r#"{"quotes":[{"symbol":"BMRI.JK","longname":"PT Bank Mandiri (Persero) Tbk","quoteType":"EQUITY","exchange":"JKT"},{"symbol":"AUDJPY=X","shortname":"AUD/JPY","quoteType":"CURRENCY"},{"symbol":"^JKSE","shortname":"Jakarta Composite Index","quoteType":"INDEX"}]}"#;
+        let y_res = YahooPublicProvider::parse_search_json(y_search).unwrap();
+        assert_eq!(y_res.len(), 3);
+        assert_eq!(y_res[0].id.canonical_key(), "IDX:BMRI:equity:IDR");
+        assert_eq!(y_res[1].id.canonical_key(), "FX_REF:AUDJPY:fx:JPY");
+        assert_eq!(y_res[2].id.canonical_key(), "IDX:IHSG:index:IDR");
+        assert_eq!(YahooPublicProvider::yahoo_symbol_for(&y_res[2].id), "^JKSE");
     }
 }

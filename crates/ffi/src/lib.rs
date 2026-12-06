@@ -3,7 +3,8 @@
 
 use market_plus_application::MarketPlusEngine;
 use market_plus_domain::{
-    AssetClass, Drawing, DrawingAnchor, InstrumentId, Interval, MarketError, SecretStore,
+    AssetClass, Drawing, DrawingAnchor, Instrument, InstrumentId, Interval, MarketError,
+    SecretStore,
 };
 use market_plus_storage::ManualPosition;
 use market_plus_strategy::StrategySpec;
@@ -542,6 +543,83 @@ impl MobileEngine {
     pub fn idx_market_status_json(&self) -> Result<String, FfiMarketError> {
         Ok(serde_json::to_string(&self.engine.idx_market_status()).unwrap_or_else(|_| "{}".into()))
     }
+
+    pub fn search_instruments_json(
+        &self,
+        query: String,
+        asset_class: Option<String>,
+    ) -> Result<String, FfiMarketError> {
+        let ac = match asset_class.as_deref() {
+            Some("equity") => Some(AssetClass::Equity),
+            Some("crypto") => Some(AssetClass::Crypto),
+            Some("fx") => Some(AssetClass::Fx),
+            Some("index") => Some(AssetClass::Index),
+            _ => None,
+        };
+        let list = self
+            .runtime
+            .block_on(self.engine.search_instruments(&query, ac))?;
+        serde_json::to_string(&list).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn ensure_instrument_json(
+        &self,
+        instrument_json: String,
+    ) -> Result<String, FfiMarketError> {
+        let inst: Instrument = serde_json::from_str(&instrument_json)
+            .map_err(|e| FfiMarketError::InvalidInput { msg: e.to_string() })?;
+        let saved = self.engine.ensure_instrument(&inst)?;
+        serde_json::to_string(&saved).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn refresh_bars_range(
+        &self,
+        instrument_key: String,
+        interval: String,
+        range_code: Option<String>,
+        limit: u32,
+    ) -> Result<Vec<FfiBar>, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let iv = parse_interval(&interval)?;
+        let bars = self.runtime.block_on(self.engine.refresh_bars_range(
+            &iid,
+            iv,
+            range_code.as_deref(),
+            limit as usize,
+        ))?;
+        Ok(bars.into_iter().map(to_ffi_bar).collect())
+    }
+
+    pub fn fetch_live_quote_json(&self, instrument_key: String) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let q = self.runtime.block_on(self.engine.fetch_live_quote(&iid))?;
+        serde_json::to_string(&q).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn save_drawing_json(&self, drawing_json: String) -> Result<(), FfiMarketError> {
+        let drawing: Drawing = serde_json::from_str(&drawing_json)
+            .map_err(|e| FfiMarketError::InvalidInput { msg: e.to_string() })?;
+        self.engine.save_drawing(&drawing)?;
+        Ok(())
+    }
+
+    pub fn list_drawings_json(
+        &self,
+        instrument_key: String,
+        interval: Option<String>,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let iv = match interval {
+            Some(s) if !s.trim().is_empty() => Some(parse_interval(&s)?),
+            _ => None,
+        };
+        let list = self.engine.list_drawings(&iid, iv)?;
+        serde_json::to_string(&list).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn delete_drawing(&self, drawing_id: String) -> Result<bool, FfiMarketError> {
+        Ok(self.engine.delete_drawing(&drawing_id)?)
+    }
 }
 
 fn to_ffi_bar(b: market_plus_domain::Bar) -> FfiBar {
@@ -564,6 +642,7 @@ fn parse_interval(s: &str) -> Result<Interval, MarketError> {
         "1m" => Ok(Interval::M1),
         "5m" => Ok(Interval::M5),
         "15m" => Ok(Interval::M15),
+        "30m" => Ok(Interval::M30),
         "1h" => Ok(Interval::H1),
         "4h" => Ok(Interval::H4),
         "1d" => Ok(Interval::D1),

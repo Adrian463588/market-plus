@@ -145,4 +145,38 @@ class StateTests {
         assertEquals(MobileNavTab.Journal, st.tab)
         assertEquals(66.7, st.journalTrackRecord?.hitRatePct)
     }
+
+    @Test
+    fun quotesAndAllTenDrawingToolsStayIsolatedPerSymbol() {
+        val solKey = "BINANCE:SOLUSDT:crypto:USDT"
+        val bmriKey = "IDX:BMRI:equity:IDR"
+        val solQuote = MobileQuote(solKey, 148.5, 4.2, "binance", "LIVE", 1_796_550_000_000L)
+        val solDrawing = MobileDrawing(
+            id = "dr-sol-1",
+            instrumentKey = solKey,
+            interval = "30m",
+            drawingType = MobileDrawingTool.CHANNEL.wireName,
+            anchors = listOf(
+                MobileDrawingAnchor(1_796_500_000_000L, 140.0),
+                MobileDrawingAnchor(1_796_520_000_000L, 146.0),
+                MobileDrawingAnchor(1_796_520_000_000L, 143.0),
+            )
+        )
+        val st = MobileUiState(
+            selectedKey = bmriKey,
+            interval = "30m",
+            rangeCode = "3M",
+            quoteByKey = mapOf(solKey to solQuote),
+            drawingsByKey = mapOf(solKey to listOf(solDrawing)),
+        )
+        assertEquals("30m", st.interval)
+        assertEquals("3M", st.rangeCode)
+        assertNull(st.activeQuote())
+        assertTrue(st.activeDrawings().isEmpty())
+
+        val onSol = st.copy(selectedKey = solKey)
+        assertEquals(148.5, onSol.activeQuote()?.price)
+        assertEquals(1, onSol.activeDrawings().size)
+        assertEquals(11, MobileDrawingTool.entries.size)
+    }
 }

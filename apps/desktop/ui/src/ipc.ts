@@ -34,6 +34,19 @@ export interface Bar {
   received_ts: number;
 }
 
+export interface LiveQuote {
+  instrument_id: InstrumentId;
+  price: number;
+  change_pct_24h: number | null;
+  bid: number | null;
+  ask: number | null;
+  volume_24h: number | null;
+  provider_id: string;
+  market_state: string;
+  as_of_ts: number;
+  retrieved_ts: number;
+}
+
 export interface DrawingAnchor {
   ts: number;
   price: string;
@@ -396,10 +409,18 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 
 export const api = {
   listInstruments: (assetClass?: string) => call<Instrument[]>('list_instruments', { assetClass }),
+  searchInstruments: (query: string, assetClass?: string) =>
+    call<Instrument[]>('search_instruments', { query, assetClass }),
+  ensureInstrument: (instrument: Instrument) =>
+    call<Instrument>('ensure_instrument', { instrument }),
   getBars: (instrumentKey: string, interval: string, limit = 500) =>
     call<Bar[]>('get_bars', { instrumentKey, interval, limit }),
   refreshBars: (instrumentKey: string, interval: string, limit = 200) =>
     call<Bar[]>('refresh_bars', { instrumentKey, interval, limit }),
+  refreshBarsRange: (instrumentKey: string, interval: string, rangeCode?: string, limit = 200) =>
+    call<Bar[]>('refresh_bars_range', { instrumentKey, interval, rangeCode, limit }),
+  fetchLiveQuote: (instrumentKey: string) =>
+    call<LiveQuote>('fetch_live_quote', { instrumentKey }),
   calculateIndicators: (instrumentKey: string, interval: string) =>
     call<Record<string, Array<number | null>>>('calculate_indicators', { instrumentKey, interval }),
   evalCustomIndicator: (instrumentKey: string, interval: string, expr: string) =>

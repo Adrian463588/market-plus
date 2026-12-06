@@ -296,6 +296,60 @@ data class MobilePatternMarker(
     val channelPoints: List<Pair<Int, Double>> = emptyList(),
 )
 
+data class MobileQuote(
+    val instrumentKey: String,
+    val price: Double,
+    val changePct24h: Double? = null,
+    val providerId: String = "",
+    val marketState: String = "LIVE",
+    val asOfTs: Long = 0L,
+)
+
+enum class MobileDrawingTool(val wireName: String, val label: String) {
+    NONE("none", "Pan"),
+    TRENDLINE("trendline", "Trendline"),
+    HLINE("hline", "H-Line"),
+    VLINE("vline", "V-Line"),
+    RAY("ray", "Ray"),
+    CHANNEL("channel", "Channel"),
+    RECT("rect", "Rectangle"),
+    FIB("fib", "Fib Retracement"),
+    BRUSH("brush", "Brush"),
+    NOTE("note", "Note"),
+    MEASURE("measure", "Measure");
+
+    companion object {
+        fun fromWire(wire: String): MobileDrawingTool =
+            entries.firstOrNull { it.wireName == wire } ?: TRENDLINE
+    }
+}
+
+enum class MobileChartStyle(val label: String) {
+    CANDLES("Candles"),
+    OHLC("OHLC"),
+    LINE("Line")
+}
+
+data class MobileDrawingAnchor(
+    val ts: Long,
+    val price: Double,
+)
+
+data class MobileDrawing(
+    val id: String,
+    val instrumentKey: String,
+    val interval: String,
+    val drawingType: String,
+    val anchors: List<MobileDrawingAnchor>,
+    val colorHex: String = "#38BDF8",
+    val note: String? = null,
+    val locked: Boolean = false,
+    val hidden: Boolean = false,
+    val zOrder: Int = 1,
+    val revision: Int = 1,
+    val updatedTs: Long = 0L,
+)
+
 data class MobileUiState(
     val tab: MobileNavTab = MobileNavTab.Markets,
     val locale: AppLocale = AppLocale.EN,
@@ -308,6 +362,12 @@ data class MobileUiState(
     val instruments: List<MobileInstrument> = emptyList(),
     val selectedKey: String = "BINANCE:BTCUSDT:crypto:USDT",
     val interval: String = "1d",
+    val rangeCode: String = "6M",
+    val chartStyle: MobileChartStyle = MobileChartStyle.CANDLES,
+    val searchQuery: String = "",
+    val assetFilter: String = "all",
+    val searchResults: List<MobileInstrument> = emptyList(),
+    val searching: Boolean = false,
     val bars: List<MobileBar> = emptyList(),
     val ma7: List<Double?> = emptyList(),
     val ma30: List<Double?> = emptyList(),
@@ -318,6 +378,14 @@ data class MobileUiState(
     val liveEquity: LiveEquityCard? = null,
     val liveCrypto: LiveCryptoCard? = null,
     val liveForex: LiveForexCard? = null,
+    val quoteByKey: Map<String, MobileQuote> = emptyMap(),
+    val drawingsByKey: Map<String, List<MobileDrawing>> = emptyMap(),
+    val activeTool: MobileDrawingTool = MobileDrawingTool.NONE,
+    val selectedDrawingId: String? = null,
+    val magnetSnap: Boolean = true,
+    val fullscreenChart: Boolean = false,
+    val undoDrawings: List<List<MobileDrawing>> = emptyList(),
+    val redoDrawings: List<List<MobileDrawing>> = emptyList(),
     val equityByKey: Map<String, LiveEquityCard> = emptyMap(),
     val cryptoByKey: Map<String, LiveCryptoCard> = emptyMap(),
     val forexByKey: Map<String, LiveForexCard> = emptyMap(),
@@ -337,6 +405,8 @@ data class MobileUiState(
     fun activeEquity(): LiveEquityCard? = equityByKey[selectedKey]
     fun activeCrypto(): LiveCryptoCard? = cryptoByKey[selectedKey]
     fun activeForex(): LiveForexCard? = forexByKey[selectedKey]
+    fun activeQuote(): MobileQuote? = quoteByKey[selectedKey]
+    fun activeDrawings(): List<MobileDrawing> = drawingsByKey[selectedKey].orEmpty()
     fun activeSignal(): MobileSignal? = signalByKey[selectedKey]
     fun activeStatus(): String? = statusByKey[selectedKey]
     fun activeError(): UiError? = errorByKey[selectedKey]

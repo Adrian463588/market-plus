@@ -44,4 +44,17 @@ describe('Market Plus Desktop UI', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByText('Technical details')).toBeInTheDocument();
   });
+
+  it('renders chart-first terminal with 30m timeframe, ranges, 10 drawing tools, and collapsible inspector', () => {
+    render(<App />);
+    expect(screen.getByRole('button', { name: '30m' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '6M' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trendline' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Parallel Channel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Price Measure' })).toBeInTheDocument();
+
+    const toggleBtn = screen.getByRole('button', { name: 'Hide Inspector' });
+    fireEvent.click(toggleBtn);
+    expect(screen.getByRole('button', { name: 'Inspector' })).toBeInTheDocument();
+  });
 });

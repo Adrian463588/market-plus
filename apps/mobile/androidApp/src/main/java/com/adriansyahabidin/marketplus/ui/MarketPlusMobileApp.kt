@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -258,7 +259,7 @@ private fun TabIcon(tab: MobileNavTab, tint: Color) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MarketPlusMobileApp(
     state: MobileUiState,
@@ -278,8 +279,26 @@ fun MarketPlusMobileApp(
     onExportEncrypted: (String) -> String,
     onRunLiveAnalysis: (String) -> Unit,
     onRetry: () -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
+    onAssetFilterChange: (String) -> Unit = {},
+    onSelectSearchInstrument: (MobileInstrument) -> Unit = { onSelectSymbol(it.canonicalKey) },
+    onSelectInterval: (String) -> Unit = {},
+    onSelectRange: (String) -> Unit = {},
+    onSelectChartStyle: (MobileChartStyle) -> Unit = {},
+    onSelectDrawingTool: (MobileDrawingTool) -> Unit = {},
+    onSelectDrawing: (String?) -> Unit = {},
+    onCommitNewDrawing: (MobileDrawingTool, List<MobileDrawingAnchor>, String?) -> Unit = { _, _, _ -> },
+    onUpdateDrawing: (MobileDrawing, Boolean) -> Unit = { _, _ -> },
+    onDeleteDrawing: (String) -> Unit = {},
+    onUndoDrawing: () -> Unit = {},
+    onRedoDrawing: () -> Unit = {},
+    onToggleMagnetSnap: () -> Unit = {},
+    onToggleFullscreenChart: () -> Unit = {},
 ) {
     var showChartSheet by remember { mutableStateOf(false) }
+    var showDrawToolsSheet by remember { mutableStateOf(false) }
+    var showChartResearchDrawer by remember { mutableStateOf(false) }
+    var fitTrigger by remember { mutableIntStateOf(0) }
     var passphrase by remember { mutableStateOf("market-plus-sync") }
     var exportedJson by remember { mutableStateOf("") }
     val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -287,65 +306,69 @@ fun MarketPlusMobileApp(
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            if (!state.fullscreenChart) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
                 ) {
-                    Column {
-                        Text(
-                            text = "Market Plus",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = state.selectedKey.split(":").getOrNull(1) ?: "BTCUSDT",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = MobileStrings.analysisBadge(state.locale),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column {
+                            Text(
+                                text = "Market Plus",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = state.selectedKey.split(":").getOrNull(1) ?: "BTCUSDT",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = MobileStrings.analysisBadge(state.locale),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                MobileNavTab.entries.forEach { tab ->
-                    val label = MobileStrings.tabLabel(tab, state.locale)
-                    val selected = state.tab == tab
-                    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { onSelectTab(tab) },
-                        icon = { TabIcon(tab = tab, tint = tint) },
-                        label = {
-                            Text(
-                                text = label,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Open $label tab" }
-                    )
+            if (!state.fullscreenChart) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    MobileNavTab.entries.forEach { tab ->
+                        val label = MobileStrings.tabLabel(tab, state.locale)
+                        val selected = state.tab == tab
+                        val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { onSelectTab(tab) },
+                            icon = { TabIcon(tab = tab, tint = tint) },
+                            label = {
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = "Open $label tab" }
+                        )
+                    }
                 }
             }
         }
@@ -416,18 +439,63 @@ fun MarketPlusMobileApp(
 
             when (state.tab) {
                 MobileNavTab.Markets -> {
+                    OutlinedTextField(
+                        value = state.searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        label = { Text("Search any symbol (IDX, Crypto, FX)") },
+                        placeholder = { Text("BMRI, SOLUSDT, XRPUSDT, AUDJPY, IHSG...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "all" to "All",
+                            "watchlist" to "Watchlist",
+                            "equity" to "IDX",
+                            "crypto" to "Crypto",
+                            "fx" to "FX"
+                        ).forEach { (id, lbl) ->
+                            FilterChip(
+                                selected = state.assetFilter == id,
+                                onClick = { onAssetFilterChange(id) },
+                                label = { Text(lbl) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            )
+                        }
+                    }
                     Button(
                         onClick = onRefreshFeed,
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                     ) {
-                        Text(if (state.loading) "Updating Prices..." else "Refresh Prices")
+                        Text(if (state.loading) "Updating Prices..." else if (state.searching) "Searching..." else "Refresh Prices")
+                    }
+                    val sourceList = if (state.searchQuery.isNotBlank() && state.searchResults.isNotEmpty()) {
+                        state.searchResults
+                    } else {
+                        state.instruments.filter { inst ->
+                            val filterMatch = when (state.assetFilter) {
+                                "watchlist" -> state.watchlistKeys.contains(inst.canonicalKey)
+                                "equity" -> inst.assetClass == "equity" || inst.assetClass == "index"
+                                "crypto", "fx" -> inst.assetClass == state.assetFilter
+                                else -> true
+                            }
+                            val q = state.searchQuery.trim().lowercase()
+                            val queryMatch = q.isEmpty() ||
+                                inst.symbol.lowercase().contains(q) ||
+                                inst.name.lowercase().contains(q)
+                            filterMatch && queryMatch
+                        }
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(state.instruments, key = { it.canonicalKey }) { inst ->
+                        items(sourceList, key = { it.canonicalKey }) { inst ->
                             val selected = inst.canonicalKey == state.selectedKey
+                            val cachedQuote = state.quoteByKey[inst.canonicalKey]
                             Card(
                                 onClick = {
-                                    onSelectSymbol(inst.canonicalKey)
+                                    onSelectSearchInstrument(inst)
                                     onSelectTab(MobileNavTab.Chart)
                                 },
                                 colors = CardDefaults.cardColors(
@@ -441,30 +509,43 @@ fun MarketPlusMobileApp(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            (if (state.watchlistKeys.contains(inst.canonicalKey)) "★ " else "") + inst.symbol,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            "${inst.name} · ${inst.venue}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(horizontalAlignment = Alignment.End) {
                                             Text(
-                                                (if (state.watchlistKeys.contains(inst.canonicalKey)) "★ " else "") + inst.symbol,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                "${inst.venue} · ${inst.timezone}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(
-                                                inst.assetClass.replaceFirstChar { it.uppercase() },
-                                                style = MaterialTheme.typography.labelMedium,
+                                                cachedQuote?.let { "%.2f".format(it.price) }
+                                                    ?: inst.assetClass.replaceFirstChar { it.uppercase() },
+                                                style = MarketPlusTokens.tabular(MaterialTheme.typography.labelMedium),
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
-                                            TextButton(
-                                                onClick = { onToggleWatchlist(inst.canonicalKey) },
-                                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            ) {
-                                                Text(if (state.watchlistKeys.contains(inst.canonicalKey)) "★" else "☆")
+                                            cachedQuote?.changePct24h?.let { ch ->
+                                                Text(
+                                                    "%s%.2f%%".format(if (ch >= 0) "+" else "", ch),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (ch >= 0) MarketPlusTokens.upColor(state.darkTheme) else MarketPlusTokens.downColor(state.darkTheme)
+                                                )
                                             }
                                         }
+                                        TextButton(
+                                            onClick = { onToggleWatchlist(inst.canonicalKey) },
+                                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        ) {
+                                            Text(if (state.watchlistKeys.contains(inst.canonicalKey)) "★" else "☆")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -472,53 +553,288 @@ fun MarketPlusMobileApp(
                 }
 
                 MobileNavTab.Chart -> {
-                    Row(
+                    val activeSym = state.selectedKey.split(":").getOrNull(1) ?: "BTCUSDT"
+                    val activeInst = state.instruments.firstOrNull { it.canonicalKey == state.selectedKey }
+                        ?: state.searchResults.firstOrNull { it.canonicalKey == state.selectedKey }
+                    val activeQuote = state.activeQuote()
+                    val lastPrice = activeQuote?.price ?: state.bars.lastOrNull()?.close
+                    val activeDrawings = state.activeDrawings()
+                    val selectedDrawing = activeDrawings.firstOrNull { it.id == state.selectedDrawingId }
+
+                    // Compact Quote Header
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                        border = cardBorder
                     ) {
-                        Button(
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$activeSym${activeInst?.let { " · ${it.name}" } ?: ""}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${activeInst?.venue ?: state.selectedKey.substringBefore(":")} · ${activeQuote?.marketState ?: (state.bars.lastOrNull()?.providerId ?: "Cached")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (lastPrice != null) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = if (lastPrice >= 1000) "%,.2f".format(lastPrice) else "%.4f".format(lastPrice),
+                                        style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    activeQuote?.changePct24h?.let { ch ->
+                                        Text(
+                                            text = "%s%.2f%%".format(if (ch >= 0) "+" else "", ch),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (ch >= 0) MarketPlusTokens.upColor(state.darkTheme) else MarketPlusTokens.downColor(state.darkTheme)
+                                        )
+                                    }
+                                }
+                            }
+                            TextButton(
+                                onClick = { onToggleWatchlist(state.selectedKey) },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            ) {
+                                Text(if (state.watchlistKeys.contains(state.selectedKey)) "★" else "☆")
+                            }
+                        }
+                    }
+
+                    // Scrollable Timeframe Strip (1m..1M including 30m)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M").forEach { iv ->
+                            FilterChip(
+                                selected = state.interval == iv,
+                                onClick = { onSelectInterval(iv) },
+                                label = { Text(iv) },
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                            )
+                        }
+                    }
+
+                    // Active Draw Mode Banner or Selected Drawing Strip
+                    if (state.activeTool != MobileDrawingTool.NONE) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Draw: ${state.activeTool.label} (Drag or tap)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { onSelectDrawingTool(MobileDrawingTool.NONE) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Done")
+                                }
+                            }
+                        }
+                    } else if (selectedDrawing != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${selectedDrawing.drawingType}${if (selectedDrawing.locked) " (Locked)" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        onUpdateDrawing(
+                                            selectedDrawing.copy(locked = !selectedDrawing.locked, revision = selectedDrawing.revision + 1),
+                                            true
+                                        )
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) { Text(if (selectedDrawing.locked) "Unlock" else "Lock") }
+                                TextButton(
+                                    onClick = { onDeleteDrawing(selectedDrawing.id) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) { Text("Delete") }
+                            }
+                        }
+                    }
+
+                    if (state.bars.isEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(16.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = if (state.loading) "Fetching live history for $activeSym..." else "No price history saved yet for $activeSym (${state.interval}). Tap Refresh.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Button(
+                                    onClick = onRefreshFeed,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) { Text("Refresh") }
+                            }
+                        }
+                    } else {
+                        InteractiveChartCanvas(
+                            bars = state.bars,
+                            interval = state.interval,
+                            chartStyle = state.chartStyle,
+                            ma7 = state.ma7,
+                            ma30 = state.ma30,
+                            ma50 = state.ma50,
+                            patterns = state.patterns,
+                            drawings = activeDrawings,
+                            activeTool = state.activeTool,
+                            selectedDrawingId = state.selectedDrawingId,
+                            magnetSnap = state.magnetSnap,
+                            fitTrigger = fitTrigger,
+                            darkTheme = state.darkTheme,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            onSelectDrawing = onSelectDrawing,
+                            onCommitNewDrawing = onCommitNewDrawing,
+                            onUpdateDrawing = onUpdateDrawing
+                        )
+                    }
+
+                    // Independent Range Selector (1D..All)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("1D", "5D", "1M", "3M", "6M", "1Y", "All").forEach { rc ->
+                            FilterChip(
+                                selected = state.rangeCode == rc,
+                                onClick = { onSelectRange(rc) },
+                                label = { Text(rc) },
+                                modifier = Modifier.defaultMinSize(minHeight = 36.dp)
+                            )
+                        }
+                    }
+
+                    // Compact Chart Action Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showDrawToolsSheet = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Draw (${activeDrawings.size})")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val nextStyle = when (state.chartStyle) {
+                                    MobileChartStyle.CANDLES -> MobileChartStyle.OHLC
+                                    MobileChartStyle.OHLC -> MobileChartStyle.LINE
+                                    MobileChartStyle.LINE -> MobileChartStyle.CANDLES
+                                }
+                                onSelectChartStyle(nextStyle)
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(state.chartStyle.label)
+                        }
+                        OutlinedButton(
+                            onClick = { fitTrigger += 1 },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Fit")
+                        }
+                        OutlinedButton(
+                            onClick = onToggleFullscreenChart,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(if (state.fullscreenChart) "Exit Full" else "Expand")
+                        }
+                        OutlinedButton(
                             onClick = onRefreshFeed,
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         ) {
                             Text("Refresh")
                         }
                         OutlinedButton(
                             onClick = { showChartSheet = true },
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("Price Table")
+                            Text("Table")
                         }
                     }
-                    if (state.bars.isEmpty()) {
-                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder) {
-                            Text(
-                                text = "No price history saved yet. Tap Refresh to load crypto or FX prices, or import a backup in Settings.",
-                                modifier = Modifier.padding(16.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        TouchCandlestickCanvas(
-                            bars = state.bars,
-                            ma7 = state.ma7,
-                            ma30 = state.ma30,
-                            ma50 = state.ma50,
-                            patterns = state.patterns,
-                            darkTheme = state.darkTheme,
-                            modifier = Modifier.fillMaxWidth().weight(1f)
-                        )
-                        val waveOrStruct = state.patterns.filter { it.category != "candlestick" || it.signal != null }
-                        Text(
-                            text = if (waveOrStruct.isEmpty()) {
-                                "MA7 Teal · MA30 Blue · MA50 Amber"
-                            } else {
-                                "MA7 · MA30 · MA50 | Patterns: " + waveOrStruct.takeLast(3).joinToString(" · ") {
-                                    if (it.signal != null) "${it.name} [${it.signal}]" else it.name
+
+                    // Collapsible Contextual Research Summary synced strictly to active symbol
+                    if (!state.fullscreenChart) {
+                        val activeSig = state.activeSignal()
+                        Surface(
+                            onClick = { showChartResearchDrawer = !showChartResearchDrawer },
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                            border = cardBorder,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Research · $activeSym${activeSig?.let { " · ${it.direction.uppercase()} (${it.score})" } ?: ""}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(if (showChartResearchDrawer) "Hide" else "Open")
                                 }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                                if (showChartResearchDrawer) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = activeSig?.reason ?: "Tap Research tab to run full quantitative & order-flow analysis for $activeSym.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = { onSelectTab(MobileNavTab.Research) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text("Open Full Research")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1203,6 +1519,71 @@ fun MarketPlusMobileApp(
                         text = "O %.2f  H %.2f  L %.2f  C %.2f".format(b.open, b.high, b.low, b.close),
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showDrawToolsSheet) {
+        ModalBottomSheet(onDismissRequest = { showDrawToolsSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Chart Drawing Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = onToggleMagnetSnap,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(if (state.magnetSnap) "Snap ON" else "Snap OFF")
+                        }
+                        OutlinedButton(
+                            onClick = onUndoDrawing,
+                            enabled = state.undoDrawings.isNotEmpty(),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Undo") }
+                        OutlinedButton(
+                            onClick = onRedoDrawing,
+                            enabled = state.redoDrawings.isNotEmpty(),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Redo") }
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MobileDrawingTool.entries.filter { it != MobileDrawingTool.NONE }.forEach { tool ->
+                        val active = state.activeTool == tool
+                        if (active) {
+                            Button(
+                                onClick = {
+                                    onSelectDrawingTool(MobileDrawingTool.NONE)
+                                    showDrawToolsSheet = false
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(tool.label)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    onSelectDrawingTool(tool)
+                                    showDrawToolsSheet = false
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(tool.label)
+                            }
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
