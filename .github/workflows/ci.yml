@@ -51,4 +51,4 @@ jobs:
           targets: aarch64-linux-android,x86_64-linux-android
       - name: Run Gradle unit tests & assembleDebug
         working-directory: apps/mobile
-        run: ./gradlew testDebugUnitTest assembleDebug
+        run: chmod +x ./gradlew && ./gradlew testDebugUnitTest assembleDebug
