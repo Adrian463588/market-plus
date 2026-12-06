@@ -39,6 +39,44 @@ type NavTab =
   | 'ai'
   | 'settings';
 
+function NavIcon({ id }: { id: NavTab }) {
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: '0 0 16 16',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.5,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true as const,
+  };
+  switch (id) {
+    case 'markets':
+      return <svg {...common}><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M5 9.5L7.5 7l2 1.8L12 5.5" /></svg>;
+    case 'chart':
+      return <svg {...common}><path d="M4 3v10M4 6h2v4H4zM10 2v12M10 5h2v5h-2z" /></svg>;
+    case 'screener':
+      return <svg {...common}><path d="M2 4h12M4 8h8M6 12h4" /></svg>;
+    case 'fundamentals':
+      return <svg {...common}><path d="M3 13V6M8 13V3M13 13V8" /></svg>;
+    case 'flow':
+      return <svg {...common}><path d="M2.5 5.5h8.5L9 3.5M13.5 10.5H5l2 2" /></svg>;
+    case 'cryptofx':
+      return <svg {...common}><circle cx="6.5" cy="8" r="4" /><circle cx="10.5" cy="8" r="3.5" /></svg>;
+    case 'sentiment':
+      return <svg {...common}><circle cx="8" cy="8" r="5.5" /><path d="M6 9.5c.6.8 1.3 1.1 2 1.1s1.4-.3 2-1.1" /></svg>;
+    case 'backtest':
+      return <svg {...common}><path d="M3 8a5 5 0 1 1 1.5 3.6M3 4v4h4" /></svg>;
+    case 'paper':
+      return <svg {...common}><rect x="2.5" y="4" width="11" height="8.5" rx="1.5" /><path d="M2.5 7h11" /></svg>;
+    case 'ai':
+      return <svg {...common}><path d="M3 4.5h10v6.5H7l-3 2v-2H3z" /></svg>;
+    case 'settings':
+      return <svg {...common}><circle cx="8" cy="8" r="2.2" /><path d="M8 2.5v1.3M8 12.2v1.3M2.5 8h1.3M12.2 8h1.3" /></svg>;
+  }
+}
+
 export function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [locale, setLocale] = useState<Locale>('en');
@@ -126,7 +164,6 @@ export function App() {
 
   const loadWorkspace = useCallback(async () => {
     if (!isTauriRuntime()) {
-      setStatusMsg('Standalone browser mode: launch Market Plus Tauri executable for live SQLite & Rust IPC.');
       return;
     }
     try {
@@ -151,6 +188,12 @@ export function App() {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      setStatusMsg(t.browserPreviewNotice);
+    }
+  }, [t.browserPreviewNotice]);
 
   const loadSymbolData = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -270,7 +313,7 @@ export function App() {
     try {
       const exp = await api.explainGrounded(selectedKey, interval, aiQuery, locale);
       setExplanation(exp);
-      setStatusMsg(exp.abstain ? 'Local AI abstained due to insufficient evidence.' : 'Grounded AI explanation updated.');
+      setStatusMsg(exp.abstain ? 'Not enough supporting evidence to generate a full note yet.' : 'Signal explanation updated.');
     } catch (err) {
       setErrorMsg(String(err));
     } finally {
@@ -280,7 +323,7 @@ export function App() {
 
   const handleExportMdReport = async () => {
     if (!signal || !explanation) {
-      setErrorMsg('Evaluate signal and generate grounded explanation first.');
+      setErrorMsg('Load price history and run Explain Signal before exporting a report.');
       return;
     }
     try {
@@ -291,7 +334,7 @@ export function App() {
       a.href = url;
       a.download = `${selectedInstrument.id.symbol}-report.md`;
       a.click();
-      setStatusMsg('Exported reproducible Markdown report.');
+      setStatusMsg('Exported analyst report.');
     } catch (err) {
       setErrorMsg(String(err));
     }
@@ -332,10 +375,10 @@ export function App() {
           id="mp-symbol-search"
           aria-label="Search symbol"
           className="mp-input"
-          placeholder="Search (/) — BBCA, BTCUSDT, USDIDR"
+          placeholder="Search symbol (/)"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ width: '240px' }}
+          style={{ width: '210px' }}
         />
         <select
           aria-label="Select Timeframe"
@@ -353,7 +396,7 @@ export function App() {
           {selectedInstrument.id.symbol} · {selectedInstrument.timezone}
         </span>
         <span className="mp-badge mp-badge-sim" style={{ marginLeft: 'auto' }}>
-          SIMULATED ONLY
+          {t.paperBadge}
         </span>
         <button className="mp-btn" onClick={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}>
           {locale.toUpperCase()}
@@ -373,9 +416,12 @@ export function App() {
               key={item.id}
               className="mp-nav-btn"
               aria-current={tab === item.id ? 'page' : undefined}
+              title={item.label}
               onClick={() => setTab(item.id)}
+              style={{ justifyContent: compact ? 'center' : 'flex-start' }}
             >
-              {compact ? item.label.slice(0, 2).toUpperCase() : item.label}
+              <NavIcon id={item.id} />
+              {!compact && <span>{item.label}</span>}
             </button>
           ))}
           {!compact && (
@@ -384,21 +430,27 @@ export function App() {
               <div style={{ fontSize: '12px', fontWeight: 600, padding: '0 8px' }} className="mp-muted">
                 {t.watchlist}
               </div>
-              {filteredInstruments.map((inst) => {
-                const k = canonicalKey(inst.id);
-                return (
-                  <button
-                    key={k}
-                    className="mp-nav-btn"
-                    aria-current={selectedKey === k ? 'page' : undefined}
-                    onClick={() => setSelectedKey(k)}
-                    style={{ justifyContent: 'space-between', fontSize: '13px' }}
-                  >
-                    <span>{inst.id.symbol}</span>
-                    <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.id.venue}</span>
-                  </button>
-                );
-              })}
+              {filteredInstruments.length === 0 ? (
+                <div className="mp-muted" style={{ fontSize: '12px', padding: '6px 8px' }}>
+                  No saved symbols yet.
+                </div>
+              ) : (
+                filteredInstruments.map((inst) => {
+                  const k = canonicalKey(inst.id);
+                  return (
+                    <button
+                      key={k}
+                      className="mp-nav-btn"
+                      aria-current={selectedKey === k ? 'page' : undefined}
+                      onClick={() => setSelectedKey(k)}
+                      style={{ justifyContent: 'space-between', fontSize: '13px' }}
+                    >
+                      <span>{inst.id.symbol}</span>
+                      <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.id.venue}</span>
+                    </button>
+                  );
+                })
+              )}
             </>
           )}
         </nav>
@@ -417,35 +469,41 @@ export function App() {
 
           {tab === 'markets' && (
             <>
-              <div className="mp-bento-grid">
-                <div className="mp-card" style={{ background: 'var(--mp-pastel-blue)' }}>
-                  <div className="mp-muted" style={{ fontSize: '12px', fontWeight: 600 }}>Active Instrument</div>
-                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '6px 0' }}>
+              <div className="mp-kpi-strip">
+                <div className="mp-kpi-card" style={{ borderLeftColor: 'var(--mp-accent)' }}>
+                  <div className="mp-label">Active Symbol</div>
+                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '4px 0' }}>
                     {selectedInstrument.id.symbol}
                   </div>
-                  <div style={{ fontSize: '13px' }}>
-                    {lastBar ? `Close: ${lastBar.close} (${lastBar.provider_id})` : 'No cached bars yet'}
+                  <div className="mp-muted" style={{ fontSize: '13px' }}>
+                    {lastBar ? `Latest close ${lastBar.close}` : 'Ready for price refresh or CSV import'}
                   </div>
                 </div>
-                <div className="mp-card" style={{ background: 'var(--mp-pastel-mint)' }}>
-                  <div className="mp-muted" style={{ fontSize: '12px', fontWeight: 600 }}>Authorized Providers</div>
-                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '6px 0' }}>
-                    {providers.filter((p) => p.healthy).length} / {providers.length || 3} Ready
+                <div className="mp-kpi-card" style={{ borderLeftColor: 'var(--mp-up)' }}>
+                  <div className="mp-label">Data Sources</div>
+                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '4px 0' }}>
+                    {providers.length > 0
+                      ? `${providers.filter((p) => p.healthy).length} / ${providers.length} Active`
+                      : 'Desktop App Required'}
                   </div>
-                  <div style={{ fontSize: '13px' }}>Public Crypto & FX ready; IDX via CSV or key</div>
+                  <div className="mp-muted" style={{ fontSize: '13px' }}>
+                    Public Crypto & FX · IDX CSV or key
+                  </div>
                 </div>
-                <div className="mp-card" style={{ background: 'var(--mp-pastel-lavender)' }}>
-                  <div className="mp-muted" style={{ fontSize: '12px', fontWeight: 600 }}>Local AI (Ollama)</div>
-                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '6px 0' }}>
-                    {ollamaHealth?.model_ready ? ollamaHealth.configured_model : 'Deterministic Fallback'}
+                <div className="mp-kpi-card" style={{ borderLeftColor: 'var(--mp-sim-text)' }}>
+                  <div className="mp-label">Research Assistant</div>
+                  <div style={{ fontSize: '18px', fontWeight: 700, margin: '6px 0' }}>
+                    {ollamaHealth?.model_ready ? ollamaHealth.configured_model : 'Offline Summary Mode'}
                   </div>
-                  <div style={{ fontSize: '13px' }}>{ollamaHealth?.guidance ?? 'Checking local runtime...'}</div>
+                  <div className="mp-muted" style={{ fontSize: '13px' }}>
+                    {ollamaHealth?.model_ready ? 'Local model connected' : 'Uses verified rule-based factor notes'}
+                  </div>
                 </div>
               </div>
 
               <div className="mp-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                  <strong>Provider Health & Onboarding Actions</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong>Data Sources & Market Connections</strong>
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button className="mp-btn mp-btn-primary" onClick={handleRefreshFeed} disabled={loading}>
                       {t.fetchLive}
@@ -455,50 +513,62 @@ export function App() {
                     </button>
                   </div>
                 </div>
-                <table className="mp-table">
-                  <thead>
-                    <tr>
-                      <th>Provider</th>
-                      <th>Entitlement</th>
-                      <th>Status</th>
-                      <th>Delay / Scope</th>
-                      <th>Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {providers.map((p) => (
-                      <tr key={p.id}>
-                        <td><strong>{p.name}</strong></td>
-                        <td>{p.entitlement}</td>
-                        <td>
-                          <span className={`mp-badge ${p.configured ? 'mp-badge-up' : 'mp-badge-amber'}`}>
-                            {p.configured ? 'Configured' : 'Import / Key Needed'}
-                          </span>
-                        </td>
-                        <td>{p.delay_label}</td>
-                        <td className="mp-muted">{p.last_error ?? 'OK'}</td>
+                {providers.length === 0 ? (
+                  <div className="mp-empty">
+                    No market sources connected in standalone browser preview. Launch the Market Plus desktop app to inspect live Crypto, FX, and IDX feed status.
+                  </div>
+                ) : (
+                  <table className="mp-table">
+                    <thead>
+                      <tr>
+                        <th>Source</th>
+                        <th>Access</th>
+                        <th>Status</th>
+                        <th>Cadence</th>
+                        <th>Details</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {providers.map((p) => (
+                        <tr key={p.id}>
+                          <td><strong>{p.name}</strong></td>
+                          <td>{p.entitlement}</td>
+                          <td>
+                            <span className={`mp-badge ${p.configured ? 'mp-badge-up' : 'mp-badge-amber'}`}>
+                              {p.configured ? 'Ready' : 'Import / Key Needed'}
+                            </span>
+                          </td>
+                          <td>{p.delay_label}</td>
+                          <td className="mp-muted">{p.last_error ?? 'Connected'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
 
               <div className="mp-card">
-                <strong>Import Authorized IDX CSV / JSON (No Fabricated Fallback)</strong>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-                  <select className="mp-input" value={importKind} onChange={(e) => setImportKind(e.target.value)} aria-label="Import file kind">
-                    <option value="ohlcv_csv">IDX Daily OHLCV (.csv)</option>
-                    <option value="broker_csv">IDX Broker Summary (.csv)</option>
-                    <option value="filing_json">IDX Filing Bundle (.json)</option>
-                    <option value="constituents_csv">LQ45/KOMPAS100 Constituents (.csv)</option>
-                  </select>
-                  <input
-                    className="mp-input"
-                    style={{ flex: 1, minWidth: '240px' }}
-                    placeholder="C:\path\to\authorized_idx_file.csv"
-                    value={importPath}
-                    onChange={(e) => setImportPath(e.target.value)}
-                  />
+                <strong>Import IDX Data (CSV or JSON)</strong>
+                <div style={{ display: 'flex', gap: '10px', marginTop: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-import-kind">Dataset Type</label>
+                    <select id="mp-import-kind" className="mp-input" value={importKind} onChange={(e) => setImportKind(e.target.value)}>
+                      <option value="ohlcv_csv">IDX Daily Prices (.csv)</option>
+                      <option value="broker_csv">IDX Broker Flow (.csv)</option>
+                      <option value="filing_json">Financial Filing (.json)</option>
+                      <option value="constituents_csv">Index Constituents (.csv)</option>
+                    </select>
+                  </div>
+                  <div className="mp-field" style={{ flex: 1, minWidth: '240px' }}>
+                    <label className="mp-label" htmlFor="mp-import-path">File Path</label>
+                    <input
+                      id="mp-import-path"
+                      className="mp-input"
+                      placeholder="Select or paste local CSV / JSON file path"
+                      value={importPath}
+                      onChange={(e) => setImportPath(e.target.value)}
+                    />
+                  </div>
                   <button className="mp-btn mp-btn-primary" onClick={handleImportFile}>
                     {t.importCsv}
                   </button>
@@ -596,34 +666,40 @@ export function App() {
                     </button>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                  <select className="mp-input" value={alertCond} onChange={(e) => setAlertCond(e.target.value)} aria-label="Alert condition type">
-                    <option value="price_above">Price &gt;= Threshold</option>
-                    <option value="price_below">Price &lt;= Threshold</option>
-                    <option value="rsi_above">RSI(14) &gt;= Threshold</option>
-                    <option value="rsi_below">RSI(14) &lt;= Threshold</option>
-                    <option value="signal_flip">Signal Score |S| &gt;= Threshold</option>
-                  </select>
-                  <input
-                    className="mp-input"
-                    value={alertThreshold}
-                    onChange={(e) => setAlertThreshold(e.target.value)}
-                    aria-label="Alert threshold value"
-                    placeholder="Threshold"
-                  />
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px', alignItems: 'flex-end' }}>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-alert-cond">Condition</label>
+                    <select id="mp-alert-cond" className="mp-input" value={alertCond} onChange={(e) => setAlertCond(e.target.value)}>
+                      <option value="price_above">Price &gt;= Target</option>
+                      <option value="price_below">Price &lt;= Target</option>
+                      <option value="rsi_above">RSI(14) &gt;= Target</option>
+                      <option value="rsi_below">RSI(14) &lt;= Target</option>
+                      <option value="signal_flip">Signal Score |S| &gt;= Target</option>
+                    </select>
+                  </div>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-alert-thr">Target Value</label>
+                    <input
+                      id="mp-alert-thr"
+                      className="mp-input"
+                      value={alertThreshold}
+                      onChange={(e) => setAlertThreshold(e.target.value)}
+                      placeholder="10000"
+                    />
+                  </div>
                   <button
                     className="mp-btn mp-btn-primary"
                     onClick={async () => {
                       try {
                         const created = await api.createAlertRule(selectedKey, alertCond, Number(alertThreshold));
                         setAlertRules((prev) => [created, ...prev]);
-                        setStatusMsg(`Created alert rule ${created.id}`);
+                        setStatusMsg(`Added alert rule for ${selectedInstrument.id.symbol}.`);
                       } catch (err) {
                         setErrorMsg(String(err));
                       }
                     }}
                   >
-                    Add Alert Rule
+                    Add Alert
                   </button>
                 </div>
                 {alertRules.length === 0 ? (
@@ -710,10 +786,19 @@ export function App() {
 
               <div className="mp-card">
                 <strong>DCF Sensitivity Grid (User Assumptions)</strong>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-                  <input className="mp-input" value={dcfBaseFcf} onChange={(e) => setDcfBaseFcf(e.target.value)} aria-label="Base FCF" />
-                  <input className="mp-input" value={dcfGrowth} onChange={(e) => setDcfGrowth(e.target.value)} aria-label="Growth Rate" />
-                  <input className="mp-input" value={dcfWacc} onChange={(e) => setDcfWacc(e.target.value)} aria-label="Discount Rate WACC" />
+                <div style={{ display: 'flex', gap: '10px', marginTop: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-dcf-fcf">Base Cash Flow</label>
+                    <input id="mp-dcf-fcf" className="mp-input" value={dcfBaseFcf} onChange={(e) => setDcfBaseFcf(e.target.value)} />
+                  </div>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-dcf-growth">Growth Rate</label>
+                    <input id="mp-dcf-growth" className="mp-input" value={dcfGrowth} onChange={(e) => setDcfGrowth(e.target.value)} />
+                  </div>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-dcf-wacc">Discount Rate (WACC)</label>
+                    <input id="mp-dcf-wacc" className="mp-input" value={dcfWacc} onChange={(e) => setDcfWacc(e.target.value)} />
+                  </div>
                   <button
                     className="mp-btn mp-btn-primary"
                     onClick={async () => {
@@ -868,12 +953,17 @@ export function App() {
           {tab === 'backtest' && (
             <div className="mp-card">
               <div className="mp-badge mp-badge-sim" style={{ marginBottom: '12px' }}>{t.simulatedBanner}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <strong>Walk-Forward Backtest Lab ({selectedInstrument.id.symbol} · {interval})</strong>
                 <button className="mp-btn mp-btn-primary" onClick={handleRunBacktest}>
-                  Run Walk-Forward Backtest
+                  Run Backtest
                 </button>
               </div>
+              {!backtest && (
+                <div className="mp-empty" style={{ marginTop: '12px' }}>
+                  Tests moving-average trend & RSI rules chronologically across a 70% In-Sample / 30% Out-of-Sample split with transaction fees, slippage, and exchange lot rules. Click <strong>Run Backtest</strong> after loading price history.
+                </div>
+              )}
               {backtest && (
                 <div style={{ marginTop: '12px' }}>
                   <p className="mp-muted" style={{ fontSize: '12px' }}>{backtest.assumptions}</p>
@@ -907,7 +997,7 @@ export function App() {
 
           {tab === 'paper' && (
             <div className="mp-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
                 <span className="mp-badge mp-badge-sim">{t.simulatedBanner}</span>
                 <button
                   className="mp-btn mp-btn-danger"
@@ -917,36 +1007,49 @@ export function App() {
                     setPortfolio(await api.paperPortfolio());
                   }}
                 >
-                  {t.killSwitch}: {portfolio?.kill_switch_active ? 'ACTIVE (Click to Reset)' : 'ARMED'}
+                  {portfolio?.kill_switch_active ? 'Trading Paused (Resume)' : t.killSwitch}
                 </button>
               </div>
-              {portfolio && (
-                <p>
+              {portfolio ? (
+                <p style={{ marginBottom: '12px' }}>
                   <strong>Cash:</strong> {portfolio.cash} {portfolio.currency} ·
                   <strong> Equity:</strong> {portfolio.equity} {portfolio.currency} ·
                   <strong> Realized PnL:</strong> {portfolio.realized_pnl}
                 </p>
+              ) : (
+                <div className="mp-empty" style={{ marginBottom: '12px' }}>
+                  Paper account starts at 100,000,000 IDR practice balance with automatic position limits. No real orders are ever placed.
+                </div>
               )}
-              <form onSubmit={handleSubmitPaperOrder} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
-                <select className="mp-input" value={orderSide} onChange={(e) => setOrderSide(e.target.value as 'buy' | 'sell')}>
-                  <option value="buy">BUY (Simulated)</option>
-                  <option value="sell">SELL (Simulated)</option>
-                </select>
-                <input className="mp-input" value={orderQty} onChange={(e) => setOrderQty(e.target.value)} aria-label="Order quantity" />
-                <input className="mp-input" value={orderPrice} onChange={(e) => setOrderPrice(e.target.value)} aria-label="Next eligible price" />
-                <button type="submit" className="mp-btn mp-btn-primary">Submit Paper Order</button>
+              <form onSubmit={handleSubmitPaperOrder} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <div className="mp-field">
+                  <label className="mp-label" htmlFor="mp-order-side">Order Side</label>
+                  <select id="mp-order-side" className="mp-input" value={orderSide} onChange={(e) => setOrderSide(e.target.value as 'buy' | 'sell')}>
+                    <option value="buy">Buy (Simulated)</option>
+                    <option value="sell">Sell (Simulated)</option>
+                  </select>
+                </div>
+                <div className="mp-field">
+                  <label className="mp-label" htmlFor="mp-order-qty">Quantity (Shares / Units)</label>
+                  <input id="mp-order-qty" className="mp-input" value={orderQty} onChange={(e) => setOrderQty(e.target.value)} />
+                </div>
+                <div className="mp-field">
+                  <label className="mp-label" htmlFor="mp-order-px">Reference Price</label>
+                  <input id="mp-order-px" className="mp-input" value={orderPrice} onChange={(e) => setOrderPrice(e.target.value)} />
+                </div>
+                <button type="submit" className="mp-btn mp-btn-primary">Place Paper Order</button>
               </form>
             </div>
           )}
 
           {tab === 'ai' && (
             <div className="mp-card">
-              <strong>Local AI Research Assistant (Advisory Only)</strong>
+              <strong>Research Assistant (Advisory Only)</strong>
               <p className="mp-muted" style={{ fontSize: '12px' }}>
-                {ollamaHealth?.guidance ?? 'Checking Ollama...'}
+                {ollamaHealth?.model_ready ? `Connected to local assistant (${ollamaHealth.configured_model})` : 'Offline summary mode: explanations are generated directly from verified numeric factors and reports.'}
               </p>
               <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                <input className="mp-input" style={{ flex: 1 }} value={aiQuery} onChange={(e) => setAiQuery(e.target.value)} aria-label="Research query" />
+                <input className="mp-input" style={{ flex: 1 }} value={aiQuery} onChange={(e) => setAiQuery(e.target.value)} aria-label="Ask about ratios, flow, or signals" />
                 <button className="mp-btn mp-btn-primary" onClick={handleExplainAi} disabled={loading}>
                   {t.explainAction}
                 </button>
@@ -954,11 +1057,11 @@ export function App() {
               {explanation && (
                 <div style={{ marginTop: '14px', padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                   {explanation.abstain && (
-                    <div className="mp-badge mp-badge-amber" style={{ marginBottom: '8px' }}>ABSTAINED — Insufficient Evidence</div>
+                    <div className="mp-badge mp-badge-amber" style={{ marginBottom: '8px' }}>Insufficient Evidence — Summary Withheld</div>
                   )}
                   <p>{explanation.thesis}</p>
                   <div style={{ fontSize: '12px' }}>
-                    <strong>Citations:</strong> {explanation.evidence_ids.join(', ') || 'None'}
+                    <strong>Sources:</strong> {explanation.evidence_ids.join(', ') || 'None'}
                   </div>
                   <div style={{ fontSize: '12px', marginTop: '4px' }}>
                     <strong>Risks:</strong> {explanation.risks.join('; ')}
@@ -971,17 +1074,17 @@ export function App() {
           {tab === 'settings' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="mp-card">
-                <strong>OS Credential Vault (No Keys Logged or Stored in SQLite)</strong>
+                <strong>API Keys (Stored in Windows Credential Manager)</strong>
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-                  <select className="mp-input" value={vaultKeyName} onChange={(e) => setVaultKeyName(e.target.value)}>
-                    <option value="idx_licensed_api_key">idx_licensed_api_key</option>
-                    <option value="oanda_v20_api_key">oanda_v20_api_key</option>
-                    <option value="coingecko_api_key">coingecko_api_key</option>
+                  <select className="mp-input" value={vaultKeyName} onChange={(e) => setVaultKeyName(e.target.value)} aria-label="Select API key type">
+                    <option value="idx_licensed_api_key">IDX Market Data Key</option>
+                    <option value="oanda_v20_api_key">OANDA FX Key</option>
+                    <option value="coingecko_api_key">CoinGecko API Key</option>
                   </select>
                   <input
                     type="password"
                     className="mp-input"
-                    placeholder="Enter API token"
+                    placeholder="Paste API key"
                     value={vaultKeyVal}
                     onChange={(e) => setVaultKeyVal(e.target.value)}
                   />
@@ -991,21 +1094,24 @@ export function App() {
                       await api.setProviderCredential(vaultKeyName, vaultKeyVal);
                       setVaultKeyVal('');
                       setProviders(await api.providerStatuses());
-                      setStatusMsg(`Saved '${vaultKeyName}' to OS Credential Vault.`);
+                      setStatusMsg('Saved API key securely to Windows Credential Manager.');
                     }}
                   >
-                    Save to Vault
+                    Save Key
                   </button>
                 </div>
               </div>
 
               <div className="mp-card">
-                <strong>Encrypted Workspace Export (AES-256-GCM · Secrets Excluded)</strong>
+                <strong>Encrypted Backup</strong>
+                <p className="mp-muted" style={{ fontSize: '12px', marginTop: '4px' }}>
+                  Protected with a passphrase so you can transfer watchlists and chart notes across devices. API keys are never included.
+                </p>
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                   <input
                     type="password"
                     className="mp-input"
-                    placeholder="Passphrase (>= 8 chars)"
+                    placeholder="Passphrase (min 8 characters)"
                     value={bundlePass}
                     onChange={(e) => setBundlePass(e.target.value)}
                   />
@@ -1016,7 +1122,7 @@ export function App() {
                       setExportedBundleJson(JSON.stringify(env, null, 2));
                     }}
                   >
-                    Generate Encrypted Bundle
+                    Export Encrypted Backup
                   </button>
                 </div>
                 {exportedBundleJson && (
@@ -1026,10 +1132,9 @@ export function App() {
 
               {diagnostics && (
                 <div className="mp-card">
-                  <strong>Diagnostics</strong>
-                  <p className="mp-muted">
-                    SQLite Migration v{diagnostics.migration_version} · Instruments: {diagnostics.instrument_count} ·
-                    Bus Deduped: {diagnostics.bus_deduped_events} · Ollama: {diagnostics.ollama_endpoint} ({diagnostics.ollama_model})
+                  <strong>Workspace Info</strong>
+                  <p className="mp-muted" style={{ marginTop: '6px' }}>
+                    Tracked symbols: {diagnostics.instrument_count} · Assistant model: {diagnostics.ollama_model}
                   </p>
                 </div>
               )}
@@ -1068,7 +1173,7 @@ export function App() {
             </>
           ) : (
             <div className="mp-muted" style={{ fontSize: '13px' }}>
-              Fetch or import market bars to compute deterministic factor breakdown.
+              Load price history to inspect signal score, invalidation price, and supporting factors.
             </div>
           )}
 

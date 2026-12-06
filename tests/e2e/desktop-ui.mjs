@@ -39,7 +39,7 @@ try {
 
   await page.goto('http://localhost:4173', { waitUntil: 'networkidle' });
   await page.getByText('Market Plus', { exact: true }).waitFor();
-  await page.getByText('SIMULATED ONLY', { exact: true }).waitFor();
+  await page.getByText('Paper Mode', { exact: true }).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-markets.png') });
 
   // Keyboard shortcuts modal test
@@ -53,7 +53,7 @@ try {
   await page.screenshot({ path: path.join(outDir, 'desktop-backtest.png') });
 
   await page.getByRole('button', { name: 'Paper Portfolio' }).click();
-  await page.getByText(/SIMULATED RESEARCH & PAPER TRADING ONLY/i).waitFor();
+  await page.getByText(/Paper Trading Only/i).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-paper.png') });
 
   // Verify dark theme toggle
