@@ -1,0 +1,61 @@
+{
+  "device_serial": "RRCN3008VYE",
+  "adb_fatal_count": 0,
+  "symbols": {
+    "BBCA": {
+      "tapped_chip": true,
+      "tapped_analyze": true,
+      "has_error": false,
+      "screenshot": "docs\\reality\\evidence\\device_bbca.png",
+      "sample_text": "Market Research | Updated 2026-12-04 \u00b7 Yahoo Finance Public Chart (BBCA.JK) (476 bars) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze BBCA | Journal: 1 logged \u00b7 0W/0L \u00b7 Hit N/A | Journal | BBCA \u00b7 6,100 IDR | As of 2026-12-04 \u00b7 Yahoo Fi"
+    },
+    "TLKM": {
+      "tapped_chip": true,
+      "tapped_analyze": true,
+      "has_error": false,
+      "screenshot": "docs\\reality\\evidence\\device_tlkm.png",
+      "sample_text": "Market Research | Updated 2026-12-04 \u00b7 Yahoo Finance Public Chart (TLKM.JK) (476 bars) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze TLKM | Journal: 2 logged \u00b7 0W/0L \u00b7 Hit N/A | Journal | TLKM \u00b7 2,120 IDR | As of 2026-12-04 \u00b7 Yahoo Fi"
+    },
+    "LTCUSDT": {
+      "tapped_chip": true,
+      "tapped_analyze": true,
+      "has_error": false,
+      "screenshot": "docs\\reality\\evidence\\device_ltcusdt.png",
+      "sample_text": "Market Research | Updated live \u00b7 Binance Spot & Live (Gate.io Futures) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze LTCUSDT | Journal: 3 logged \u00b7 0W/0L \u00b7 Hit N/A | Journal | LTCUSDT \u00b7 33.07 USDT | Binance Spot \u00b7 Wyckoff Accumulation "
+    },
+    "BNBUSDT": {
+      "tapped_chip": true,
+      "tapped_analyze": true,
+      "has_error": false,
+      "screenshot": "docs\\reality\\evidence\\device_bnbusdt.png",
+      "sample_text": "Market Research | Updated live \u00b7 Binance Spot & Live (Gate.io Futures) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze BNBUSDT | Journal: 4 logged \u00b7 0W/0L \u00b7 Hit N/A | Journal | BNBUSDT \u00b7 443.85 USDT | Binance Spot \u00b7 Wyckoff Accumulation"
+    },
+    "ETHUSDT": {
+      "tapped_chip": true,
+      "tapped_analyze": true,
+      "has_error": false,
+      "screenshot": "docs\\reality\\evidence\\device_ethusdt.png",
+      "sample_text": "Market Research | Updated live \u00b7 Binance Spot & Live (Gate.io Futures) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze ETHUSDT | Journal: 5 logged \u00b7 0W/0L \u00b7 Hit N/A | Journal | ETHUSDT \u00b7 1413.79 USDT | Binance Spot \u00b7 Wyckoff Accumulatio"
+    },
+    "USDJPY": {
+      "tapped_chip": true,
+      "tapped_analyze": true,
+      "has_error": false,
+      "screenshot": "docs\\reality\\evidence\\device_usdjpy.png",
+      "sample_text": "Market Research | Updated live M5 \u00b7 Yahoo Finance Public Chart M5 (USDJPY=X) (1416 bars) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze USDJPY | Journal: 6 logged \u00b7 0W/0L \u00b7 Hit N/A | Journal | USD/JPY M5 \u00b7 160.706 | Yahoo Finance Publi"
+    },
+    "EURUSD": {
+      "tapped_chip": true,
+      "tapped_analyze": true,
+      "has_error": false,
+      "screenshot": "docs\\reality\\evidence\\device_eurusd.png",
+      "sample_text": "Market Research | Updated live M5 \u00b7 Yahoo Finance Public Chart M5 (EURUSD=X) (1422 bars) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze EURUSD | Journal: 7 logged \u00b7 0W/0L \u00b7 Hit N/A | Journal | EUR/USD M5 \u00b7 1.08295 | Yahoo Finance Publi"
+    }
+  },
+  "journal_screenshot": "docs\\reality\\evidence\\device_journal.png",
+  "settings_screenshot": "docs\\reality\\evidence\\device_settings.png",
+  "offline_test": {
+    "screenshot": "docs\\reality\\evidence\\device_offline.png",
+    "offline_ui_text_sample": "Could not reach live market data | Check your internet connection and tap Retry. | Retry | Details | Market Research | Updated live \u00b7 Binance Spot & Live (Gate.io Futures) | IDX | BBCA | TLKM | Crypto | LTCUSDT | BNBUSDT | ETHUSDT | FX | USDJPY | EURUSD | Analyze LTCUSDT | Journa"
+  }
+}
