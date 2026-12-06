@@ -8,18 +8,18 @@
 ![Stack](https://img.shields.io/badge/core-Rust%20%7C%20Tauri%202%20%7C%20KMP%20Compose-16734D)
 ![Mode](https://img.shields.io/badge/execution-Research%20%26%20SIMULATED%20Only-53647A)
 
-> Brand & repository preview assets: [`assets/branding/market-plus-banner.svg`](assets/branding/market-plus-banner.svg) · [`assets/branding/market-plus-banner.png`](assets/branding/market-plus-banner.png) · social preview card [`assets/github-social-preview.png`](assets/github-social-preview.png) · governance logs [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md), [`docs/EVIDENCE.md`](docs/EVIDENCE.md), [`docs/SKILLS_LOCK.md`](docs/SKILLS_LOCK.md).
+> Brand & repository preview assets: [`assets/branding/market-plus-banner.svg`](assets/branding/market-plus-banner.svg) · [`assets/branding/market-plus-banner.png`](assets/branding/market-plus-banner.png) · UI audit [`docs/ui-audit/AUDIT.md`](docs/ui-audit/AUDIT.md) · design tokens [`DESIGN.md`](DESIGN.md) · verification log [`docs/EVIDENCE.md`](docs/EVIDENCE.md).
 
 ## Download Market Plus
 
-> **Release Status (`v1.2.2` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
-> Verified `v1.2.2` installers, full causal indicators (`MA7`/`MA30`/`MA50`/`MACD`/`Bollinger`/`Volume`/`Fibonacci`), structural/continuation (incl. `Symmetrical Triangle`)/harmonic (with PRZ bounds)/Elliott/Wolfe Wave `BUY`/`SELL` Point-5 signals + `1-3-5` / `2-4` dashed channels, scannable Android `MetricTile` cards, synced Signal Inspector/Summary, and live multi-asset acceptance outputs have been built, verified, and published cleanly (see [`docs/EVIDENCE.md`](docs/EVIDENCE.md) & [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)).
+> **Release Status (`v1.2.3` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
+> Studio UI/UX refinement release featuring strict symbol-keyed state isolation, typed error mapping (`Retry` + collapsible `Details`), WCAG 2.2 AA `--mp-border-strong` tokens, single primary CTA hierarchy, verdict-first Android Research layout (`1.3x` font-scale verified), full EN/ID parity, and `100755` CI Gradle wrapper fix alongside `v1.2.2` technical indicators and patterns (see [`docs/EVIDENCE.md`](docs/EVIDENCE.md) & [`docs/ui-audit/AUDIT.md`](docs/ui-audit/AUDIT.md)).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.2.2-windows-x64-setup.exe` (NSIS, 4.08 MiB / `4,277,763` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `fd11acd608ff2f93c97393b8c43fffa2298dee90bdaab9845b19c9daa6e9f3ac` |
-| **Android** | `MarketPlus-v1.2.2-android-arm64.apk` (24.44 MiB / `25,624,744` bytes, `versionCode 122`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `82c456a6916741c7c4a78c66d162f98e23f2717de92269d7a79186bb25079c63` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `d998d6f76cc23586f9adf0f1b0aa2b8c713ad017ad92568f4b9a10ff8dbc9001`) |
+| **Windows** | `MarketPlus-v1.2.3-windows-x64-setup.exe` (NSIS, 4.08 MiB / `4,280,179` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `abdcd3860345b4b4a24bc254117b36dc3d7943de25f7161c2378ce3dfc432037` |
+| **Android** | `MarketPlus-v1.2.3-android-arm64.apk` (24.52 MiB / `25,706,664` bytes, `versionCode 123`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `82bec1a2670d2928c640ba63baadedbed12c48d3fb6c1509b97498e072388f47` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `b2f30e727a21257e7ef61cc20b307f6330b7100fadc675302bc1539e73974b62`) |
 
 ---
 

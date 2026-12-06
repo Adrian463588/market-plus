@@ -2,6 +2,14 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [1.2.3] - 2026-12-06 (UI/UX Refinement, Symbol-Keyed State & Typed Error Recovery)
+### Changed
+- **Symbol-Keyed Mobile & Desktop State Isolation**: Keyed equity, crypto, forex, signal, status, and error state by active symbol key (`MarketPlusState.kt`, `MainActivity.kt`, `App.tsx`) so failed live fetches under one symbol never surface stale results or freshness badges from another symbol.
+- **Typed Error Model & Recovery (`UiErrorMapper`)**: Replaced raw `msg=` URLs and stack-like error strings with calm plain-language guidance, an accessible `Retry` CTA, and a collapsible technical `Details` disclosure on both Android and Desktop.
+- **Verdict-First Hierarchy & Single Primary CTA**: Elevated verdict badge, entry zone, stop-loss, and TP1/TP2 risk-reward tiles (`IntrinsicSize.Min` equal-height cards) on Android Research (`1.3x` font-scale verified) while converting secondary header utilities to `.mp-btn-ghost` and removing duplicate disclaimer pills on Desktop Backtest Lab.
+- **WCAG 2.2 AA Contrast & Design System (`DESIGN.md`)**: Added `--mp-border-strong` (`3.05:1` light / `3.27:1` dark), theme-aware `MarketPlusTokens` semantic colors, EN/ID bilingual strings, and documented component/token standards in `DESIGN.md` and `docs/ui-audit/AUDIT.md`.
+- **Android CI Compatibility**: Restored executable `100755` permissions on `apps/mobile/gradlew` and added `chmod +x ./gradlew` in `.github/workflows/ci.yml`.
+
 ## [1.2.2] - 2026-12-06 (Symmetrical Triangle, Harmonic PRZ, Wolfe Wave 1-3-5/2-4 Channels & Governance)
 ### Added & Verified
 - **Pattern Engine Enrichments (`crates/patterns`)**: Added backward-compatible fields on `DetectedPattern` (`pattern_id`, `confidence`, `prz_low`, `prz_high`, `channel_points`), added `Symmetrical Triangle` continuation detector on converging pivots with neutral prior leg, populated Harmonic PRZ zones + 5 pivot coordinates `[X, A, B, C, D]`, and exported Wolfe Wave `1-3-5` / `2-4` channel coordinates alongside Point-5 `BUY` / `SELL` markers.

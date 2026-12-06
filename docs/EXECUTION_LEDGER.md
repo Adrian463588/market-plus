@@ -15,7 +15,7 @@ Author: Adrian Syah Abidin.
 | 6 | Strategy DSL, event-driven backtester, risk, paper portfolio | VERIFIED | `crates/strategy`, `crates/backtest`, `crates/risk` | `bb65326` |
 | 7 | Quant ML, FTS5 retrieval, local AI assistant (Ollama) | VERIFIED | `crates/ml`, `crates/retrieval`, Ollama `gemma4:e2b` spike | `bb65326` |
 | 8 | KMP Android app, UniFFI Rust bindings, on-device AI | VERIFIED | `crates/ffi`, `apps/mobile`, `RRCN3008VYE` screenshots & `apksigner` | `d94e462` / `feat/continue-enrich-v1` (verified) |
-| 9 | Hardening, verification, packaging, screenshots, docs, release | VERIFIED (Public GitHub `v1.1.0`, `v1.2.0`, `v1.2.1`, `v1.2.2`; Windows Authenticode cert absent on host) | `dist/release/`, `docs/EVIDENCE.md`, `docs/DATA_SOURCES.md`, `docs/SECURITY_AUDIT.md`, `README.md` | `v1.2.2` |
+| 9 | Hardening, verification, packaging, screenshots, docs, release | VERIFIED (Public GitHub `v1.1.0`–`v1.2.3`; Windows Authenticode cert absent on host) | `dist/release/`, `docs/ui-audit/AUDIT.md`, `docs/EVIDENCE.md`, `DESIGN.md`, `README.md` | `v1.2.3` |
 
 ## Requirement Traceability Matrix
 | ID | Priority | Sprint | State | Implementation Paths | Verification | Evidence |
