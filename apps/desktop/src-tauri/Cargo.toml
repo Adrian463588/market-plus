@@ -1,6 +1,6 @@
 [package]
 name = "market-plus-desktop"
-version = "1.2.2"
+version = "1.2.3"
 description = "Market Plus — Local-first multi-asset market intelligence & quantitative research workstation"
 authors = ["Adrian Syah Abidin"]
 edition = "2021"
