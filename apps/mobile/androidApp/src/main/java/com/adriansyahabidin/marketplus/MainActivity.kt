@@ -168,6 +168,33 @@ class MainActivity : ComponentActivity() {
         )
     }.getOrNull()
 
+    private fun parseBatchQuotesJson(raw: String): Map<String, MobileQuote> = runCatching {
+        val arr = JSONArray(raw)
+        buildMap {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val iid = o.optJSONObject("instrument_id") ?: continue
+                val key = "${iid.optString("venue")}:${iid.optString("symbol")}:${iid.optString("asset_class")}:${iid.optString("quote_currency")}"
+                put(
+                    key,
+                    MobileQuote(
+                        instrumentKey = key,
+                        price = o.optDouble("price"),
+                        changePct24h = if (o.isNull("change_pct_24h")) null else o.optDouble("change_pct_24h"),
+                        providerId = o.optString("provider_id"),
+                        marketState = o.optString("market_state", "LIVE"),
+                        asOfTs = o.optLong("as_of_ts"),
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyMap())
+
+    private fun parseStringList(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        return List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
+    }
+
     private fun parseDrawingsJson(key: String, raw: String): List<MobileDrawing> = runCatching {
         val arr = JSONArray(raw)
         buildList {
@@ -235,7 +262,9 @@ class MainActivity : ComponentActivity() {
 
     private data class ChartOverlayBundle(
         val ma7: List<Double?>,
+        val ma20: List<Double?>,
         val ma30: List<Double?>,
+        val ma45: List<Double?>,
         val ma50: List<Double?>,
         val patterns: List<MobilePatternMarker>,
     )
@@ -243,7 +272,9 @@ class MainActivity : ComponentActivity() {
     private fun loadChartOverlays(eng: MobileEngine, key: String, interval: String): ChartOverlayBundle {
         val indJson = runCatching { JSONObject(eng.calculateIndicatorsJson(key, interval)) }.getOrNull()
         val ma7 = indJson?.let { parseDoubleArray(it, "sma7") } ?: emptyList()
+        val ma20 = indJson?.let { parseDoubleArray(it, "sma20") } ?: emptyList()
         val ma30 = indJson?.let { parseDoubleArray(it, "sma30") } ?: emptyList()
+        val ma45 = indJson?.let { parseDoubleArray(it, "sma45") } ?: emptyList()
         val ma50 = indJson?.let { parseDoubleArray(it, "sma50") } ?: emptyList()
 
         val patsArr = runCatching {
@@ -278,7 +309,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        return ChartOverlayBundle(ma7, ma30, ma50, patterns)
+        return ChartOverlayBundle(ma7, ma20, ma30, ma45, ma50, patterns)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -347,10 +378,13 @@ class MainActivity : ComponentActivity() {
                         val overlays = loadChartOverlays(eng, state.selectedKey, state.interval)
                         val initialDrawings = parseDrawingsJson(
                             state.selectedKey,
-                            runCatching { eng.listDrawingsJson(state.selectedKey, state.interval) }.getOrDefault("[]")
+                            runCatching { eng.listDrawingsJson(state.selectedKey, null) }.getOrDefault("[]")
                         )
                         val initialQuote = runCatching { eng.fetchLiveQuoteJson(state.selectedKey) }
                             .getOrNull()?.let { parseQuoteJson(state.selectedKey, it) }
+                        val batchQuotes = parseBatchQuotesJson(
+                            runCatching { eng.fetchBatchQuotesJson(insts.take(24).map { it.canonicalKey }) }.getOrDefault("[]")
+                        )
                         val track = parseJournalTrack(eng)
                         val recs = parseJournalEntries(eng)
                         val positions = parseManualPositions(eng)
@@ -359,16 +393,23 @@ class MainActivity : ComponentActivity() {
                         val staleMap = if (cachedBars.isNotEmpty()) {
                             mapOf(state.selectedKey to "Cached (as of ${Instant.ofEpochMilli(cachedBars.last().closeTs)}) — Stale until refreshed")
                         } else emptyMap()
+                        val mergedQuotes = buildMap {
+                            putAll(state.quoteByKey)
+                            putAll(batchQuotes)
+                            if (initialQuote != null) put(state.selectedKey, initialQuote)
+                        }
                         withContext(Dispatchers.Main) {
                             state = state.copy(
                                 instruments = insts,
                                 bars = cachedBars,
                                 ma7 = overlays.ma7,
+                                ma20 = overlays.ma20,
                                 ma30 = overlays.ma30,
+                                ma45 = overlays.ma45,
                                 ma50 = overlays.ma50,
                                 patterns = overlays.patterns,
                                 drawingsByKey = state.drawingsByKey + (state.selectedKey to initialDrawings),
-                                quoteByKey = if (initialQuote != null) state.quoteByKey + (state.selectedKey to initialQuote) else state.quoteByKey,
+                                quoteByKey = mergedQuotes,
                                 journalTrackRecord = track,
                                 journalEntries = recs,
                                 manualPositions = positions,
@@ -399,7 +440,9 @@ class MainActivity : ComponentActivity() {
                             activeTool = MobileDrawingTool.NONE,
                             bars = if (switched) emptyList() else cur.bars,
                             ma7 = if (switched) emptyList() else cur.ma7,
+                            ma20 = if (switched) emptyList() else cur.ma20,
                             ma30 = if (switched) emptyList() else cur.ma30,
+                            ma45 = if (switched) emptyList() else cur.ma45,
                             ma50 = if (switched) emptyList() else cur.ma50,
                             patterns = if (switched) emptyList() else cur.patterns,
                             signal = if (switched) null else cur.signal,
@@ -421,17 +464,23 @@ class MainActivity : ComponentActivity() {
                             val mappedBars = rawBars.map {
                                 MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                             }
-                            val overlays = if (mappedBars.isNotEmpty()) loadChartOverlays(eng, targetKey, targetIv) else ChartOverlayBundle(emptyList(), emptyList(), emptyList(), emptyList())
+                            val overlays = if (mappedBars.isNotEmpty()) loadChartOverlays(eng, targetKey, targetIv) else ChartOverlayBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
                             val sig = if (mappedBars.isNotEmpty()) runCatching { eng.evaluateSignal(targetKey, targetIv) }.getOrNull() else null
                             val mobSig = sig?.let {
                                 MobileSignal(it.instrumentKey, it.direction, it.score, it.strategyVersion, it.invalidationPrice, it.freshness, it.reason)
                             }
                             val drawings = parseDrawingsJson(
                                 targetKey,
-                                runCatching { eng.listDrawingsJson(targetKey, targetIv) }.getOrDefault("[]")
+                                runCatching { eng.listDrawingsJson(targetKey, null) }.getOrDefault("[]")
                             )
                             val quote = runCatching { eng.fetchLiveQuoteJson(targetKey) }
                                 .getOrNull()?.let { parseQuoteJson(targetKey, it) }
+                            val batchQuotes = if (forceRefresh) {
+                                val keys = state.instruments.take(24).map { it.canonicalKey }
+                                if (keys.isNotEmpty()) {
+                                    parseBatchQuotesJson(runCatching { eng.fetchBatchQuotesJson(keys) }.getOrDefault("[]"))
+                                } else emptyMap()
+                            } else emptyMap()
                             if (forceRefresh || rawBars.isNotEmpty()) {
                                 freshSessionKeys.add(targetKey)
                             }
@@ -446,11 +495,13 @@ class MainActivity : ComponentActivity() {
                                         loading = false,
                                         bars = mappedBars,
                                         ma7 = overlays.ma7,
+                                        ma20 = overlays.ma20,
                                         ma30 = overlays.ma30,
+                                        ma45 = overlays.ma45,
                                         ma50 = overlays.ma50,
                                         patterns = overlays.patterns,
                                         drawingsByKey = cur.drawingsByKey + (targetKey to drawings),
-                                        quoteByKey = if (quote != null) cur.quoteByKey + (targetKey to quote) else cur.quoteByKey,
+                                        quoteByKey = cur.quoteByKey + batchQuotes + (if (quote != null) mapOf(targetKey to quote) else emptyMap()),
                                         signal = mobSig,
                                         signalByKey = if (mobSig != null) cur.signalByKey + (targetKey to mobSig) else cur.signalByKey,
                                         providers = provs,
@@ -528,13 +579,15 @@ class MainActivity : ComponentActivity() {
                                     target2 = setup.optDouble("target_2"),
                                     rr1 = setup.optDouble("risk_reward_1"),
                                     rr2 = setup.optDouble("risk_reward_2"),
-                                    indicatorsSummary = "SMA20 %.0f · SMA50 %.0f · SMA200 %.0f · RSI14 %.1f · ADX %.1f".format(
+                                    indicatorsSummary = "SMA20 %.0f · SMA30 %.0f · SMA45 %.0f · RSI14 %.1f · ADX %.1f".format(
                                         tech.optDouble("sma20"),
-                                        tech.optDouble("sma50"),
-                                        tech.optDouble("sma200"),
+                                        tech.optDouble("sma30"),
+                                        tech.optDouble("sma45"),
                                         tech.optDouble("rsi14"),
                                         tech.optDouble("adx14"),
-                                    )
+                                    ),
+                                    isWatchOnly = setup.optBoolean("is_watch_only", setup.optString("signal").equals("Hold", true)),
+                                    warnings = parseStringList(setup.optJSONArray("warnings")),
                                 )
                                 val syncedSignal = MobileSignal(
                                     instrumentKey = targetKey,
@@ -609,6 +662,8 @@ class MainActivity : ComponentActivity() {
                                     tp2 = setup.optDouble("take_profit_2"),
                                     rrSummary = "%.2fR / %.2fR".format(setup.optDouble("risk_reward_1"), setup.optDouble("risk_reward_2")),
                                     disclaimer = json.optString("disclaimer"),
+                                    isWatchOnly = setup.optBoolean("is_watch_only", setup.optString("direction").contains("Neutral", true)),
+                                    warnings = parseStringList(setup.optJSONArray("warnings")),
                                 )
                                 val syncedSignal = MobileSignal(
                                     instrumentKey = targetKey,
@@ -688,6 +743,8 @@ class MainActivity : ComponentActivity() {
                                         replay.optDouble("profit_factor"),
                                         replay.optDouble("max_drawdown_pips"),
                                     ),
+                                    isWatchOnly = setup.optString("direction").contains("Neutral", true) || setup.optString("direction").contains("Hold", true),
+                                    warnings = if (setup.optString("direction").contains("Neutral", true)) listOf("Neutral M5 setup — wait for directional confirmation.") else emptyList(),
                                 )
                                 val spreadNote = obsSpread?.let { "%.1f pip observed spread".format(it) } ?: "Spread N/A on public M5"
                                 val syncedSignal = MobileSignal(
@@ -907,6 +964,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleMagnetSnap = { updateState { it.copy(magnetSnap = !it.magnetSnap) } },
                     onToggleFullscreenChart = { updateState { it.copy(fullscreenChart = !it.fullscreenChart) } },
+                    onTogglePlanOnChart = { updateState { it.copy(showPlanOnChart = !it.showPlanOnChart) } },
                     onRefreshFeed = triggerRefresh,
                     onExplainAi = {
                         val key = state.selectedKey

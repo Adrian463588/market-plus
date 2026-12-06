@@ -80,6 +80,8 @@ data class LiveEquityCard(
     val rr1: Double,
     val rr2: Double,
     val indicatorsSummary: String,
+    val isWatchOnly: Boolean = false,
+    val warnings: List<String> = emptyList(),
 )
 
 data class LiveCryptoCard(
@@ -111,6 +113,8 @@ data class LiveCryptoCard(
     val tp2: Double,
     val rrSummary: String,
     val disclaimer: String,
+    val isWatchOnly: Boolean = false,
+    val warnings: List<String> = emptyList(),
 )
 
 data class LiveForexCard(
@@ -134,6 +138,8 @@ data class LiveForexCard(
     val replaySpreadAssumptionPips: Double = 1.2,
     val indicatorsSummary: String,
     val replaySummary: String,
+    val isWatchOnly: Boolean = false,
+    val warnings: List<String> = emptyList(),
 )
 
 data class JournalTrackRecordCard(
@@ -370,8 +376,11 @@ data class MobileUiState(
     val searching: Boolean = false,
     val bars: List<MobileBar> = emptyList(),
     val ma7: List<Double?> = emptyList(),
+    val ma20: List<Double?> = emptyList(),
     val ma30: List<Double?> = emptyList(),
+    val ma45: List<Double?> = emptyList(),
     val ma50: List<Double?> = emptyList(),
+    val showPlanOnChart: Boolean = false,
     val patterns: List<MobilePatternMarker> = emptyList(),
     val signal: MobileSignal? = null,
     val explanation: MobileExplanation? = null,

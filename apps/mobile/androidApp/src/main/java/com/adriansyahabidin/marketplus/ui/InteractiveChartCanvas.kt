@@ -73,8 +73,11 @@ fun InteractiveChartCanvas(
     interval: String,
     chartStyle: MobileChartStyle,
     ma7: List<Double?> = emptyList(),
+    ma20: List<Double?> = emptyList(),
     ma30: List<Double?> = emptyList(),
+    ma45: List<Double?> = emptyList(),
     ma50: List<Double?> = emptyList(),
+    planLevels: List<Triple<String, Double, Color>> = emptyList(),
     patterns: List<MobilePatternMarker> = emptyList(),
     drawings: List<MobileDrawing> = emptyList(),
     activeTool: MobileDrawingTool = MobileDrawingTool.NONE,
@@ -451,9 +454,39 @@ fun InteractiveChartCanvas(
                     }
                     if (started) drawPath(maPath, color = lineCol, style = Stroke(width = 2.2f))
                 }
-                drawMa(ma7, Color(0xFF0D9488))
+                drawMa(ma20, Color(0xFF6366F1))
                 drawMa(ma30, Color(0xFF3455A4))
-                drawMa(ma50, Color(0xFFD97706))
+                drawMa(ma45, Color(0xFFF59E0B))
+                if (ma20.isEmpty() && ma45.isEmpty()) {
+                    drawMa(ma7, Color(0xFF0D9488))
+                    drawMa(ma50, Color(0xFFD97706))
+                }
+
+                // Optional Plan overlay (dashed Entry/Stop/TP1/TP2 lines)
+                if (planLevels.isNotEmpty()) {
+                    planLevels.forEach { (label, levelPrice, levelCol) ->
+                        if (levelPrice.isFinite() && levelPrice >= yMin && levelPrice <= yMax) {
+                            val ly = ((yMax - levelPrice) / priceRange * priceH).toFloat().coerceIn(8f, priceH - 8f)
+                            drawLine(
+                                color = levelCol.copy(alpha = 0.85f),
+                                start = Offset(0f, ly),
+                                end = Offset(plotW, ly),
+                                strokeWidth = 2f,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)
+                            )
+                            val lblPaint = Paint(textPaint).apply {
+                                color = levelCol.toArgb()
+                                isFakeBoldText = true
+                            }
+                            drawContext.canvas.nativeCanvas.drawText(
+                                "$label ${formatAxisPrice(levelPrice)}",
+                                6.dp.toPx(),
+                                (ly - 4.dp.toPx()).coerceAtLeast(10.dp.toPx()),
+                                lblPaint
+                            )
+                        }
+                    }
+                }
 
                 // Wolfe Wave channels + Point 5 triangles
                 val latestChannel = patterns.lastOrNull { it.category == "wolfe_wave" && it.channelPoints.size == 5 }
