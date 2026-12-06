@@ -231,8 +231,15 @@ pub fn model_unavailable_explanation(as_of_iso: &str, reason: &str) -> GroundedE
 }
 
 pub fn collect_allowed_numbers(signal: &Signal, evidence: &[EvidenceItem]) -> Vec<f64> {
-    let mut nums = vec![signal.score as f64, signal.confidence_value, signal.as_of as f64];
-    if let Some(inv) = signal.invalidation_price.and_then(|d| d.to_string().parse::<f64>().ok()) {
+    let mut nums = vec![
+        signal.score as f64,
+        signal.confidence_value,
+        signal.as_of as f64,
+    ];
+    if let Some(inv) = signal
+        .invalidation_price
+        .and_then(|d| d.to_string().parse::<f64>().ok())
+    {
         nums.push(inv);
     }
     for e in evidence {
@@ -258,13 +265,15 @@ pub fn extract_numbers(text: &str) -> Vec<f64> {
             && i + 1 < chars.len()
             && chars[i + 1].is_ascii_digit()
             && (i == 0 || (!chars[i - 1].is_ascii_alphanumeric()));
-        let is_digit_start =
-            ch.is_ascii_digit() && (i == 0 || (!chars[i - 1].is_ascii_alphabetic() && chars[i - 1] != '-'));
+        let is_digit_start = ch.is_ascii_digit()
+            && (i == 0 || (!chars[i - 1].is_ascii_alphabetic() && chars[i - 1] != '-'));
         if is_sign || is_digit_start {
             let mut buf = String::new();
             buf.push(ch);
             i += 1;
-            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.' || chars[i] == ',') {
+            while i < chars.len()
+                && (chars[i].is_ascii_digit() || chars[i] == '.' || chars[i] == ',')
+            {
                 if chars[i] != ',' {
                     buf.push(chars[i]);
                 }
@@ -612,10 +621,22 @@ mod tests {
         let mut allowed = HashSet::new();
         allowed.insert("EV-1".to_string());
         let ok_json = r#"{"as_of":"2026-12-06","thesis":"Score 40 aligns with close 6100 [EV-1].","evidence_ids":["EV-1"],"risks":[],"conflicting_evidence":[],"missing_data":[],"abstain":false}"#;
-        assert!(validate_grounded_json_with_numbers(ok_json, &allowed, &[40.0, 6100.0], "2026-12-06").is_ok());
+        assert!(validate_grounded_json_with_numbers(
+            ok_json,
+            &allowed,
+            &[40.0, 6100.0],
+            "2026-12-06"
+        )
+        .is_ok());
 
         let bad_num_json = r#"{"as_of":"2026-12-06","thesis":"Target 99999 guaranteed [EV-1].","evidence_ids":["EV-1"],"risks":[],"conflicting_evidence":[],"missing_data":[],"abstain":false}"#;
-        assert!(validate_grounded_json_with_numbers(bad_num_json, &allowed, &[40.0, 6100.0], "2026-12-06").is_err());
+        assert!(validate_grounded_json_with_numbers(
+            bad_num_json,
+            &allowed,
+            &[40.0, 6100.0],
+            "2026-12-06"
+        )
+        .is_err());
 
         let unavail = model_unavailable_explanation("2026-12-06", "AI model unavailable");
         assert!(unavail.abstain);

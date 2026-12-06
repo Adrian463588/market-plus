@@ -3,8 +3,9 @@
 
 use market_plus_application::MarketPlusEngine;
 use market_plus_domain::{
-    AssetClass, Drawing, DrawingAnchor, InstrumentId, Interval, MarketError, OrderSide, SecretStore,
+    AssetClass, Drawing, DrawingAnchor, InstrumentId, Interval, MarketError, SecretStore,
 };
+use market_plus_storage::ManualPosition;
 use market_plus_strategy::StrategySpec;
 use rust_decimal::Decimal;
 use std::collections::HashMap;
@@ -271,37 +272,6 @@ impl MobileEngine {
         Ok(())
     }
 
-    pub fn submit_paper_order(
-        &self,
-        idempotency_key: String,
-        instrument_key: String,
-        side: String,
-        qty: String,
-        price: String,
-    ) -> Result<String, FfiMarketError> {
-        let iid = InstrumentId::parse_canonical(&instrument_key)?;
-        let s = if side.eq_ignore_ascii_case("sell") {
-            OrderSide::Sell
-        } else {
-            OrderSide::Buy
-        };
-        let q = Decimal::from_str(&qty).map_err(|e| MarketError::InvalidInput(e.to_string()))?;
-        let p = Decimal::from_str(&price).map_err(|e| MarketError::InvalidInput(e.to_string()))?;
-        let ord = self
-            .engine
-            .paper_submit(&idempotency_key, &iid, s, q, p, false)?;
-        Ok(serde_json::to_string(&ord).unwrap_or_default())
-    }
-
-    pub fn paper_portfolio_json(&self) -> Result<String, FfiMarketError> {
-        let snap = self.engine.paper_portfolio()?;
-        Ok(serde_json::to_string(&snap).unwrap_or_default())
-    }
-
-    pub fn toggle_kill_switch(&self, active: bool) -> Result<bool, FfiMarketError> {
-        Ok(self.engine.paper_kill_switch(active)?)
-    }
-
     pub fn export_encrypted_bundle_json(
         &self,
         passphrase: String,
@@ -444,6 +414,133 @@ impl MobileEngine {
         let iv = parse_interval(&interval)?;
         let fib = self.engine.fibonacci_levels(&iid, iv, 120)?;
         Ok(serde_json::to_string(&fib).unwrap_or_else(|_| "null".into()))
+    }
+
+    pub fn list_recommendations_json(
+        &self,
+        instrument_key: String,
+        limit: u32,
+    ) -> Result<String, FfiMarketError> {
+        let iid = if instrument_key.is_empty() {
+            None
+        } else {
+            Some(InstrumentId::parse_canonical(&instrument_key)?)
+        };
+        let recs = self
+            .engine
+            .list_recommendations(iid.as_ref(), limit as usize)?;
+        Ok(serde_json::to_string(&recs).unwrap_or_else(|_| "[]".into()))
+    }
+
+    pub fn evaluate_journal_json(&self, max_bars: u32) -> Result<String, FfiMarketError> {
+        let tr = self.engine.evaluate_journal(max_bars as usize)?;
+        Ok(serde_json::to_string(&tr).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn journal_track_record_json(
+        &self,
+        instrument_key: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = if instrument_key.is_empty() {
+            None
+        } else {
+            Some(InstrumentId::parse_canonical(&instrument_key)?)
+        };
+        let tr = self.engine.journal_track_record(iid.as_ref())?;
+        Ok(serde_json::to_string(&tr).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn add_manual_position(
+        &self,
+        instrument_key: String,
+        side: String,
+        entry_price: f64,
+        qty: f64,
+        notes: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let id = format!(
+            "pos-{}",
+            &market_plus_domain::sha256_hex(format!("{instrument_key}:{side}:{now}").as_bytes())
+                [..12]
+        );
+        self.engine.add_manual_position(&ManualPosition {
+            id: id.clone(),
+            instrument_id: iid,
+            side,
+            entry_price,
+            qty,
+            entry_ts: now,
+            exit_price: None,
+            exit_ts: None,
+            notes,
+            status: "open".into(),
+        })?;
+        Ok(id)
+    }
+
+    pub fn close_manual_position(
+        &self,
+        position_id: String,
+        exit_price: f64,
+    ) -> Result<bool, FfiMarketError> {
+        let now = chrono::Utc::now().timestamp_millis();
+        Ok(self
+            .engine
+            .close_manual_position(&position_id, exit_price, now)?)
+    }
+
+    pub fn list_manual_positions_json(&self) -> Result<String, FfiMarketError> {
+        let rows = self.engine.list_manual_positions()?;
+        Ok(serde_json::to_string(&rows).unwrap_or_else(|_| "[]".into()))
+    }
+
+    pub fn provider_statuses_json(&self) -> Result<String, FfiMarketError> {
+        let list = self.engine.provider_statuses();
+        Ok(serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()))
+    }
+
+    pub fn test_provider_connection_json(
+        &self,
+        provider_id: String,
+    ) -> Result<String, FfiMarketError> {
+        let st = self
+            .runtime
+            .block_on(self.engine.test_provider_connection(&provider_id))?;
+        Ok(serde_json::to_string(&st).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn set_provider_credential(
+        &self,
+        key_name: String,
+        value: String,
+    ) -> Result<(), FfiMarketError> {
+        self.engine.set_provider_credential(&key_name, &value)?;
+        Ok(())
+    }
+
+    pub fn list_watchlist(&self) -> Result<Vec<String>, FfiMarketError> {
+        let items = self.engine.list_watchlist("default")?;
+        Ok(items.into_iter().map(|i| i.canonical_key()).collect())
+    }
+
+    pub fn upsert_watchlist(
+        &self,
+        instrument_key: String,
+        sort_order: i32,
+    ) -> Result<(), FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        self.engine.upsert_watchlist("default", &iid, sort_order)?;
+        Ok(())
+    }
+
+    pub fn prune_retention(&self, retain_days: i64) -> Result<u32, FfiMarketError> {
+        Ok(self.engine.prune_retention(retain_days)? as u32)
+    }
+
+    pub fn idx_market_status_json(&self) -> Result<String, FfiMarketError> {
+        Ok(serde_json::to_string(&self.engine.idx_market_status()).unwrap_or_else(|_| "{}".into()))
     }
 }
 

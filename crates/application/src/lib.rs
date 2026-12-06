@@ -6,8 +6,8 @@ use market_plus_backtest::{run_walk_forward_backtest, BacktestConfig, BacktestRe
 use market_plus_domain::{
     idx_calendar::{idx_session_status, IdxMarketStatus},
     AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval,
-    MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder,
-    ProviderEntitlement, ProviderStatus, SecretStore, Signal,
+    MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder, ProviderEntitlement,
+    ProviderStatus, SecretStore, Signal,
 };
 use market_plus_flow::{
     analyze_broker_flow, analyze_crypto_microstructure, compute_flow_event_study,
@@ -351,7 +351,11 @@ impl MarketPlusEngine {
                 }
             },
             AssetClass::Fx => {
-                if let Ok(td_bars) = self.twelvedata.fetch_history(instrument_id, interval, limit).await {
+                if let Ok(td_bars) = self
+                    .twelvedata
+                    .fetch_history(instrument_id, interval, limit)
+                    .await
+                {
                     td_bars
                 } else {
                     let y_sym = format!("{}=X", instrument_id.symbol);
@@ -581,9 +585,7 @@ impl MarketPlusEngine {
             Ok(s) => s,
             Err(_) => self.gate_spot.fetch_order_book(instrument_id, 20).await?,
         };
-        let _ = self
-            .store
-            .save_orderbook_snapshot("live-book", &snap);
+        let _ = self.store.save_orderbook_snapshot("live-book", &snap);
         let metrics = compute_order_book_metrics(&snap);
         Ok(OrderBookBundle {
             snapshot: snap,
@@ -622,7 +624,7 @@ impl MarketPlusEngine {
                 .and_then(|d| d.to_f64())
                 .unwrap_or(close_px);
             let rec = RecommendationEntry {
-                id: format!("rec-{}", &sig.id),
+                id: format!("rec-{}", sig.id),
                 signal_id: sig.id.clone(),
                 instrument_id: instrument_id.clone(),
                 interval,
@@ -886,7 +888,10 @@ impl MarketPlusEngine {
             "idx_authorized" => Ok(self.idx.status()),
             "twelvedata_fx" => {
                 let usdjpy = InstrumentId::new("FX_REF", "USDJPY", AssetClass::Fx, "JPY")?;
-                let _ = self.twelvedata.fetch_history(&usdjpy, Interval::M5, 5).await;
+                let _ = self
+                    .twelvedata
+                    .fetch_history(&usdjpy, Interval::M5, 5)
+                    .await;
                 Ok(self.twelvedata.status())
             }
             other => Err(MarketError::InvalidInput(format!(
@@ -1213,7 +1218,11 @@ impl MarketPlusEngine {
             horizon: "swing_5d".into(),
             issued_as_of_ts: last.open_ts,
             retrieved_ts,
-            freshness_state: if idx_session.as_ref().map(|s| s.is_trading_day).unwrap_or(false) {
+            freshness_state: if idx_session
+                .as_ref()
+                .map(|s| s.is_trading_day)
+                .unwrap_or(false)
+            {
                 "delayed".into()
             } else {
                 "eod_closed".into()
@@ -1305,25 +1314,26 @@ impl MarketPlusEngine {
 
         let base = instrument_id.symbol.trim_end_matches("USDT");
         let contract = format!("{base}_USDT");
-        let (deriv, deriv_status_msg) = match self.gate.fetch_derivatives_snapshot(&contract, 24).await {
-            Ok(d) => (
-                Some(DerivInput {
-                    venue: "Gate.io Perpetual".into(),
-                    contract: d.contract,
-                    open_interest: d.latest_oi,
-                    oi_delta_pct: d.oi_delta_pct,
-                    funding_rate_pct: d.funding_rate_pct,
-                    lsr_account: d.lsr_account,
-                    lsr_taker: d.lsr_taker,
-                    top_lsr_size: d.top_lsr_size,
-                    mark_price: d.mark_price,
-                    long_liq_usd: d.long_liq_usd,
-                    short_liq_usd: d.short_liq_usd,
-                }),
-                "Live (Gate.io Futures)".to_string(),
-            ),
-            Err(err) => (None, format!("Unavailable ({err})")),
-        };
+        let (deriv, deriv_status_msg) =
+            match self.gate.fetch_derivatives_snapshot(&contract, 24).await {
+                Ok(d) => (
+                    Some(DerivInput {
+                        venue: "Gate.io Perpetual".into(),
+                        contract: d.contract,
+                        open_interest: d.latest_oi,
+                        oi_delta_pct: d.oi_delta_pct,
+                        funding_rate_pct: d.funding_rate_pct,
+                        lsr_account: d.lsr_account,
+                        lsr_taker: d.lsr_taker,
+                        top_lsr_size: d.top_lsr_size,
+                        mark_price: d.mark_price,
+                        long_liq_usd: d.long_liq_usd,
+                        short_liq_usd: d.short_liq_usd,
+                    }),
+                    "Live (Gate.io Futures)".to_string(),
+                ),
+                Err(err) => (None, format!("Unavailable ({err})")),
+            };
 
         let as_of = chrono::Utc::now().to_rfc3339();
         let mut analysis = analyze_crypto_microstructure(
@@ -1480,7 +1490,10 @@ impl MarketPlusEngine {
         self.store.list_recommendations(instrument_id, limit)
     }
 
-    pub fn evaluate_journal(&self, max_bars_horizon: usize) -> Result<JournalTrackRecord, MarketError> {
+    pub fn evaluate_journal(
+        &self,
+        max_bars_horizon: usize,
+    ) -> Result<JournalTrackRecord, MarketError> {
         self.store.evaluate_recommendation_journal(max_bars_horizon)
     }
 

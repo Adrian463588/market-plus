@@ -9,10 +9,13 @@ import org.junit.Test
 
 class MobileParityTest {
     @Test
-    fun bilingualLabelsAndSimulatedBannerPresent() {
+    fun bilingualLabelsAndJournalBannerPresent() {
         assertEquals("Markets", MobileStrings.tabLabel(MobileNavTab.Markets, AppLocale.EN))
         assertEquals("Pasar", MobileStrings.tabLabel(MobileNavTab.Markets, AppLocale.ID))
-        assertTrue(MobileStrings.simulatedBanner(AppLocale.EN).contains("no real money"))
-        assertTrue(MobileStrings.simulatedBanner(AppLocale.ID).contains("tanpa uang riil"))
+        assertEquals("Journal", MobileStrings.tabLabel(MobileNavTab.Journal, AppLocale.EN))
+        assertEquals("Jurnal", MobileStrings.tabLabel(MobileNavTab.Journal, AppLocale.ID))
+        assertTrue(MobileStrings.journalBanner(AppLocale.EN).contains("no order execution"))
+        assertTrue(MobileStrings.journalBanner(AppLocale.ID).contains("tanpa eksekusi order"))
+        assertTrue(MobileStrings.aiModelUnavailable(AppLocale.EN).contains("unavailable"))
     }
 }

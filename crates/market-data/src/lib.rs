@@ -481,8 +481,8 @@ async fn send_get_with_retry(
                     .and_then(|v| v.to_str().ok())
                     .and_then(|s| s.trim().parse::<u64>().ok())
                     .map(|secs| secs.saturating_mul(1000).min(5_000));
-                let wait_ms =
-                    retry_after_ms.unwrap_or_else(|| compute_reconnect_backoff_ms(attempt, 350, 2_500));
+                let wait_ms = retry_after_ms
+                    .unwrap_or_else(|| compute_reconnect_backoff_ms(attempt, 350, 2_500));
                 attempt += 1;
                 tokio::time::sleep(Duration::from_millis(wait_ms)).await;
             }
@@ -979,17 +979,20 @@ impl GateSpotProvider {
                 .map_err(|e| MarketError::InvalidInput(format!("Gate kline ts error: {e}")))?;
             let open_ts = ts_sec * 1000;
             let close_ts = open_ts + interval.duration_ms() - 1;
-            let close = Decimal::from_str(&row[2])
-                .map_err(|e| MarketError::InvalidInput(e.to_string()))?;
-            let high = Decimal::from_str(&row[3])
-                .map_err(|e| MarketError::InvalidInput(e.to_string()))?;
-            let low = Decimal::from_str(&row[4])
-                .map_err(|e| MarketError::InvalidInput(e.to_string()))?;
-            let open = Decimal::from_str(&row[5])
-                .map_err(|e| MarketError::InvalidInput(e.to_string()))?;
-            let volume = Decimal::from_str(&row[6])
-                .map_err(|e| MarketError::InvalidInput(e.to_string()))?;
-            let is_closed = row.get(7).map(|s| s == "true").unwrap_or(received_ts >= close_ts);
+            let close =
+                Decimal::from_str(&row[2]).map_err(|e| MarketError::InvalidInput(e.to_string()))?;
+            let high =
+                Decimal::from_str(&row[3]).map_err(|e| MarketError::InvalidInput(e.to_string()))?;
+            let low =
+                Decimal::from_str(&row[4]).map_err(|e| MarketError::InvalidInput(e.to_string()))?;
+            let open =
+                Decimal::from_str(&row[5]).map_err(|e| MarketError::InvalidInput(e.to_string()))?;
+            let volume =
+                Decimal::from_str(&row[6]).map_err(|e| MarketError::InvalidInput(e.to_string()))?;
+            let is_closed = row
+                .get(7)
+                .map(|s| s == "true")
+                .unwrap_or(received_ts >= close_ts);
             let bar = Bar {
                 instrument_id: instrument.clone(),
                 interval,
@@ -1085,7 +1088,10 @@ impl GateSpotProvider {
         Ok(OrderBookSnapshot {
             instrument_id: instrument.clone(),
             provider_id: "gate_spot".into(),
-            sequence: parsed.update.or(parsed.current).unwrap_or(received_ts as u64),
+            sequence: parsed
+                .update
+                .or(parsed.current)
+                .unwrap_or(received_ts as u64),
             event_ts: parsed.update.map(|u| u as i64).unwrap_or(received_ts),
             received_ts,
             bids: to_levels(&parsed.bids)?,
@@ -1560,9 +1566,7 @@ impl TwelveDataFxProvider {
             };
         }
         if !status.is_success() {
-            return Err(MarketError::Internal(format!(
-                "Twelve Data HTTP {status}"
-            )));
+            return Err(MarketError::Internal(format!("Twelve Data HTTP {status}")));
         }
         Self::parse_time_series_json(
             instrument,
@@ -2182,8 +2186,14 @@ impl YahooPublicProvider {
                     .and_then(|x| x.as_i64())
                     .or_else(|| ts_key.parse::<i64>().ok())
                     .unwrap_or(0);
-                let num = entry.get("numerator").and_then(|x| x.as_f64()).unwrap_or(1.0);
-                let den = entry.get("denominator").and_then(|x| x.as_f64()).unwrap_or(1.0);
+                let num = entry
+                    .get("numerator")
+                    .and_then(|x| x.as_f64())
+                    .unwrap_or(1.0);
+                let den = entry
+                    .get("denominator")
+                    .and_then(|x| x.as_f64())
+                    .unwrap_or(1.0);
                 if sec > 0 && den > 0.0 && num > 0.0 {
                     let eff = sec * 1000;
                     let ratio = Decimal::from_f64_retain(num / den).unwrap_or(Decimal::ONE);
@@ -2393,12 +2403,7 @@ impl YahooPublicProvider {
 
         // Use exact reported period_end UTC date capped at received_ts (never fabricate +60d offset).
         let published_ts = chrono::NaiveDate::parse_from_str(&resolved_period_end, "%Y-%m-%d")
-            .map(|d| {
-                d.and_hms_opt(0, 0, 0)
-                    .unwrap()
-                    .and_utc()
-                    .timestamp_millis()
-            })
+            .map(|d| d.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp_millis())
             .unwrap_or(received_ts)
             .min(received_ts);
 
@@ -2929,15 +2934,23 @@ mod tests {
         assert!((snap.funding_rate_pct.unwrap() - 0.00531).abs() < 1e-6);
         assert!(snap.long_liq_usd.is_none());
 
-        let partial_snap =
-            GateDerivativesProvider::parse_derivatives_json("LTC_USDT", r#"[{"time":1796538900}]"#, "")
-                .unwrap();
+        let partial_snap = GateDerivativesProvider::parse_derivatives_json(
+            "LTC_USDT",
+            r#"[{"time":1796538900}]"#,
+            "",
+        )
+        .unwrap();
         assert!(partial_snap.latest_oi.is_none());
         assert!(partial_snap.funding_rate_pct.is_none());
         assert!(partial_snap.lsr_account.is_none());
 
         let ev_json = r#"{"chart":{"result":[{"events":{"dividends":{"1790000000":{"amount":50.0,"date":1790000000}},"splits":{"1780000000":{"date":1780000000,"numerator":5,"denominator":1}}}}]}}"#;
-        let cas = YahooPublicProvider::parse_chart_events_json(&bbca, "BBCA.JK", ev_json, 1_796_600_000_000);
+        let cas = YahooPublicProvider::parse_chart_events_json(
+            &bbca,
+            "BBCA.JK",
+            ev_json,
+            1_796_600_000_000,
+        );
         assert_eq!(cas.len(), 2);
         assert_eq!(cas[0].action_type, "split");
         assert_eq!(cas[1].action_type, "dividend");
@@ -2954,24 +2967,33 @@ mod tests {
 
         let eurusd = InstrumentId::new("FX_REF", "EURUSD", AssetClass::Fx, "USD").unwrap();
         let fx_zero_vol = r#"{"chart":{"result":[{"timestamp":[1796346000],"indicators":{"quote":[{"open":[1.05412],"high":[1.05501],"low":[1.05390],"close":[1.05485],"volume":[0]}]}}]}}"#;
-        let fx_bars =
-            YahooPublicProvider::parse_chart_json(&eurusd, Interval::M5, fx_zero_vol, 1_796_600_000_000)
-                .unwrap();
+        let fx_bars = YahooPublicProvider::parse_chart_json(
+            &eurusd,
+            Interval::M5,
+            fx_zero_vol,
+            1_796_600_000_000,
+        )
+        .unwrap();
         assert_eq!(fx_bars[0].volume_kind, VolumeKind::Unavailable);
         assert_eq!(fx_bars[0].close, Decimal::from_str("1.05485").unwrap());
 
         let ecb_json = r#"{"rates":{"2026-12-03":{"JPY":160.1},"2026-12-04":{"JPY":160.7}}}"#;
         let usdjpy = InstrumentId::new("FX_REF", "USDJPY", AssetClass::Fx, "JPY").unwrap();
-        let ecb_bars = FxProvider::parse_frankfurter_series(&usdjpy, ecb_json, 1_796_600_000_000).unwrap();
+        let ecb_bars =
+            FxProvider::parse_frankfurter_series(&usdjpy, ecb_json, 1_796_600_000_000).unwrap();
         assert_eq!(ecb_bars.len(), 2);
         assert_eq!(ecb_bars[1].open, ecb_bars[1].close);
         assert_eq!(ecb_bars[1].volume, Decimal::ZERO);
         assert_eq!(ecb_bars[1].volume_kind, VolumeKind::Unavailable);
 
         let td_json = r#"{"meta":{"symbol":"EUR/USD"},"values":[{"datetime":"2026-12-06 10:00:00","open":"1.05400","high":"1.05450","low":"1.05380","close":"1.05425"}]}"#;
-        let td_bars =
-            TwelveDataFxProvider::parse_time_series_json(&eurusd, Interval::M5, td_json, 1_796_600_000_000)
-                .unwrap();
+        let td_bars = TwelveDataFxProvider::parse_time_series_json(
+            &eurusd,
+            Interval::M5,
+            td_json,
+            1_796_600_000_000,
+        )
+        .unwrap();
         assert_eq!(td_bars[0].provider_id, "twelvedata_fx");
         assert_eq!(td_bars[0].volume_kind, VolumeKind::Unavailable);
     }
@@ -3018,9 +3040,13 @@ mod tests {
     fn parses_gate_spot_candlesticks_trades_and_orderbook() {
         let ltc = InstrumentId::new("BINANCE", "LTCUSDT", AssetClass::Crypto, "USDT").unwrap();
         let gate_klines = r#"[["1796529600","1568025.31714","33.09","33.25","32.45","32.76","47807.241","true"],["1796544000","621243.72958","32.75","32.91","32.61","32.88","18961.457","false"]]"#;
-        let bars =
-            GateSpotProvider::parse_candlesticks_json(&ltc, Interval::H4, gate_klines, 1_796_550_000_000)
-                .unwrap();
+        let bars = GateSpotProvider::parse_candlesticks_json(
+            &ltc,
+            Interval::H4,
+            gate_klines,
+            1_796_550_000_000,
+        )
+        .unwrap();
         assert_eq!(bars.len(), 2);
         assert_eq!(bars[0].provider_id, "gate_spot");
         assert_eq!(bars[1].close, Decimal::from_str("32.75").unwrap());
@@ -3032,7 +3058,8 @@ mod tests {
         assert!(!trades[1].is_buyer_maker);
 
         let gate_book = r#"{"current":1796548534361,"update":1796548534174,"asks":[["32.9","8.27"]],"bids":[["32.89","9.131"]]}"#;
-        let book = GateSpotProvider::parse_spot_order_book_json(&ltc, gate_book, 1_796_548_534_500).unwrap();
+        let book = GateSpotProvider::parse_spot_order_book_json(&ltc, gate_book, 1_796_548_534_500)
+            .unwrap();
         assert_eq!(book.provider_id, "gate_spot");
         assert_eq!(book.sequence, 1796548534174);
     }

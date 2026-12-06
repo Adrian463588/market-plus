@@ -86,6 +86,14 @@ fn desktop_engine_and_android_uniffi_produce_identical_signals_and_safe_exports(
         mobile_sig.invalidation_price
     );
 
+    // Recommendation Journal parity between desktop engine and Android UniFFI
+    let d_tr = desktop.evaluate_journal(10).unwrap();
+    let m_tr_json = mobile.evaluate_journal_json(10).unwrap();
+    let m_tr: market_plus_storage::JournalTrackRecord = serde_json::from_str(&m_tr_json).unwrap();
+    assert_eq!(d_tr.total_logged, m_tr.total_logged);
+    assert_eq!(d_tr.wins, m_tr.wins);
+    assert_eq!(d_tr.losses, m_tr.losses);
+
     // Alert rules round-trip via FFI
     let rule = mobile
         .create_alert_rule("IDX:BBCA:equity:IDR".into(), "price_above".into(), 10500.0)

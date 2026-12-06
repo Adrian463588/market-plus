@@ -1056,7 +1056,10 @@ impl SqliteResearchStore {
         Ok(count)
     }
 
-    pub fn count_orderbook_events(&self, instrument_id: &InstrumentId) -> Result<usize, MarketError> {
+    pub fn count_orderbook_events(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<usize, MarketError> {
         let conn = self
             .conn
             .lock()
@@ -1811,7 +1814,9 @@ impl SqliteResearchStore {
                         FROM recommendation_log l
                         LEFT JOIN recommendation_eval e ON l.id = e.rec_id";
         let sql = if instrument_id.is_some() {
-            format!("{base_sql} WHERE l.instrument_id = ?1 ORDER BY l.issued_as_of_ts DESC LIMIT ?2")
+            format!(
+                "{base_sql} WHERE l.instrument_id = ?1 ORDER BY l.issued_as_of_ts DESC LIMIT ?2"
+            )
         } else {
             format!("{base_sql} ORDER BY l.issued_as_of_ts DESC LIMIT ?1")
         };
@@ -1843,7 +1848,11 @@ impl SqliteResearchStore {
                 evaluated_price: r.get(22).ok().flatten(),
                 evaluated_bar_ts: r.get(23).ok().flatten(),
                 evaluated_at_ts: r.get::<_, Option<i64>>(24).ok().flatten().unwrap_or(0),
-                rule_note: r.get::<_, Option<String>>(25).ok().flatten().unwrap_or_default(),
+                rule_note: r
+                    .get::<_, Option<String>>(25)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default(),
             });
             out.push(RecommendationWithEval {
                 entry: RecommendationEntry {
@@ -1938,9 +1947,21 @@ impl SqliteResearchStore {
             {
                 bars_seen += 1;
                 let ts: i64 = br.get(0).unwrap_or(0);
-                let hi: f64 = br.get::<_, String>(1).unwrap_or_default().parse().unwrap_or(0.0);
-                let lo: f64 = br.get::<_, String>(2).unwrap_or_default().parse().unwrap_or(0.0);
-                let cl: f64 = br.get::<_, String>(3).unwrap_or_default().parse().unwrap_or(0.0);
+                let hi: f64 = br
+                    .get::<_, String>(1)
+                    .unwrap_or_default()
+                    .parse()
+                    .unwrap_or(0.0);
+                let lo: f64 = br
+                    .get::<_, String>(2)
+                    .unwrap_or_default()
+                    .parse()
+                    .unwrap_or(0.0);
+                let cl: f64 = br
+                    .get::<_, String>(3)
+                    .unwrap_or_default()
+                    .parse()
+                    .unwrap_or(0.0);
                 last_close = cl;
                 last_ts = Some(ts);
 
@@ -2182,7 +2203,10 @@ impl SqliteResearchStore {
         Ok(d_ob)
     }
 
-    pub fn attempt_recommendation_mutation_for_test(&self, rec_id: &str) -> Result<(), MarketError> {
+    pub fn attempt_recommendation_mutation_for_test(
+        &self,
+        rec_id: &str,
+    ) -> Result<(), MarketError> {
         let conn = self
             .conn
             .lock()
@@ -2472,7 +2496,9 @@ mod tests {
             rationale: "Setup test".into(),
         };
         store.log_recommendation(&rec_ambig).unwrap();
-        assert!(store.attempt_recommendation_mutation_for_test("rec-ambig").is_err());
+        assert!(store
+            .attempt_recommendation_mutation_for_test("rec-ambig")
+            .is_err());
 
         // Single subsequent candle hits BOTH stop_loss (5750 <= 5800) AND tp1 (6350 >= 6300)
         store
@@ -2517,7 +2543,9 @@ mod tests {
                 status: "open".into(),
             })
             .unwrap();
-        assert!(store.close_manual_position("mp-1", 6250.0, 3_000_000).unwrap());
+        assert!(store
+            .close_manual_position("mp-1", 6250.0, 3_000_000)
+            .unwrap());
         let positions = store.list_manual_positions().unwrap();
         assert_eq!(positions[0].status, "closed");
         assert_eq!(positions[0].exit_price, Some(6250.0));

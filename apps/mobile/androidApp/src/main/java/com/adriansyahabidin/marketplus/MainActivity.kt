@@ -13,12 +13,100 @@ import com.adriansyahabidin.marketplus.ui.MarketPlusTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.market_plus_ffi.MobileEngine
 import java.io.File
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     private var rustEngine: MobileEngine? = null
+
+    private fun parseJournalTrack(eng: MobileEngine): JournalTrackRecordCard? = runCatching {
+        val o = JSONObject(eng.journalTrackRecordJson(""))
+        JournalTrackRecordCard(
+            totalLogged = o.optInt("total_logged"),
+            evaluatedCount = o.optInt("evaluated_count"),
+            openCount = o.optInt("open_count"),
+            wins = o.optInt("wins"),
+            losses = o.optInt("losses"),
+            expiredCount = o.optInt("expired_count"),
+            noTradeCount = o.optInt("no_trade_count"),
+            hitRatePct = if (o.isNull("hit_rate_pct")) null else o.optDouble("hit_rate_pct"),
+            expectancyR = if (o.isNull("expectancy_r")) null else o.optDouble("expectancy_r"),
+        )
+    }.getOrNull()
+
+    private fun parseJournalEntries(eng: MobileEngine): List<JournalEntryCard> = runCatching {
+        val arr = JSONArray(eng.listRecommendationsJson("", 50u))
+        buildList {
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val e = item.optJSONObject("entry") ?: continue
+                val iid = e.optJSONObject("instrument_id")
+                val ev = if (item.isNull("eval")) null else item.optJSONObject("eval")
+                add(
+                    JournalEntryCard(
+                        id = e.optString("id"),
+                        symbol = iid?.optString("symbol") ?: "?",
+                        providerId = e.optString("provider_id"),
+                        direction = e.optString("direction"),
+                        entryLow = e.optDouble("entry_low"),
+                        entryHigh = e.optDouble("entry_high"),
+                        stopLoss = e.optDouble("stop_loss"),
+                        tp1 = e.optDouble("tp1"),
+                        issuedAsOfTs = e.optLong("issued_as_of_ts"),
+                        status = ev?.optString("status") ?: "open",
+                        realizedR = if (ev == null || ev.isNull("realized_r")) null else ev.optDouble("realized_r"),
+                        sameCandleAmbiguous = ev?.optBoolean("same_candle_ambiguous", false) ?: false,
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseManualPositions(eng: MobileEngine): List<ManualPositionCard> = runCatching {
+        val arr = JSONArray(eng.listManualPositionsJson())
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val iid = o.optJSONObject("instrument_id")
+                add(
+                    ManualPositionCard(
+                        id = o.optString("id"),
+                        symbol = iid?.optString("symbol") ?: "?",
+                        side = o.optString("side"),
+                        entryPrice = o.optDouble("entry_price"),
+                        qty = o.optDouble("qty"),
+                        status = o.optString("status"),
+                        exitPrice = if (o.isNull("exit_price")) null else o.optDouble("exit_price"),
+                        notes = o.optString("notes"),
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseProviderStatuses(eng: MobileEngine): List<ProviderStatusCard> = runCatching {
+        val arr = JSONArray(eng.providerStatusesJson())
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                add(
+                    ProviderStatusCard(
+                        id = o.optString("id"),
+                        name = o.optString("name"),
+                        entitlement = o.optString("entitlement"),
+                        configured = o.optBoolean("configured"),
+                        healthy = o.optBoolean("healthy"),
+                        delayLabel = o.optString("delay_label"),
+                        lastLatencyMs = if (o.isNull("last_latency_ms")) null else o.optLong("last_latency_ms"),
+                        lastError = if (o.isNull("last_error")) null else o.optString("last_error"),
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
 
     private fun parseDoubleArray(obj: JSONObject, key: String): List<Double?> {
         val arr = obj.optJSONArray(key) ?: return emptyList()
@@ -79,20 +167,24 @@ class MainActivity : ComponentActivity() {
 
         val dbPath = File(filesDir, "market_plus_mobile.sqlite").absolutePath
         val cap = OnDeviceInferenceAdapter.inspectCapability(this)
+        val settingsPrefs = getSharedPreferences("mp_settings_prefs", MODE_PRIVATE)
+        val savedWorkEnabled = settingsPrefs.getBoolean("workmanager_enabled", false)
 
         setContent {
             var savedTabName by rememberSaveable { mutableStateOf(MobileNavTab.Markets.name) }
             var savedKey by rememberSaveable { mutableStateOf("BINANCE:BTCUSDT:crypto:USDT") }
             var savedDark by rememberSaveable { mutableStateOf(false) }
             var savedLocaleName by rememberSaveable { mutableStateOf(AppLocale.EN.name) }
+            val freshSessionKeys = remember { mutableSetOf<String>() }
 
             var state by remember {
                 mutableStateOf(
                     MobileUiState(
-                        tab = MobileNavTab.valueOf(savedTabName),
+                        tab = runCatching { MobileNavTab.valueOf(savedTabName) }.getOrDefault(MobileNavTab.Markets),
                         selectedKey = savedKey,
                         darkTheme = savedDark,
                         locale = AppLocale.valueOf(savedLocaleName),
+                        workManagerEnabled = savedWorkEnabled,
                         deviceRamGb = cap.totalRamGb,
                         liteRtReady = cap.liteRtModelPresent,
                         statusMessage = cap.statusText
@@ -113,6 +205,7 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     try {
                         val eng = MobileEngine.open(dbPath)
+                        AndroidKeystoreSecrets.loadIntoEngine(applicationContext, eng)
                         rustEngine = eng
                         val insts = eng.listInstruments().map {
                             MobileInstrument(
@@ -129,7 +222,14 @@ class MainActivity : ComponentActivity() {
                             MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                         }
                         val overlays = loadChartOverlays(eng, state.selectedKey, state.interval)
-                        val port = eng.paperPortfolioJson()
+                        val track = parseJournalTrack(eng)
+                        val recs = parseJournalEntries(eng)
+                        val positions = parseManualPositions(eng)
+                        val provs = parseProviderStatuses(eng)
+                        val wl = runCatching { eng.listWatchlist() }.getOrDefault(emptyList())
+                        val staleMap = if (cachedBars.isNotEmpty()) {
+                            mapOf(state.selectedKey to "Cached (as of ${Instant.ofEpochMilli(cachedBars.last().closeTs)}) — Stale until refreshed")
+                        } else emptyMap()
                         withContext(Dispatchers.Main) {
                             state = state.copy(
                                 instruments = insts,
@@ -138,7 +238,12 @@ class MainActivity : ComponentActivity() {
                                 ma30 = overlays.ma30,
                                 ma50 = overlays.ma50,
                                 patterns = overlays.patterns,
-                                portfolioJson = port
+                                journalTrackRecord = track,
+                                journalEntries = recs,
+                                manualPositions = positions,
+                                providers = provs,
+                                watchlistKeys = wl,
+                                cachedStaleByKey = staleMap
                             )
                         }
                     } catch (t: Throwable) {
@@ -164,6 +269,8 @@ class MainActivity : ComponentActivity() {
                             val mobSig = sig?.let {
                                 MobileSignal(it.instrumentKey, it.direction, it.score, it.strategyVersion, it.invalidationPrice, it.freshness, it.reason)
                             }
+                            freshSessionKeys.add(key)
+                            val provs = parseProviderStatuses(eng)
                             withContext(Dispatchers.Main) {
                                 updateState { cur ->
                                     cur.copy(
@@ -175,6 +282,8 @@ class MainActivity : ComponentActivity() {
                                         patterns = overlays.patterns,
                                         signal = mobSig,
                                         signalByKey = if (mobSig != null) cur.signalByKey + (key to mobSig) else cur.signalByKey,
+                                        providers = provs,
+                                        cachedStaleByKey = cur.cachedStaleByKey - key,
                                         statusMessage = "Updated ${fetched.size} price bars",
                                         statusByKey = cur.statusByKey + (key to "Updated · ${fetched.size} price bars"),
                                         errorByKey = cur.errorByKey - key,
@@ -216,9 +325,14 @@ class MainActivity : ComponentActivity() {
                                 val tech = setup.getJSONObject("technical")
                                 fun optD(obj: JSONObject, key: String): Double? =
                                     if (obj.isNull(key)) null else obj.optDouble(key)
+                                val idxSess = if (json.isNull("idx_session_status")) null else json.optJSONObject("idx_session_status")?.optString("session_state")
                                 val card = LiveEquityCard(
                                     symbol = json.optString("symbol"),
                                     asOfDate = json.optString("as_of_date"),
+                                    retrievedTs = json.optLong("retrieved_ts"),
+                                    priceSource = json.optString("price_source"),
+                                    idxSessionState = idxSess,
+                                    corporateActionsCount = json.optInt("corporate_actions_count"),
                                     barsCount = json.optInt("bars_count"),
                                     latestClose = json.optDouble("latest_close"),
                                     latestVolume = json.optDouble("latest_volume"),
@@ -262,7 +376,10 @@ class MainActivity : ComponentActivity() {
                                         card.target1
                                     )
                                 )
-                                val freshnessText = "Updated ${card.asOfDate} · Yahoo Finance (${card.barsCount} bars)"
+                                val freshnessText = "Updated ${card.asOfDate} · ${card.priceSource} (${card.barsCount} bars)"
+                                freshSessionKeys.add(targetKey)
+                                val track = parseJournalTrack(eng)
+                                val recs = parseJournalEntries(eng)
                                 withContext(Dispatchers.Main) {
                                     updateState { cur ->
                                         cur.copy(
@@ -272,7 +389,10 @@ class MainActivity : ComponentActivity() {
                                             equityByKey = cur.equityByKey + (targetKey to card),
                                             signalByKey = cur.signalByKey + (targetKey to syncedSignal),
                                             statusByKey = cur.statusByKey + (targetKey to freshnessText),
+                                            cachedStaleByKey = cur.cachedStaleByKey - targetKey,
                                             errorByKey = cur.errorByKey - targetKey,
+                                            journalTrackRecord = track,
+                                            journalEntries = recs,
                                             errorMessage = null,
                                             statusMessage = freshnessText
                                         )
@@ -287,7 +407,11 @@ class MainActivity : ComponentActivity() {
                                     symbol = json.optString("symbol"),
                                     spotPrice = json.optDouble("spot_price"),
                                     markPrice = if (json.isNull("mark_price")) null else json.optDouble("mark_price"),
-                                    cvdNet = json.optDouble("cvd_net"),
+                                    spotProvider = json.optString("spot_provider"),
+                                    spotVenue = json.optString("spot_venue"),
+                                    retrievedTs = json.optLong("retrieved_ts"),
+                                    derivativesStatus = json.optString("derivatives_status"),
+                                    cvdNet = if (json.isNull("cvd_net")) null else json.optDouble("cvd_net"),
                                     cvdBias = json.optString("cvd_bias"),
                                     tradeCount = json.optInt("trade_count"),
                                     spreadBps = json.optDouble("spread_bps"),
@@ -320,12 +444,15 @@ class MainActivity : ComponentActivity() {
                                     strategyVersion = "crypto-flow",
                                     invalidationPrice = "%.2f USDT".format(card.stopLoss),
                                     freshness = "live",
-                                    reason = "${card.symbol} spot %.2f USDT (${card.wyckoffPhase}). Spot CVD is ${card.cvdBias} with %.2f bps spread.".format(
+                                    reason = "${card.symbol} spot %.2f USDT (${card.spotVenue}, ${card.wyckoffPhase}). Spot CVD is ${card.cvdBias} with %.2f bps spread.".format(
                                         card.spotPrice,
                                         card.spreadBps
                                     )
                                 )
-                                val freshnessText = "Updated live · Binance Spot & Gate.io OI"
+                                val freshnessText = "Updated live · ${card.spotVenue} & ${card.derivativesStatus}"
+                                freshSessionKeys.add(targetKey)
+                                val track = parseJournalTrack(eng)
+                                val recs = parseJournalEntries(eng)
                                 withContext(Dispatchers.Main) {
                                     updateState { cur ->
                                         cur.copy(
@@ -335,7 +462,10 @@ class MainActivity : ComponentActivity() {
                                             cryptoByKey = cur.cryptoByKey + (targetKey to card),
                                             signalByKey = cur.signalByKey + (targetKey to syncedSignal),
                                             statusByKey = cur.statusByKey + (targetKey to freshnessText),
+                                            cachedStaleByKey = cur.cachedStaleByKey - targetKey,
                                             errorByKey = cur.errorByKey - targetKey,
+                                            journalTrackRecord = track,
+                                            journalEntries = recs,
                                             errorMessage = null,
                                             statusMessage = freshnessText
                                         )
@@ -345,9 +475,15 @@ class MainActivity : ComponentActivity() {
                                 val json = JSONObject(eng.analyzeForexM5LiveJson(targetKey))
                                 val setup = json.getJSONObject("setup")
                                 val replay = setup.getJSONObject("replay")
+                                val obsSpread = if (setup.isNull("observed_spread_pips")) null else setup.optDouble("observed_spread_pips")
+                                val digits = if (setup.optString("pair").contains("JPY")) 3 else 5
+                                val fmt = "%.${digits}f"
                                 val card = LiveForexCard(
                                     pair = setup.optString("pair"),
                                     asOf = json.optString("as_of"),
+                                    source = json.optString("source"),
+                                    retrievedTs = json.optLong("retrieved_ts"),
+                                    volumeKind = setup.optString("volume_kind", "unavailable"),
                                     barsCount = json.optInt("bars_count"),
                                     lastClose = setup.optDouble("last_close"),
                                     direction = setup.optString("direction"),
@@ -359,8 +495,9 @@ class MainActivity : ComponentActivity() {
                                     tp1Pips = setup.optDouble("tp1_pips"),
                                     tp2 = setup.optDouble("take_profit_2"),
                                     tp2Pips = setup.optDouble("tp2_pips"),
-                                    spreadPips = setup.optDouble("estimated_spread_pips"),
-                                    indicatorsSummary = "EMA9 %.3f · EMA20 %.3f · EMA50 %.3f · RSI14 %.1f · ADX %.1f".format(
+                                    observedSpreadPips = obsSpread,
+                                    replaySpreadAssumptionPips = setup.optDouble("historical_test_spread_assumption_pips", 1.2),
+                                    indicatorsSummary = "EMA9 $fmt · EMA20 $fmt · EMA50 $fmt · RSI14 %.1f · ADX %.1f".format(
                                         setup.optDouble("ema9"),
                                         setup.optDouble("ema20"),
                                         setup.optDouble("ema50"),
@@ -375,6 +512,7 @@ class MainActivity : ComponentActivity() {
                                         replay.optDouble("max_drawdown_pips"),
                                     ),
                                 )
+                                val spreadNote = obsSpread?.let { "%.1f pip observed spread".format(it) } ?: "Spread N/A on public M5"
                                 val syncedSignal = MobileSignal(
                                     instrumentKey = targetKey,
                                     direction = when {
@@ -386,16 +524,18 @@ class MainActivity : ComponentActivity() {
                                         if (card.direction.equals("Short", ignoreCase = true)) -it else it
                                     },
                                     strategyVersion = "fx-m5",
-                                    invalidationPrice = "%.3f".format(card.stopLoss),
+                                    invalidationPrice = fmt.format(card.stopLoss),
                                     freshness = "live M5",
-                                    reason = "${card.pair} M5 setup at %.3f (${card.barsCount} bars, %.1f pip spread). Stop %.3f, TP1 %.3f.".format(
+                                    reason = "${card.pair} M5 setup at $fmt (${card.barsCount} bars, $spreadNote). Stop $fmt, TP1 $fmt.".format(
                                         card.lastClose,
-                                        card.spreadPips,
                                         card.stopLoss,
                                         card.tp1
                                     )
                                 )
-                                val freshnessText = "Updated live M5 · Yahoo Finance (${card.barsCount} bars)"
+                                val freshnessText = "Updated live M5 · ${card.source} (${card.barsCount} bars)"
+                                freshSessionKeys.add(targetKey)
+                                val track = parseJournalTrack(eng)
+                                val recs = parseJournalEntries(eng)
                                 withContext(Dispatchers.Main) {
                                     updateState { cur ->
                                         cur.copy(
@@ -405,7 +545,10 @@ class MainActivity : ComponentActivity() {
                                             forexByKey = cur.forexByKey + (targetKey to card),
                                             signalByKey = cur.signalByKey + (targetKey to syncedSignal),
                                             statusByKey = cur.statusByKey + (targetKey to freshnessText),
+                                            cachedStaleByKey = cur.cachedStaleByKey - targetKey,
                                             errorByKey = cur.errorByKey - targetKey,
+                                            journalTrackRecord = track,
+                                            journalEntries = recs,
                                             errorMessage = null,
                                             statusMessage = freshnessText
                                         )
@@ -438,6 +581,9 @@ class MainActivity : ComponentActivity() {
                                 MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                             }
                             val overlays = loadChartOverlays(eng, key, state.interval)
+                            val staleBanner = if (b.isNotEmpty() && !freshSessionKeys.contains(key)) {
+                                mapOf(key to "Cached (as of ${Instant.ofEpochMilli(b.last().closeTs)}) — Stale until refreshed")
+                            } else emptyMap()
                             withContext(Dispatchers.Main) {
                                 updateState {
                                     it.copy(
@@ -446,6 +592,7 @@ class MainActivity : ComponentActivity() {
                                         ma30 = overlays.ma30,
                                         ma50 = overlays.ma50,
                                         patterns = overlays.patterns,
+                                        cachedStaleByKey = (it.cachedStaleByKey - key) + staleBanner,
                                     )
                                 }
                             }
@@ -467,7 +614,7 @@ class MainActivity : ComponentActivity() {
                                                 evidenceIds = exp.evidenceIds,
                                                 risks = exp.risks,
                                                 abstain = exp.abstain,
-                                                runtimeMode = if (it.liteRtReady) "On-device model" else "Offline summary"
+                                                runtimeMode = if (it.liteRtReady) "On-device model" else "Model unavailable"
                                             )
                                         )
                                     }
@@ -480,34 +627,136 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
-                    onSubmitPaperBuy = {
-                        val key = state.selectedKey
+                    onEvaluateJournal = {
                         lifecycleScope.launch(Dispatchers.IO) {
                             try {
                                 val eng = rustEngine ?: error("Engine unavailable")
-                                val px = state.bars.lastOrNull()?.close?.toString() ?: "44000"
-                                val qty = if (key.startsWith("IDX:")) "100" else "0.01"
-                                eng.submitPaperOrder("mob-${System.currentTimeMillis()}", key, "buy", qty, px)
-                                val port = eng.paperPortfolioJson()
+                                eng.evaluateJournalJson(120u)
+                                val track = parseJournalTrack(eng)
+                                val recs = parseJournalEntries(eng)
                                 withContext(Dispatchers.Main) {
-                                    updateState { it.copy(portfolioJson = port, errorByKey = it.errorByKey - key, statusMessage = "Paper order recorded.") }
+                                    updateState {
+                                        it.copy(
+                                            journalTrackRecord = track,
+                                            journalEntries = recs,
+                                            statusMessage = "Journal evaluated against recorded bars."
+                                        )
+                                    }
                                 }
                             } catch (t: Throwable) {
                                 val mapped = UiErrorMapper.fromThrowable(t, state.locale)
                                 withContext(Dispatchers.Main) {
-                                    updateState { it.copy(errorByKey = it.errorByKey + (key to mapped)) }
+                                    updateState { it.copy(errorMessage = mapped.message) }
                                 }
                             }
                         }
                     },
-                    onToggleKillSwitch = { active ->
+                    onAddManualPosition = { side, entryPrice, qty, notes ->
+                        val key = state.selectedKey
                         lifecycleScope.launch(Dispatchers.IO) {
-                            val eng = rustEngine ?: return@launch
-                            val res = eng.toggleKillSwitch(active)
-                            val port = eng.paperPortfolioJson()
-                            withContext(Dispatchers.Main) {
-                                updateState { it.copy(killSwitchActive = res, portfolioJson = port) }
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                val posId = eng.addManualPosition(key, side, entryPrice, qty, notes)
+                                val positions = parseManualPositions(eng)
+                                withContext(Dispatchers.Main) {
+                                    updateState {
+                                        it.copy(
+                                            manualPositions = positions,
+                                            statusMessage = "Logged manual position note $posId (no execution)."
+                                        )
+                                    }
+                                }
+                            } catch (t: Throwable) {
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(errorMessage = t.message) }
+                                }
                             }
+                        }
+                    },
+                    onCloseManualPosition = { posId, exitPrice ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                eng.closeManualPosition(posId, exitPrice)
+                                val positions = parseManualPositions(eng)
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(manualPositions = positions) }
+                                }
+                            } catch (t: Throwable) {
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(errorMessage = t.message) }
+                                }
+                            }
+                        }
+                    },
+                    onTestProvider = { providerId ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                val res = JSONObject(eng.testProviderConnectionJson(providerId))
+                                val provs = parseProviderStatuses(eng)
+                                val msg = "${res.optString("name")}: " + if (res.optBoolean("healthy")) {
+                                    "Connected (${res.optLong("last_latency_ms")}ms)"
+                                } else {
+                                    res.optString("last_error", "Unavailable")
+                                }
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(providers = provs, statusMessage = msg) }
+                                }
+                            } catch (t: Throwable) {
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(errorMessage = t.message) }
+                                }
+                            }
+                        }
+                    },
+                    onSaveApiKey = { keyName, value ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                eng.setProviderCredential(keyName, value)
+                                AndroidKeystoreSecrets.saveSecret(applicationContext, keyName, value)
+                                val provs = parseProviderStatuses(eng)
+                                withContext(Dispatchers.Main) {
+                                    updateState {
+                                        it.copy(
+                                            providers = provs,
+                                            statusMessage = "Saved read-only key ($keyName) in Android Keystore."
+                                        )
+                                    }
+                                }
+                            } catch (t: Throwable) {
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(errorMessage = "Rejected API key: ${t.message}") }
+                                }
+                            }
+                        }
+                    },
+                    onToggleWatchlist = { key ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            runCatching {
+                                val eng = rustEngine ?: return@launch
+                                eng.upsertWatchlist(key, state.watchlistKeys.size)
+                                val wl = eng.listWatchlist()
+                                withContext(Dispatchers.Main) {
+                                    updateState {
+                                        it.copy(
+                                            watchlistKeys = wl,
+                                            statusMessage = "Pinned ${key.split(":").getOrNull(1) ?: key} to watchlist."
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onToggleWorkManager = { enabled ->
+                        settingsPrefs.edit().putBoolean("workmanager_enabled", enabled).apply()
+                        MarketRefreshWorker.schedulePeriodicRefresh(applicationContext, enabled)
+                        updateState {
+                            it.copy(
+                                workManagerEnabled = enabled,
+                                statusMessage = if (enabled) "Background 15m Wi-Fi/battery-safe refresh enabled." else "Background periodic refresh disabled."
+                            )
                         }
                     },
                     onToggleTheme = { updateState { it.copy(darkTheme = !it.darkTheme) } },

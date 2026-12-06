@@ -4,7 +4,7 @@ enum class MobileNavTab {
     Markets,
     Chart,
     Research,
-    Portfolio,
+    Journal,
     Settings
 }
 
@@ -57,6 +57,10 @@ data class MobileExplanation(
 data class LiveEquityCard(
     val symbol: String,
     val asOfDate: String,
+    val retrievedTs: Long = 0L,
+    val priceSource: String = "",
+    val idxSessionState: String? = null,
+    val corporateActionsCount: Int = 0,
     val barsCount: Int,
     val latestClose: Double,
     val latestVolume: Double,
@@ -82,7 +86,11 @@ data class LiveCryptoCard(
     val symbol: String,
     val spotPrice: Double,
     val markPrice: Double?,
-    val cvdNet: Double,
+    val spotProvider: String = "",
+    val spotVenue: String = "",
+    val retrievedTs: Long = 0L,
+    val derivativesStatus: String = "",
+    val cvdNet: Double?,
     val cvdBias: String,
     val tradeCount: Int,
     val spreadBps: Double,
@@ -108,6 +116,9 @@ data class LiveCryptoCard(
 data class LiveForexCard(
     val pair: String,
     val asOf: String,
+    val source: String = "",
+    val retrievedTs: Long = 0L,
+    val volumeKind: String = "unavailable",
     val barsCount: Int,
     val lastClose: Double,
     val direction: String,
@@ -119,9 +130,59 @@ data class LiveForexCard(
     val tp1Pips: Double,
     val tp2: Double,
     val tp2Pips: Double,
-    val spreadPips: Double,
+    val observedSpreadPips: Double?,
+    val replaySpreadAssumptionPips: Double = 1.2,
     val indicatorsSummary: String,
     val replaySummary: String,
+)
+
+data class JournalTrackRecordCard(
+    val totalLogged: Int = 0,
+    val evaluatedCount: Int = 0,
+    val openCount: Int = 0,
+    val wins: Int = 0,
+    val losses: Int = 0,
+    val expiredCount: Int = 0,
+    val noTradeCount: Int = 0,
+    val hitRatePct: Double? = null,
+    val expectancyR: Double? = null,
+)
+
+data class JournalEntryCard(
+    val id: String,
+    val symbol: String,
+    val providerId: String,
+    val direction: String,
+    val entryLow: Double,
+    val entryHigh: Double,
+    val stopLoss: Double,
+    val tp1: Double,
+    val issuedAsOfTs: Long,
+    val status: String,
+    val realizedR: Double?,
+    val sameCandleAmbiguous: Boolean = false,
+)
+
+data class ManualPositionCard(
+    val id: String,
+    val symbol: String,
+    val side: String,
+    val entryPrice: Double,
+    val qty: Double,
+    val status: String,
+    val exitPrice: Double?,
+    val notes: String,
+)
+
+data class ProviderStatusCard(
+    val id: String,
+    val name: String,
+    val entitlement: String,
+    val configured: Boolean,
+    val healthy: Boolean,
+    val delayLabel: String,
+    val lastLatencyMs: Long?,
+    val lastError: String?,
 )
 
 enum class UiErrorKind {
@@ -263,8 +324,13 @@ data class MobileUiState(
     val signalByKey: Map<String, MobileSignal> = emptyMap(),
     val statusByKey: Map<String, String> = emptyMap(),
     val errorByKey: Map<String, UiError> = emptyMap(),
-    val portfolioJson: String = "",
-    val killSwitchActive: Boolean = false,
+    val journalTrackRecord: JournalTrackRecordCard? = null,
+    val journalEntries: List<JournalEntryCard> = emptyList(),
+    val manualPositions: List<ManualPositionCard> = emptyList(),
+    val providers: List<ProviderStatusCard> = emptyList(),
+    val watchlistKeys: List<String> = emptyList(),
+    val cachedStaleByKey: Map<String, String> = emptyMap(),
+    val workManagerEnabled: Boolean = false,
     val deviceRamGb: Double = 0.0,
     val liteRtReady: Boolean = false,
 ) {
@@ -274,6 +340,7 @@ data class MobileUiState(
     fun activeSignal(): MobileSignal? = signalByKey[selectedKey]
     fun activeStatus(): String? = statusByKey[selectedKey]
     fun activeError(): UiError? = errorByKey[selectedKey]
+    fun activeCachedStale(): String? = cachedStaleByKey[selectedKey]
 }
 
 object MobileStrings {
@@ -282,21 +349,31 @@ object MobileStrings {
             MobileNavTab.Markets -> "Markets"
             MobileNavTab.Chart -> "Chart"
             MobileNavTab.Research -> "Research"
-            MobileNavTab.Portfolio -> "Portfolio"
+            MobileNavTab.Journal -> "Journal"
             MobileNavTab.Settings -> "Settings"
         }
         AppLocale.ID -> when (tab) {
             MobileNavTab.Markets -> "Pasar"
             MobileNavTab.Chart -> "Grafik"
             MobileNavTab.Research -> "Riset"
-            MobileNavTab.Portfolio -> "Portofolio"
+            MobileNavTab.Journal -> "Jurnal"
             MobileNavTab.Settings -> "Pengaturan"
         }
     }
 
-    fun simulatedBanner(locale: AppLocale): String = when (locale) {
-        AppLocale.EN -> "Paper Portfolio — Practice trades only; no real money is used."
-        AppLocale.ID -> "Portofolio Simulasi — Transaksi latihan saja; tanpa uang riil."
+    fun analysisBadge(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "Analysis Only"
+        AppLocale.ID -> "Khusus Analisis"
+    }
+
+    fun journalBanner(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "Recommendation Journal — Immutable signal log & manual notes; no order execution."
+        AppLocale.ID -> "Jurnal Rekomendasi — Catatan sinyal permanen & posisi manual; tanpa eksekusi order."
+    }
+
+    fun aiModelUnavailable(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "On-device AI model unavailable · Rules & numeric setups stay active; AI prose withheld."
+        AppLocale.ID -> "Model AI perangkat tidak tersedia · Aturan & angka tetap aktif; narasi AI ditahan."
     }
 
     fun researchHeading(locale: AppLocale): String = when (locale) {

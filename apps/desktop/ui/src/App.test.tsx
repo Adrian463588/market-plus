@@ -4,10 +4,10 @@ import '@testing-library/jest-dom/vitest';
 import App from './App';
 
 describe('Market Plus Desktop UI', () => {
-  it('renders workstation navigation, paper mode badge, and language/theme toggles', () => {
+  it('renders workstation navigation, analysis badge, and language/theme toggles', () => {
     render(<App />);
     expect(screen.getByText('Market Plus')).toBeInTheDocument();
-    expect(screen.getByText('Paper Mode')).toBeInTheDocument();
+    expect(screen.getByText('Analysis Only')).toBeInTheDocument();
     expect(screen.getByText('Signal Inspector')).toBeInTheDocument();
 
     const langBtn = screen.getByRole('button', { name: 'EN' });
@@ -26,15 +26,15 @@ describe('Market Plus Desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
     expect(screen.getByText(/Price & Signal Alerts/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Backtest Lab' }));
-    const runBtn = screen.getByRole('button', { name: 'Run Backtest' });
+    fireEvent.click(screen.getByRole('button', { name: 'Historical Test' }));
+    const runBtn = screen.getByRole('button', { name: 'Run Historical Test' });
     const explainBtn = screen.getByRole('button', { name: 'Explain Signal' });
     expect(runBtn.className).toContain('mp-btn-primary');
     expect(explainBtn.className).not.toContain('mp-btn-primary');
     expect(screen.queryByText(/Paper Trading Only/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Paper Portfolio' }));
-    expect(screen.getByText(/Paper Trading Only/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Journal' }));
+    expect(screen.getByText(/Recommendation Journal/i)).toBeInTheDocument();
   });
 
   it('surfaces plain retryable error state with expandable technical details', async () => {

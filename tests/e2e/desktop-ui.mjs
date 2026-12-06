@@ -39,7 +39,7 @@ try {
 
   await page.goto('http://localhost:4173', { waitUntil: 'networkidle' });
   await page.getByText('Market Plus', { exact: true }).waitFor();
-  await page.getByText('Paper Mode', { exact: true }).waitFor();
+  await page.getByText('Analysis Only', { exact: true }).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-markets.png') });
 
   // Keyboard shortcuts modal test
@@ -48,13 +48,13 @@ try {
   await page.getByRole('button', { name: 'Close' }).click();
 
   // Test responsive compact toggle and tabs
-  await page.getByRole('button', { name: 'Backtest Lab' }).click();
-  await page.getByText(/Walk-Forward Backtest Lab/i).waitFor();
+  await page.getByRole('button', { name: 'Historical Test' }).click();
+  await page.getByText(/Walk-Forward Historical Test/i).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-backtest.png') });
 
-  await page.getByRole('button', { name: 'Paper Portfolio' }).click();
-  await page.getByText(/Paper Trading Only/i).waitFor();
-  await page.screenshot({ path: path.join(outDir, 'desktop-paper.png') });
+  await page.getByRole('button', { name: 'Journal' }).click();
+  await page.getByText(/Recommendation Journal/i).waitFor();
+  await page.screenshot({ path: path.join(outDir, 'desktop-journal.png') });
 
   // Verify dark theme toggle
   await page.getByRole('button', { name: 'Dark' }).click();

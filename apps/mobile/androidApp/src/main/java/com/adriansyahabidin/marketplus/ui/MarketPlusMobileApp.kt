@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.adriansyahabidin.marketplus.shared.*
@@ -235,7 +236,7 @@ private fun TabIcon(tab: MobileNavTab, tint: Color) {
                 drawCircle(tint, radius = w * 0.28f, center = Offset(w * 0.44f, h * 0.44f), style = stroke)
                 drawLine(tint, Offset(w * 0.64f, h * 0.64f), Offset(w * 0.84f, h * 0.84f), strokeWidth = 3.4f, cap = StrokeCap.Round)
             }
-            MobileNavTab.Portfolio -> {
+            MobileNavTab.Journal -> {
                 drawRoundRect(
                     color = tint,
                     topLeft = Offset(w * 0.16f, h * 0.24f),
@@ -243,7 +244,8 @@ private fun TabIcon(tab: MobileNavTab, tint: Color) {
                     cornerRadius = CornerRadius(4f, 4f),
                     style = stroke
                 )
-                drawLine(tint, Offset(w * 0.16f, h * 0.44f), Offset(w * 0.84f, h * 0.44f), strokeWidth = 2.6f)
+                drawLine(tint, Offset(w * 0.28f, h * 0.44f), Offset(w * 0.72f, h * 0.44f), strokeWidth = 2.6f)
+                drawLine(tint, Offset(w * 0.28f, h * 0.60f), Offset(w * 0.58f, h * 0.60f), strokeWidth = 2.6f)
             }
             MobileNavTab.Settings -> {
                 drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.5f, h * 0.5f), style = stroke)
@@ -264,8 +266,13 @@ fun MarketPlusMobileApp(
     onSelectSymbol: (String) -> Unit,
     onRefreshFeed: () -> Unit,
     onExplainAi: () -> Unit,
-    onSubmitPaperBuy: () -> Unit,
-    onToggleKillSwitch: (Boolean) -> Unit,
+    onEvaluateJournal: () -> Unit,
+    onAddManualPosition: (String, Double, Double, String) -> Unit,
+    onCloseManualPosition: (String, Double) -> Unit,
+    onTestProvider: (String) -> Unit,
+    onSaveApiKey: (String, String) -> Unit,
+    onToggleWatchlist: (String) -> Unit,
+    onToggleWorkManager: (Boolean) -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLocale: () -> Unit,
     onExportEncrypted: (String) -> String,
@@ -304,11 +311,11 @@ fun MarketPlusMobileApp(
                         )
                     }
                     Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "Paper Mode",
+                            text = MobileStrings.analysisBadge(state.locale),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
@@ -370,6 +377,28 @@ fun MarketPlusMobileApp(
                 }
             }
 
+            state.activeCachedStale()?.let { staleTxt ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MarketPlusTokens.warningContainer(state.darkTheme)),
+                    border = cardBorder
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = staleTxt,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = onRefreshFeed, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                            Text("Refresh")
+                        }
+                    }
+                }
+            }
+
             if (state.tab != MobileNavTab.Research) {
                 state.statusMessage?.let { msg ->
                     Card(
@@ -412,19 +441,30 @@ fun MarketPlusMobileApp(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
-                                        Text(inst.symbol, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            "${inst.venue} · ${inst.timezone}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        inst.assetClass.replaceFirstChar { it.uppercase() },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                (if (state.watchlistKeys.contains(inst.canonicalKey)) "★ " else "") + inst.symbol,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                "${inst.venue} · ${inst.timezone}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                inst.assetClass.replaceFirstChar { it.uppercase() },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            TextButton(
+                                                onClick = { onToggleWatchlist(inst.canonicalKey) },
+                                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            ) {
+                                                Text(if (state.watchlistKeys.contains(inst.canonicalKey)) "★" else "☆")
+                                            }
+                                        }
                                 }
                             }
                         }
@@ -491,12 +531,19 @@ fun MarketPlusMobileApp(
                     val downCol = MarketPlusTokens.downColor(state.darkTheme)
 
                     val chipGroups = listOf(
-                        "IDX" to listOf("BBCA" to "IDX:BBCA:equity:IDR"),
+                        "IDX" to listOf(
+                            "BBCA" to "IDX:BBCA:equity:IDR",
+                            "TLKM" to "IDX:TLKM:equity:IDR",
+                        ),
                         "Crypto" to listOf(
                             "LTCUSDT" to "BINANCE:LTCUSDT:crypto:USDT",
                             "BNBUSDT" to "BINANCE:BNBUSDT:crypto:USDT",
+                            "ETHUSDT" to "BINANCE:ETHUSDT:crypto:USDT",
                         ),
-                        "FX" to listOf("USDJPY" to "FX_REF:USDJPY:fx:JPY"),
+                        "FX" to listOf(
+                            "USDJPY" to "FX_REF:USDJPY:fx:JPY",
+                            "EURUSD" to "FX_REF:EURUSD:fx:USD",
+                        ),
                     )
 
                     Column(
@@ -522,17 +569,11 @@ fun MarketPlusMobileApp(
                                         Text(fresh, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     chipGroups.forEach { (groupLabel, entries) ->
-                                        Column(
-                                            modifier = Modifier.weight(entries.size.toFloat()),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(groupLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 entries.forEach { (label, key) ->
                                                     val isCurrent = state.selectedKey == key
                                                     OutlinedButton(
@@ -563,6 +604,35 @@ fun MarketPlusMobileApp(
                             }
                         }
 
+                        state.journalTrackRecord?.let { tr ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                                border = cardBorder
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Journal: ${tr.totalLogged} logged · ${tr.wins}W/${tr.losses}L · " +
+                                            "Hit ${tr.hitRatePct?.let { "%.0f%%".format(it) } ?: "N/A"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = { onSelectTab(MobileNavTab.Journal) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text("Journal")
+                                    }
+                                }
+                            }
+                        }
+
                         val activeEq = state.activeEquity()
                         val activeCr = state.activeCrypto()
                         val activeFx = state.activeForex()
@@ -585,7 +655,12 @@ fun MarketPlusMobileApp(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("${activeEq.symbol} · ${formatWholeNumber(activeEq.latestClose)} IDR", style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
-                                            Text("Updated ${activeEq.asOfDate} · Yahoo Finance (${activeEq.barsCount} bars)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                "As of ${activeEq.asOfDate} · ${activeEq.priceSource.ifBlank { "Yahoo Finance" }} (${activeEq.barsCount} bars)" +
+                                                    (activeEq.idxSessionState?.let { " · IDX: $it" } ?: ""),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                         VerdictBadge("${activeEq.signal} · %.0f%%".format(activeEq.confidence * 100.0), activeEq.signal, state.darkTheme)
                                     }
@@ -651,7 +726,7 @@ fun MarketPlusMobileApp(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("${activeCr.symbol} · %.2f USDT".format(activeCr.spotPrice), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
-                                            Text("Order Flow: ${activeCr.wyckoffPhase}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${activeCr.spotVenue.ifBlank { "Spot" }} · ${activeCr.wyckoffPhase}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         VerdictBadge(activeCr.direction, activeCr.direction, state.darkTheme)
                                     }
@@ -680,7 +755,8 @@ fun MarketPlusMobileApp(
                                     }
                                     if (showDetails) {
                                         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile("Spot CVD (${activeCr.tradeCount}t)", "${formatCompactNumber(activeCr.cvdNet)} (${activeCr.cvdBias})", Modifier.weight(1.2f).fillMaxHeight())
+                                            val cvdText = activeCr.cvdNet?.let { "${formatCompactNumber(it)} (${activeCr.cvdBias})" } ?: "Unavailable"
+                                            MetricTile("Spot CVD (${activeCr.tradeCount}t)", cvdText, Modifier.weight(1.2f).fillMaxHeight())
                                             MetricTile("Spread", "%.2f bps".format(activeCr.spreadBps), Modifier.weight(0.9f).fillMaxHeight())
                                             MetricTile("Order Book", "%+.1f%%".format(activeCr.obImbalancePct), Modifier.weight(0.9f).fillMaxHeight())
                                         }
@@ -715,9 +791,12 @@ fun MarketPlusMobileApp(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        val digits = if (activeFx.pair.contains("JPY")) 3 else 5
+                                        val fmt = "%.${digits}f"
+                                        val spreadNote = activeFx.observedSpreadPips?.let { "Spread %.1f pips (obs)".format(it) } ?: "Spread N/A on public M5"
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("${activeFx.pair} M5 · %.3f".format(activeFx.lastClose), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
-                                            Text("Technical M5 · ${activeFx.barsCount} bars · Spread %.1f pips".format(activeFx.spreadPips), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${activeFx.pair} M5 · $fmt".format(activeFx.lastClose), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
+                                            Text("${activeFx.source.ifBlank { "FX M5" }} · ${activeFx.barsCount} bars · $spreadNote", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         VerdictBadge("${activeFx.direction} · %.0f%%".format(activeFx.confidence * 100.0), activeFx.direction, state.darkTheme)
                                     }
@@ -725,13 +804,15 @@ fun MarketPlusMobileApp(
                                         Text(it.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    val digits = if (activeFx.pair.contains("JPY")) 3 else 5
+                                    val fmt = "%.${digits}f"
                                     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        MetricTile("Entry", "%.3f".format(activeFx.entryPrice), Modifier.weight(1f).fillMaxHeight())
-                                        MetricTile("Stop-Loss (SL)", "%.3f (%.1fp)".format(activeFx.stopLoss, activeFx.stopPips), Modifier.weight(1f).fillMaxHeight(), valueColor = downCol)
+                                        MetricTile("Entry", fmt.format(activeFx.entryPrice), Modifier.weight(1f).fillMaxHeight())
+                                        MetricTile("Stop-Loss (SL)", "$fmt (%.1fp)".format(activeFx.stopLoss, activeFx.stopPips), Modifier.weight(1f).fillMaxHeight(), valueColor = downCol)
                                     }
                                     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        MetricTile("Target 1 (TP1)", "%.3f (+%.1fp)".format(activeFx.tp1, activeFx.tp1Pips), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
-                                        MetricTile("Target 2 (TP2)", "%.3f (+%.1fp)".format(activeFx.tp2, activeFx.tp2Pips), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                        MetricTile("Target 1 (TP1)", "$fmt (+%.1fp)".format(activeFx.tp1, activeFx.tp1Pips), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                        MetricTile("Target 2 (TP2)", "$fmt (+%.1fp)".format(activeFx.tp2, activeFx.tp2Pips), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
                                     }
                                     TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                                         Text(MobileStrings.supportingMetrics(showDetails, state.locale))
@@ -785,7 +866,7 @@ fun MarketPlusMobileApp(
                                     if (state.liteRtReady) {
                                         "On-device assistant ready (%.1f GB device memory)".format(state.deviceRamGb)
                                     } else {
-                                        "Offline summary mode · Explains signals from verified local numbers"
+                                        MobileStrings.aiModelUnavailable(state.locale)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -808,105 +889,303 @@ fun MarketPlusMobileApp(
                     }
                 }
 
-                MobileNavTab.Portfolio -> {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                        border = cardBorder
+                MobileNavTab.Journal -> {
+                    val journalScroll = rememberScrollState()
+                    var manSide by remember { mutableStateOf("long") }
+                    var manEntryText by remember { mutableStateOf("6100") }
+                    var manQtyText by remember { mutableStateOf("100") }
+                    var manNotesText by remember { mutableStateOf("") }
+                    val upCol = MarketPlusTokens.upColor(state.darkTheme)
+                    val downCol = MarketPlusTokens.downColor(state.darkTheme)
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(journalScroll),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = MobileStrings.simulatedBanner(state.locale),
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorder
-                    ) {
-                        val (cashFmt, equityFmt, pnlFmt, ccyLabel) = remember(state.portfolioJson) {
-                            runCatching {
-                                val obj = org.json.JSONObject(state.portfolioJson)
-                                val ccy = obj.optString("currency", "IDR")
-                                listOf(
-                                    formatCurrencyAmount(obj.optString("cash", "100000000")),
-                                    formatCurrencyAmount(obj.optString("equity", "100000000")),
-                                    formatCurrencyAmount(obj.optString("realized_pnl", "0")),
-                                    ccy
-                                )
-                            }.getOrElse { listOf("100,000,000", "100,000,000", "0", "IDR") }
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                            border = cardBorder
+                        ) {
+                            Text(
+                                text = MobileStrings.journalBanner(state.locale),
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text("Cash ($ccyLabel)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(cashFmt, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Track Record", fontWeight = FontWeight.Bold)
+                                val tr = state.journalTrackRecord
+                                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MetricTile("Logged / Open", "${tr?.totalLogged ?: 0} / ${tr?.openCount ?: 0}", Modifier.weight(1f).fillMaxHeight())
+                                    MetricTile("Wins / Losses", "${tr?.wins ?: 0}W / ${tr?.losses ?: 0}L", Modifier.weight(1f).fillMaxHeight())
                                 }
-                                Column {
-                                    Text("Equity ($ccyLabel)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(equityFmt, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MetricTile("Hit Rate", tr?.hitRatePct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                    MetricTile("Expectancy", tr?.expectancyR?.let { "%+.2fR".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
                                 }
-                                Column {
-                                    Text("Realized PnL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(pnlFmt, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Button(
+                                    onClick = onEvaluateJournal,
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Evaluate Journal")
                                 }
                             }
-                            Button(
-                                onClick = onSubmitPaperBuy,
-                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Text("Place Paper Order")
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Immutable Recommendations (${state.journalEntries.size})", fontWeight = FontWeight.Bold)
+                                if (state.journalEntries.isEmpty()) {
+                                    Text("Run analysis in Research to log setups automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    state.journalEntries.take(8).forEach { rec ->
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("${rec.symbol} · ${rec.direction.uppercase()} (${rec.providerId})", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                                Text("Entry ${rec.entryLow}–${rec.entryHigh} · SL ${rec.stopLoss} · TP1 ${rec.tp1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text(
+                                                text = rec.status + (rec.realizedR?.let { " (%+.2fR)".format(it) } ?: ""),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (rec.status.contains("tp")) upCol else if (rec.status == "stop_hit") downCol else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            OutlinedButton(
-                                onClick = { onToggleKillSwitch(!state.killSwitchActive) },
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Text(if (state.killSwitchActive) "Resume Paper Trading" else "Pause Paper Trading")
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Manual Positions (Personal Notes Only)", fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { manSide = "long" },
+                                        colors = if (manSide == "long") ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.outlinedButtonColors(),
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                    ) { Text("Long") }
+                                    OutlinedButton(
+                                        onClick = { manSide = "short" },
+                                        colors = if (manSide == "short") ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.outlinedButtonColors(),
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                    ) { Text("Short") }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(value = manEntryText, onValueChange = { manEntryText = it }, label = { Text("Entry Price") }, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(value = manQtyText, onValueChange = { manQtyText = it }, label = { Text("Qty") }, modifier = Modifier.weight(1f))
+                                }
+                                OutlinedTextField(value = manNotesText, onValueChange = { manNotesText = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedButton(
+                                    onClick = {
+                                        onAddManualPosition(
+                                            manSide,
+                                            manEntryText.toDoubleOrNull() ?: 0.0,
+                                            manQtyText.toDoubleOrNull() ?: 0.0,
+                                            manNotesText
+                                        )
+                                        manNotesText = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Log Manual Position")
+                                }
+                                state.manualPositions.forEach { pos ->
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${pos.symbol} ${pos.side.uppercase()} @ ${pos.entryPrice} (${pos.qty})", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                            Text("${pos.status}${pos.exitPrice?.let { " · Exit $it" } ?: ""}${if (pos.notes.isNotBlank()) " · ${pos.notes}" else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (pos.status == "open") {
+                                            TextButton(
+                                                onClick = { onCloseManualPosition(pos.id, state.bars.lastOrNull()?.close ?: pos.entryPrice) },
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                            ) {
+                                                Text("Close")
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
                 MobileNavTab.Settings -> {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorder
+                    val settingsScroll = rememberScrollState()
+                    val apiKeyNames = listOf("idx_licensed_api_key", "twelvedata_api_key", "oanda_v20_api_key", "coingecko_api_key")
+                    var selectedKeyName by remember { mutableStateOf("twelvedata_api_key") }
+                    var rawKeyInput by remember { mutableStateOf("") }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(settingsScroll),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onToggleTheme, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
-                                    Text(if (state.darkTheme) "Light Theme" else "Dark Theme")
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = onToggleTheme, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
+                                        Text(if (state.darkTheme) "Light Theme" else "Dark Theme")
+                                    }
+                                    OutlinedButton(onClick = onToggleLocale, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
+                                        Text("Language: ${state.locale.name}")
+                                    }
                                 }
-                                OutlinedButton(onClick = onToggleLocale, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
-                                    Text("Language: ${state.locale.name}")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Background 15m Refresh (WorkManager)", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                        Text("Runs only when connected & battery not low", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Switch(
+                                        checked = state.workManagerEnabled,
+                                        onCheckedChange = onToggleWorkManager,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onToggleWatchlist(state.selectedKey) },
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Pin ${state.selectedKey.split(":").getOrNull(1) ?: state.selectedKey} to Watchlist (${state.watchlistKeys.size})")
                                 }
                             }
-                            OutlinedTextField(
-                                value = passphrase,
-                                onValueChange = { passphrase = it },
-                                label = { Text("Backup Passphrase") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                "Protects watchlists and chart notes. API keys are never included.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(
-                                onClick = { exportedJson = onExportEncrypted(passphrase) },
-                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Text("Export Encrypted Backup")
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Read-Only API Keys (Android Keystore)", fontWeight = FontWeight.Bold)
+                                Text("Trade, withdraw, or order execution keys are rejected.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    apiKeyNames.forEach { kn ->
+                                        val shortLbl = when (kn) {
+                                            "idx_licensed_api_key" -> "IDX"
+                                            "twelvedata_api_key" -> "TwelveData"
+                                            "oanda_v20_api_key" -> "OANDA"
+                                            else -> "CG"
+                                        }
+                                        OutlinedButton(
+                                            onClick = { selectedKeyName = kn },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                            colors = if (selectedKeyName == kn) ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.outlinedButtonColors(),
+                                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                        ) { Text(shortLbl, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = rawKeyInput,
+                                    onValueChange = { rawKeyInput = it },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    label = { Text("Read-only key ($selectedKeyName)") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        if (rawKeyInput.isNotBlank()) {
+                                            onSaveApiKey(selectedKeyName, rawKeyInput.trim())
+                                            rawKeyInput = ""
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) { Text("Save Read-Only Key") }
                             }
-                            if (exportedJson.isNotEmpty()) {
-                                Text(exportedJson.take(240) + "...", style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Data Sources & Test Connection", fontWeight = FontWeight.Bold)
+                                state.providers.forEach { prov ->
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(prov.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                            Text(
+                                                (if (prov.healthy) "Connected" else if (prov.configured) "Ready" else "Key/CSV needed") +
+                                                    (prov.lastLatencyMs?.let { " · ${it}ms" } ?: "") +
+                                                    (prov.lastError?.let { " · $it" } ?: ""),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (prov.lastError != null) MarketPlusTokens.downColor(state.darkTheme) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onTestProvider(prov.id) },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                        ) { Text("Test") }
+                                    }
+                                }
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedTextField(
+                                    value = passphrase,
+                                    onValueChange = { passphrase = it },
+                                    label = { Text("Backup Passphrase") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    "Protects watchlists and chart notes. API keys are never included.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = { exportedJson = onExportEncrypted(passphrase) },
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Export Encrypted Backup")
+                                }
+                                if (exportedJson.isNotEmpty()) {
+                                    Text(exportedJson.take(240) + "...", style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
