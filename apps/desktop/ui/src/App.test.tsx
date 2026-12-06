@@ -26,6 +26,7 @@ describe('Market Plus Desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
     expect(screen.getByText(/Price & Signal Alerts/i)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: /More \/ Labs/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Historical Test' }));
     const runBtn = screen.getByRole('button', { name: 'Run Historical Test' });
     const explainBtn = screen.getByRole('button', { name: 'Explain Signal' });
@@ -35,6 +36,9 @@ describe('Market Plus Desktop UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Journal' }));
     expect(screen.getByText(/Recommendation Journal/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByText(/labs\.paperTrading/i)).toBeInTheDocument();
   });
 
   it('surfaces plain retryable error state with expandable technical details', async () => {
@@ -45,13 +49,19 @@ describe('Market Plus Desktop UI', () => {
     expect(screen.getByText('Technical details')).toBeInTheDocument();
   });
 
-  it('renders chart-first terminal with 30m timeframe, ranges, 10 drawing tools, and collapsible inspector', () => {
+  it('renders chart-first terminal with 30m timeframe, MA20/30/45+Stoch indicators, 10 drawing tools, and collapsible inspector', () => {
     render(<App />);
     expect(screen.getByRole('button', { name: '30m' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '6M' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Trendline' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Parallel Channel' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Price Measure' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Indicators' }));
+    expect(screen.getByRole('button', { name: 'MA20' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'MA30' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'MA45' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stoch(14,3)' })).toBeInTheDocument();
 
     const toggleBtn = screen.getByRole('button', { name: 'Hide Inspector' });
     fireEvent.click(toggleBtn);

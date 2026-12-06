@@ -54,7 +54,8 @@ try {
   await page.getByRole('dialog', { name: 'Keyboard Shortcuts' }).waitFor();
   await page.getByRole('button', { name: 'Close' }).click();
 
-  // Test responsive compact toggle and tabs
+  // Test responsive compact toggle and collapsible More / Labs tabs
+  await page.getByRole('button', { name: /More \/ Labs/i }).click();
   await page.getByRole('button', { name: 'Historical Test' }).click();
   await page.getByText(/Walk-Forward Historical Test/i).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-backtest.png') });

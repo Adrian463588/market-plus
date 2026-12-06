@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChartWorkspace } from './components/ChartWorkspace';
+import { ChartWorkspace, PlanOverlay } from './components/ChartWorkspace';
 import { Locale, STRINGS } from './i18n';
 import {
   AlertRule,
@@ -126,6 +126,10 @@ export function App() {
   const [manualPositions, setManualPositions] = useState<ManualPosition[]>([]);
   const [idxStatus, setIdxStatus] = useState<IdxMarketStatus | null>(null);
   const [watchlistKeys, setWatchlistKeys] = useState<string[]>([]);
+  const [batchQuotes, setBatchQuotes] = useState<Record<string, LiveQuote>>({});
+  const [labsOpen, setLabsOpen] = useState(false);
+  const [labsBacktest, setLabsBacktest] = useState(true);
+  const [labsSentiment, setLabsSentiment] = useState(true);
   const freshSessionKeysRef = useRef<Record<string, boolean>>({});
   const [cachedStaleMsg, setCachedStaleMsg] = useState<string | null>(null);
   const [refreshMinutes, setRefreshMinutes] = useState<0 | 5 | 15>(() => {
@@ -232,6 +236,21 @@ export function App() {
       setManualPositions(positions);
       setWatchlistKeys(wl);
       setIdxStatus(idxSt);
+      const keysToQuote = insts.slice(0, 24).map((i) => canonicalKey(i.id));
+      if (keysToQuote.length > 0) {
+        api
+          .fetchBatchQuotes(keysToQuote)
+          .then((quotes) => {
+            setBatchQuotes((prev) => {
+              const next = { ...prev };
+              quotes.forEach((q) => {
+                next[canonicalKey(q.instrument_id)] = q;
+              });
+              return next;
+            });
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       setErrorMsg(String(err));
     }
@@ -423,13 +442,25 @@ export function App() {
       freshSessionKeysRef.current[`${targetKey}:${targetIv}`] = true;
       setCachedStaleMsg(null);
       setStatusMsg(`Fetched ${fetched.length} authorized bars (${rangeCode}) for ${selectedInstrument.id.symbol}.`);
+      api
+        .fetchBatchQuotes(instruments.slice(0, 24).map((i) => canonicalKey(i.id)))
+        .then((quotes) => {
+          setBatchQuotes((prev) => {
+            const next = { ...prev };
+            quotes.forEach((q) => {
+              next[canonicalKey(q.instrument_id)] = q;
+            });
+            return next;
+          });
+        })
+        .catch(() => {});
       await loadSymbolData(targetKey, targetIv, selectedInstrument);
     } catch (err) {
       if (activeReqSeqRef.current === reqSeq) setErrorMsg(String(err));
     } finally {
       if (activeReqSeqRef.current === reqSeq) setLoading(false);
     }
-  }, [selectedKey, interval, rangeCode, selectedInstrument, loadSymbolData]);
+  }, [selectedKey, interval, rangeCode, selectedInstrument, instruments, loadSymbolData]);
 
   const handleRangeChange = useCallback(
     async (nextRange: string) => {
@@ -595,26 +626,93 @@ export function App() {
     });
   }, [instruments, search, assetFilter]);
 
-  const navItems: Array<{ id: NavTab; label: string }> = [
+  const primaryNavItems: Array<{ id: NavTab; label: string }> = [
     { id: 'chart', label: t.navChart },
     { id: 'markets', label: t.navMarkets },
     { id: 'screener', label: t.navScreener },
     { id: 'fundamentals', label: t.navFundamentals },
     { id: 'flow', label: t.navFlow },
     { id: 'cryptofx', label: t.navCryptoFx },
-    { id: 'sentiment', label: t.navSentiment },
-    { id: 'backtest', label: t.navBacktest },
-    { id: 'journal', label: t.navJournal },
-    { id: 'ai', label: t.navAi },
     { id: 'settings', label: t.navSettings },
   ];
 
+  const labsNavItems: Array<{ id: NavTab; label: string }> = [
+    { id: 'journal', label: t.navJournal },
+    ...(labsBacktest ? [{ id: 'backtest' as NavTab, label: t.navBacktest }] : []),
+    ...(labsSentiment ? [{ id: 'sentiment' as NavTab, label: t.navSentiment }] : []),
+    { id: 'ai', label: t.navAi },
+  ];
+
   const lastBar = bars[bars.length - 1];
+
+  const dataStateChip = useMemo(() => {
+    if (!isTauriRuntime()) {
+      return { label: 'OFFLINE', badgeClass: 'mp-badge-amber', title: 'Preview mode — launch desktop app for live feeds' };
+    }
+    if (cachedStaleMsg) {
+      return { label: 'CACHED', badgeClass: 'mp-badge-amber', title: cachedStaleMsg };
+    }
+    if (
+      selectedInstrument.id.asset_class === 'equity' &&
+      idxStatus?.session?.session_state?.toLowerCase().includes('closed')
+    ) {
+      return {
+        label: 'CLOSED',
+        badgeClass: 'mp-badge-blue',
+        title: `IDX ${idxStatus.session.wib_date} ${idxStatus.session.wib_time}`,
+      };
+    }
+    if (liveQuote) {
+      return { label: 'LIVE', badgeClass: 'mp-badge-up', title: `Live feed (${liveQuote.provider_id})` };
+    }
+    if (bars.length > 0) {
+      return { label: 'DELAYED', badgeClass: 'mp-badge-blue', title: `Authorized feed (${bars[bars.length - 1]?.provider_id ?? 'cached'})` };
+    }
+    return { label: 'READY', badgeClass: 'mp-badge-blue', title: 'Click Refresh Prices to load authorized bars' };
+  }, [bars, cachedStaleMsg, idxStatus, liveQuote, selectedInstrument.id.asset_class]);
+
+  const activePlan = useMemo<PlanOverlay | null>(() => {
+    const activeSym = selectedInstrument.id.symbol.toUpperCase();
+    if (forexM5 && (forexM5.instrument_key === selectedKey || activeSym === 'USDJPY' || activeSym === 'EURUSD')) {
+      const watch =
+        forexM5.setup.direction.includes('Neutral') || forexM5.setup.direction.includes('Hold');
+      return {
+        entryLow: forexM5.setup.entry_price,
+        entryHigh: forexM5.setup.entry_price,
+        stop: forexM5.setup.stop_loss,
+        tp1: forexM5.setup.take_profit_1,
+        tp2: forexM5.setup.take_profit_2,
+        isWatchOnly: watch,
+      };
+    }
+    if (cryptoFlow && cryptoFlow.symbol.toUpperCase() === activeSym) {
+      return {
+        entryLow: cryptoFlow.setup.entry_zone_low,
+        entryHigh: cryptoFlow.setup.entry_zone_high,
+        stop: cryptoFlow.setup.stop_loss,
+        tp1: cryptoFlow.setup.take_profit_1,
+        tp2: cryptoFlow.setup.take_profit_2,
+        isWatchOnly: Boolean(cryptoFlow.setup.is_watch_only),
+      };
+    }
+    if (equityReport && (equityReport.instrument_key === selectedKey || equityReport.symbol.toUpperCase() === activeSym)) {
+      return {
+        entryLow: equityReport.setup.entry_zone_low,
+        entryHigh: equityReport.setup.entry_zone_high,
+        stop: equityReport.setup.stop_loss,
+        tp1: equityReport.setup.target_1,
+        tp2: equityReport.setup.target_2,
+        isWatchOnly: Boolean(equityReport.setup.is_watch_only),
+      };
+    }
+    return null;
+  }, [cryptoFlow, equityReport, forexM5, selectedInstrument.id.symbol, selectedKey]);
 
   const liveInspector = useMemo(() => {
     const activeSym = selectedInstrument.id.symbol.toUpperCase();
     if (forexM5 && (forexM5.instrument_key === selectedKey || activeSym === 'USDJPY' || activeSym === 'EURUSD')) {
       const dir = forexM5.setup.direction;
+      const isWatchOnly = dir.includes('Neutral') || dir.includes('Hold');
       const badgeClass = dir === 'Long' ? 'mp-badge-up' : dir === 'Short' ? 'mp-badge-down' : 'mp-badge-amber';
       const spreadNote = forexM5.setup.observed_spread_pips !== null
         ? `${forexM5.setup.observed_spread_pips.toFixed(1)} pip observed spread`
@@ -622,38 +720,49 @@ export function App() {
       const digits = forexM5.setup.pair.includes('JPY') ? 3 : 5;
       return {
         badgeClass,
+        isWatchOnly,
         label: `${forexM5.setup.pair} ${dir.toUpperCase()} (${(forexM5.setup.confidence * 100).toFixed(0)}%) · M5`,
         summary: `M5 close ${forexM5.setup.last_close.toFixed(digits)} across ${forexM5.bars_count} bars (${spreadNote}).`,
         entry: forexM5.setup.entry_price.toFixed(digits),
         invalidation: `${forexM5.setup.stop_loss.toFixed(digits)} (${forexM5.setup.stop_pips.toFixed(1)}p)`,
         targets: `${forexM5.setup.take_profit_1.toFixed(digits)} / ${forexM5.setup.take_profit_2.toFixed(digits)}`,
         drivers: forexM5.setup.reasoning.slice(0, 3),
+        context: `M5 FX replay · ${forexM5.bars_count} bars`,
+        warnings: isWatchOnly ? ['Neutral FX bias — wait for directional M5 confirmation before acting.'] : [],
       };
     }
     if (cryptoFlow && cryptoFlow.symbol.toUpperCase() === activeSym) {
       const dir = cryptoFlow.setup.direction;
+      const isWatchOnly = Boolean(cryptoFlow.setup.is_watch_only) || dir.includes('Neutral');
       const badgeClass = dir.includes('Long') ? 'mp-badge-up' : dir.includes('Short') ? 'mp-badge-down' : 'mp-badge-amber';
       return {
         badgeClass,
+        isWatchOnly,
         label: `${cryptoFlow.symbol} ${dir.toUpperCase()} (${(cryptoFlow.setup.confidence * 100).toFixed(0)}%) · Flow`,
         summary: `${cryptoFlow.wyckoff_phase} · Spot CVD ${cryptoFlow.cvd_bias} (${cryptoFlow.trade_count} trades).`,
         entry: `${cryptoFlow.setup.entry_zone_low.toFixed(2)} – ${cryptoFlow.setup.entry_zone_high.toFixed(2)}`,
         invalidation: `${cryptoFlow.setup.stop_loss.toFixed(2)} USDT`,
         targets: `${cryptoFlow.setup.take_profit_1.toFixed(2)} / ${cryptoFlow.setup.take_profit_2.toFixed(2)}`,
         drivers: cryptoFlow.setup.reasoning.slice(0, 3),
+        context: `Wyckoff: ${cryptoFlow.wyckoff_phase} · CVD ${cryptoFlow.cvd_bias}`,
+        warnings: cryptoFlow.setup.warnings ?? [],
       };
     }
     if (equityReport && (equityReport.instrument_key === selectedKey || equityReport.symbol.toUpperCase() === activeSym)) {
       const sig = equityReport.setup.signal;
+      const isWatchOnly = Boolean(equityReport.setup.is_watch_only) || sig === 'Hold';
       const badgeClass = sig === 'Buy' ? 'mp-badge-up' : sig === 'Sell' ? 'mp-badge-down' : 'mp-badge-amber';
       return {
         badgeClass,
+        isWatchOnly,
         label: `${equityReport.symbol} ${sig.toUpperCase()} (${(equityReport.setup.confidence * 100).toFixed(0)}%) · IDX`,
-        summary: `Closes at ${equityReport.latest_close.toLocaleString()} IDR (${equityReport.as_of_date}). Fundamentals rated ${equityReport.rating.rating} (${equityReport.rating.composite_score.toFixed(0)}/100).`,
+        summary: `Closes at ${equityReport.latest_close.toLocaleString()} IDR (${equityReport.as_of_date}). Fundamentals ${equityReport.rating.rating} (${equityReport.rating.composite_score.toFixed(0)}/100).`,
         entry: `${equityReport.setup.entry_zone_low.toLocaleString()} – ${equityReport.setup.entry_zone_high.toLocaleString()}`,
         invalidation: `${equityReport.setup.stop_loss.toLocaleString()} IDR`,
         targets: `${equityReport.setup.target_1.toLocaleString()} / ${equityReport.setup.target_2.toLocaleString()}`,
         drivers: equityReport.setup.reasoning.slice(0, 3),
+        context: `60% Technical / 40% Fundamental (${equityReport.rating.rating})`,
+        warnings: equityReport.setup.warnings ?? [],
       };
     }
     return null;
@@ -744,6 +853,9 @@ export function App() {
         <span className="mp-badge mp-badge-blue">
           {selectedInstrument.id.symbol} · {selectedInstrument.timezone}
         </span>
+        <span className={`mp-badge ${dataStateChip.badgeClass}`} title={dataStateChip.title}>
+          {dataStateChip.label}
+        </span>
         <span className="mp-badge mp-badge-blue" style={{ marginLeft: 'auto' }}>
           {t.analysisBadge}
         </span>
@@ -778,7 +890,7 @@ export function App() {
         }
       >
         <nav className="mp-leftnav" aria-label="Primary navigation">
-          {navItems.map((item) => (
+          {primaryNavItems.map((item) => (
             <button
               key={item.id}
               className="mp-nav-btn"
@@ -791,6 +903,37 @@ export function App() {
               {!compact && <span>{item.label}</span>}
             </button>
           ))}
+          <button
+            className="mp-nav-btn"
+            aria-expanded={labsOpen}
+            title="More / Labs"
+            onClick={() => setLabsOpen((v) => !v)}
+            style={{ justifyContent: compact ? 'center' : 'space-between', opacity: 0.9 }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <NavIcon id="backtest" />
+              {!compact && <span>More / Labs</span>}
+            </span>
+            {!compact && <span style={{ fontSize: '10px' }}>{labsOpen ? '▾' : '▸'}</span>}
+          </button>
+          {labsOpen &&
+            labsNavItems.map((item) => (
+              <button
+                key={item.id}
+                className="mp-nav-btn"
+                aria-current={tab === item.id ? 'page' : undefined}
+                title={item.label}
+                onClick={() => setTab(item.id)}
+                style={{
+                  justifyContent: compact ? 'center' : 'flex-start',
+                  paddingLeft: compact ? undefined : '24px',
+                  fontSize: '13px',
+                }}
+              >
+                <NavIcon id={item.id} />
+                {!compact && <span>{item.label}</span>}
+              </button>
+            ))}
           {!compact && (
             <>
               <hr style={{ width: '100%', border: 'none', borderTop: '1px solid var(--mp-border)', margin: '10px 0' }} />
@@ -832,16 +975,29 @@ export function App() {
                 filteredInstruments.map((inst) => {
                   const k = canonicalKey(inst.id);
                   const pinned = watchlistKeys.includes(k);
+                  const rowQ = (k === selectedKey && liveQuote) ? liveQuote : batchQuotes[k];
+                  const pct = rowQ?.change_pct_24h;
                   return (
                     <button
                       key={k}
                       className="mp-nav-btn"
                       aria-current={selectedKey === k ? 'page' : undefined}
                       onClick={() => void handleSelectInstrument(inst, tab === 'chart' || tab === 'markets')}
-                      style={{ justifyContent: 'space-between', fontSize: '13px' }}
+                      style={{ justifyContent: 'space-between', fontSize: '12px', gap: '4px' }}
                     >
-                      <span>{pinned ? `★ ${inst.id.symbol}` : inst.id.symbol}</span>
-                      <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.id.venue}</span>
+                      <span style={{ fontWeight: 600 }}>{pinned ? `★ ${inst.id.symbol}` : inst.id.symbol}</span>
+                      {rowQ ? (
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                          <span>{rowQ.price.toLocaleString(undefined, { maximumFractionDigits: rowQ.price < 10 ? 4 : 2 })}</span>
+                          {pct !== null && pct !== undefined && (
+                            <span className={pct >= 0 ? 'mp-up' : 'mp-down'} style={{ fontSize: '10px' }}>
+                              {pct >= 0 ? '▲' : '▼'}{Math.abs(pct).toFixed(1)}%
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.id.venue}</span>
+                      )}
                     </button>
                   );
                 })
@@ -963,6 +1119,56 @@ export function App() {
               )}
 
               <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong>Watchlist &amp; Tracked Instruments ({filteredInstruments.length})</strong>
+                  <button className="mp-btn" onClick={() => setSearchOpen(true)}>
+                    + Add Symbol (Ctrl+K)
+                  </button>
+                </div>
+                <table className="mp-table">
+                  <thead>
+                    <tr>
+                      <th>Symbol</th>
+                      <th>Class</th>
+                      <th>Last Price</th>
+                      <th>24h / Session</th>
+                      <th>State</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredInstruments.slice(0, 12).map((inst) => {
+                      const k = canonicalKey(inst.id);
+                      const rowQ = (k === selectedKey && liveQuote) ? liveQuote : batchQuotes[k];
+                      const pct = rowQ?.change_pct_24h;
+                      return (
+                        <tr key={k}>
+                          <td><strong>{inst.id.symbol}</strong> <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.name}</span></td>
+                          <td>{inst.id.venue} · {inst.id.asset_class.toUpperCase()}</td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {rowQ ? rowQ.price.toLocaleString(undefined, { maximumFractionDigits: rowQ.price < 10 ? 4 : 2 }) : '—'}
+                          </td>
+                          <td className={pct !== null && pct !== undefined ? (pct >= 0 ? 'mp-up' : 'mp-down') : 'mp-muted'}>
+                            {pct !== null && pct !== undefined ? `${pct >= 0 ? '▲ +' : '▼ '}${pct.toFixed(2)}%` : '—'}
+                          </td>
+                          <td>
+                            <span className={`mp-badge ${rowQ ? 'mp-badge-up' : 'mp-badge-blue'}`} style={{ fontSize: '10px' }}>
+                              {rowQ ? 'LIVE' : 'READY'}
+                            </span>
+                          </td>
+                          <td>
+                            <button className="mp-btn" onClick={() => void handleSelectInstrument(inst, true)}>
+                              Chart
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mp-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
                   <strong>Data Sources & Market Connections</strong>
                   <div style={{ display: 'flex', gap: '8px' }}>
@@ -1068,6 +1274,7 @@ export function App() {
               theme={theme}
               loading={loading}
               staleLabel={cachedStaleMsg}
+              planLines={activePlan}
               onIntervalChange={setInterval}
               onRangeChange={(r) => void handleRangeChange(r)}
               onRefresh={handleRefreshFeed}
@@ -2023,6 +2230,24 @@ export function App() {
                   </p>
                 </div>
               )}
+
+              <div className="mp-card">
+                <strong>Labs &amp; Feature Flags</strong>
+                <div style={{ display: 'grid', gap: '8px', marginTop: '10px', fontSize: '13px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={labsBacktest} onChange={(e) => setLabsBacktest(e.target.checked)} />
+                    <span><code>labs.backtest</code> — Show Historical Walk-Forward Test in More / Labs</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={labsSentiment} onChange={(e) => setLabsSentiment(e.target.checked)} />
+                    <span><code>labs.sentiment</code> — Show Market Sentiment &amp; Fear/Greed in More / Labs</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: 0.65 }}>
+                    <input type="checkbox" checked={false} disabled />
+                    <span><code>labs.paperTrading</code> — OFF (Analysis Only; order execution disabled)</span>
+                  </label>
+                </div>
+              </div>
             </div>
           )}
         </main>
@@ -2076,57 +2301,102 @@ export function App() {
                 <>
                   {liveInspector ? (
                     <>
-                      <span className={`mp-badge ${liveInspector.badgeClass}`}>{liveInspector.label}</span>
+                      <div>
+                        <div className="mp-label" style={{ marginBottom: '4px' }}>1. Verdict</div>
+                        <span className={`mp-badge ${liveInspector.badgeClass}`}>{liveInspector.label}</span>
+                        <div style={{ fontSize: '13px', marginTop: '6px' }}>{liveInspector.summary}</div>
+                      </div>
                       <div style={{ padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '13px', display: 'grid', gap: '6px' }}>
-                        <div>{liveInspector.summary}</div>
-                        <div><strong>Entry Zone:</strong> {liveInspector.entry}</div>
-                        <div className="mp-down"><strong>Stop-Loss:</strong> {liveInspector.invalidation}</div>
+                        <div className="mp-label">2. {liveInspector.isWatchOnly ? 'Watch Levels (Wait for Confirmation)' : 'Plan'}</div>
+                        <div><strong>{liveInspector.isWatchOnly ? 'Watch Zone:' : 'Entry Zone:'}</strong> {liveInspector.entry}</div>
+                        <div className="mp-down"><strong>Invalidation / SL:</strong> {liveInspector.invalidation}</div>
                         <div className="mp-up"><strong>Targets:</strong> {liveInspector.targets}</div>
+                      </div>
+                      <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                        <div className="mp-label">3. Why</div>
                         {liveInspector.drivers.map((d, idx) => (
-                          <div key={idx} className="mp-muted" style={{ fontSize: '12px' }}>• {d}</div>
+                          <div key={idx}>• {d}</div>
                         ))}
                       </div>
+                      {bars.length > 0 && (
+                        <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                          <div className="mp-label">4. Evidence</div>
+                          <div><strong>RSI(14):</strong> {indicators.rsi14?.[bars.length - 1]?.toFixed(1) ?? '—'} · <strong>MACD:</strong> {(indicators.macd_line?.[bars.length - 1] ?? indicators.macd?.[bars.length - 1])?.toFixed(3) ?? '—'}</div>
+                          <div><strong>SMA 20/30/45:</strong> {indicators.sma20?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma30?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma45?.[bars.length - 1]?.toFixed(2) ?? '—'}</div>
+                          <div><strong>S/R Levels:</strong> {clusters.slice(0, 2).map((c) => `${c.kind} ${c.level.toFixed(2)}`).join(' · ') || '—'}</div>
+                        </div>
+                      )}
+                      <div className="mp-muted" style={{ fontSize: '12px' }}>
+                        <strong>5. Context:</strong> {liveInspector.context}
+                      </div>
+                      {(liveInspector.warnings.length > 0 || cachedStaleMsg) && (
+                        <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'var(--mp-surface-alt)', borderLeft: '3px solid var(--mp-warning)', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                          <div className="mp-label">6. Warnings</div>
+                          {liveInspector.warnings.map((w, idx) => (
+                            <div key={idx}>{w}</div>
+                          ))}
+                          {cachedStaleMsg && <div>{cachedStaleMsg}</div>}
+                        </div>
+                      )}
                     </>
                   ) : signal ? (
                     <>
-                      <span
-                        className={`mp-badge ${
-                          signal.direction === 'buy'
-                            ? 'mp-badge-up'
-                            : signal.direction === 'sell'
-                            ? 'mp-badge-down'
-                            : 'mp-badge-amber'
-                        }`}
-                      >
-                        {signal.direction.toUpperCase()} ({signal.score >= 0 ? '+' : ''}{signal.score}) · {signal.strategy_version}
-                      </span>
-                      <div style={{ padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '13px' }}>
+                      <div>
+                        <div className="mp-label" style={{ marginBottom: '4px' }}>1. Verdict</div>
+                        <span
+                          className={`mp-badge ${
+                            signal.direction === 'buy'
+                              ? 'mp-badge-up'
+                              : signal.direction === 'sell'
+                              ? 'mp-badge-down'
+                              : 'mp-badge-amber'
+                          }`}
+                        >
+                          {signal.direction.toUpperCase()} ({signal.score >= 0 ? '+' : ''}{signal.score}) · {signal.strategy_version}
+                        </span>
+                      </div>
+                      <div style={{ padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '13px', display: 'grid', gap: '4px' }}>
+                        <div className="mp-label">2. {signal.direction === 'hold' || signal.direction === 'abstain' ? 'Watch Levels' : 'Plan'}</div>
                         <div><strong>Summary:</strong> {signal.reason}</div>
                         {signal.invalidation_price && (
-                          <div className="mp-down" style={{ marginTop: '4px' }}>
-                            Invalidation: {signal.invalidation_price}
-                          </div>
+                          <div className="mp-down">Invalidation: {signal.invalidation_price}</div>
                         )}
+                      </div>
+                      <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                        <div className="mp-label">3. Evidence &amp; Drivers</div>
                         {signal.evidence.map((ev) => (
-                          <div key={ev.evidence_id} style={{ marginTop: '6px', fontSize: '12px' }}>
+                          <div key={ev.evidence_id}>
                             <code>{ev.evidence_id}</code>: {ev.explanation}
                           </div>
                         ))}
                       </div>
+                      {bars.length > 0 && (
+                        <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                          <div><strong>RSI(14):</strong> {indicators.rsi14?.[bars.length - 1]?.toFixed(1) ?? '—'} · <strong>MACD:</strong> {(indicators.macd_line?.[bars.length - 1] ?? indicators.macd?.[bars.length - 1])?.toFixed(3) ?? '—'}</div>
+                          <div><strong>SMA 20/30/45:</strong> {indicators.sma20?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma30?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma45?.[bars.length - 1]?.toFixed(2) ?? '—'}</div>
+                          <div><strong>S/R Levels:</strong> {clusters.slice(0, 2).map((c) => `${c.kind} ${c.level.toFixed(2)}`).join(' · ') || '—'}</div>
+                        </div>
+                      )}
+                      {cachedStaleMsg && (
+                        <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'var(--mp-surface-alt)', borderLeft: '3px solid var(--mp-warning)', fontSize: '12px' }}>
+                          <strong>Warnings:</strong> {cachedStaleMsg}
+                        </div>
+                      )}
                     </>
                   ) : (
-                    <div className="mp-muted" style={{ fontSize: '13px' }}>
-                      Load price history or run live research to inspect signal direction, invalidation level, and key drivers.
-                    </div>
-                  )}
-
-                  {bars.length > 0 && (
-                    <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
-                      <div><strong>RSI(14):</strong> {indicators.rsi14?.[bars.length - 1]?.toFixed(1) ?? '—'}</div>
-                      <div><strong>MACD:</strong> {indicators.macd_line?.[bars.length - 1]?.toFixed(3) ?? '—'}</div>
-                      <div><strong>SMA 30 / 50:</strong> {indicators.sma30?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma50?.[bars.length - 1]?.toFixed(2) ?? '—'}</div>
-                      <div><strong>S/R Levels:</strong> {clusters.slice(0, 2).map((c) => `${c.kind} ${c.level.toFixed(2)}`).join(' · ') || '—'}</div>
-                    </div>
+                    <>
+                      <div className="mp-muted" style={{ fontSize: '13px' }}>
+                        Load price history or run live research to inspect signal direction, invalidation level, and key drivers.
+                      </div>
+                      {bars.length > 0 && (
+                        <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                          <div><strong>RSI(14):</strong> {indicators.rsi14?.[bars.length - 1]?.toFixed(1) ?? '—'}</div>
+                          <div><strong>MACD:</strong> {(indicators.macd_line?.[bars.length - 1] ?? indicators.macd?.[bars.length - 1])?.toFixed(3) ?? '—'}</div>
+                          <div><strong>SMA 20/30/45:</strong> {indicators.sma20?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma30?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma45?.[bars.length - 1]?.toFixed(2) ?? '—'}</div>
+                          <div><strong>S/R Levels:</strong> {clusters.slice(0, 2).map((c) => `${c.kind} ${c.level.toFixed(2)}`).join(' · ') || '—'}</div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -2220,6 +2490,7 @@ export function App() {
             <strong>Keyboard Shortcuts</strong>
             <ul style={{ fontSize: '13px', paddingLeft: '18px' }}>
               <li><code>Ctrl+K</code> or <code>/</code> — Global symbol search</li>
+              <li><code>T</code> / <code>H</code> / <code>F</code> / <code>R</code> — Trendline / Horizontal / Fib / Rect</li>
               <li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> — Undo / Redo drawing</li>
               <li><code>Delete</code> / <code>Esc</code> — Delete drawing / cancel tool</li>
               <li><code>?</code> — Toggle shortcuts modal</li>
