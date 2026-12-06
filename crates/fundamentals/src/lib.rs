@@ -22,12 +22,41 @@ pub struct FundamentalRatios {
     pub debt_to_equity: Option<f64>,
     pub current_ratio: Option<f64>,
     pub fcf: Option<f64>,
+    pub cash_flow_quality: Option<f64>,
     pub nim_pct: Option<f64>,
     pub npl_pct: Option<f64>,
     pub car_pct: Option<f64>,
+    pub ldr_pct: Option<f64>,
+    pub casa_pct: Option<f64>,
     pub cost_to_income_pct: Option<f64>,
     pub balance_sheet_reconciled: bool,
     pub accounting_discrepancy: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeerSnapshot {
+    pub symbol: String,
+    pub sector: String,
+    pub ratios: FundamentalRatios,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeerRankedResult {
+    pub symbol: String,
+    pub sector: String,
+    pub peer_score: f64,
+    pub rating: String,
+    pub top_drivers: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompsSummary {
+    pub sector: String,
+    pub peer_count: usize,
+    pub median_pe: Option<f64>,
+    pub median_pb: Option<f64>,
+    pub median_roe_pct: Option<f64>,
+    pub median_ev_ebitda: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,6 +183,10 @@ pub fn compute_ratios(
         _ => None,
     };
     let fcf = ocf.map(|o| o - capex.abs());
+    let cash_flow_quality = match (ocf, net_income) {
+        (Some(o), Some(ni)) if ni.abs() > 1e-9 => Some(o / ni),
+        _ => None,
+    };
 
     FundamentalRatios {
         filing_id: filing.id.clone(),
@@ -170,9 +203,12 @@ pub fn compute_ratios(
         debt_to_equity,
         current_ratio,
         fcf,
+        cash_flow_quality,
         nim_pct: fact_val(&map, "nim_pct"),
         npl_pct: fact_val(&map, "npl_pct"),
         car_pct: fact_val(&map, "car_pct"),
+        ldr_pct: fact_val(&map, "ldr_pct"),
+        casa_pct: fact_val(&map, "casa_pct"),
         cost_to_income_pct: fact_val(&map, "cost_to_income_pct"),
         balance_sheet_reconciled,
         accounting_discrepancy,
@@ -291,6 +327,157 @@ pub fn compute_dcf(inputs: &DcfInputs) -> Result<DcfValuation, MarketError> {
     })
 }
 
+fn quantile(sorted: &[f64], q: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let pos = q.clamp(0.0, 1.0) * (sorted.len() - 1) as f64;
+    let lo = pos.floor() as usize;
+    let hi = pos.ceil() as usize;
+    if lo == hi {
+        sorted[lo]
+    } else {
+        sorted[lo] + (pos - lo as f64) * (sorted[hi] - sorted[lo])
+    }
+}
+
+fn median_opt(vals: impl Iterator<Item = Option<f64>>) -> Option<f64> {
+    let mut clean: Vec<f64> = vals.flatten().filter(|v| v.is_finite()).collect();
+    if clean.is_empty() {
+        return None;
+    }
+    clean.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    Some(quantile(&clean, 0.5))
+}
+
+/// Winsorizes peer factor values at the 5th and 95th percentiles, computes percentile ranks,
+/// and returns a 0..100 composite peer score (`Buy` >= 65, `Sell` <= 35, else `Hold`) with top 3 drivers.
+pub fn winsorize_and_rank_peers(peers: &[PeerSnapshot]) -> Vec<PeerRankedResult> {
+    if peers.is_empty() {
+        return Vec::new();
+    }
+    let percentile_map = |extract: &dyn Fn(&FundamentalRatios) -> Option<f64>,
+                          higher_is_better: bool|
+     -> HashMap<usize, f64> {
+        let mut items: Vec<(usize, f64)> = peers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| extract(&p.ratios).filter(|v| v.is_finite()).map(|v| (i, v)))
+            .collect();
+        if items.is_empty() {
+            return HashMap::new();
+        }
+        let mut sorted_vals: Vec<f64> = items.iter().map(|(_, v)| *v).collect();
+        sorted_vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let p05 = quantile(&sorted_vals, 0.05);
+        let p95 = quantile(&sorted_vals, 0.95);
+        for (_, v) in &mut items {
+            *v = v.clamp(p05, p95);
+        }
+        let min_v = items.iter().map(|(_, v)| *v).fold(f64::INFINITY, f64::min);
+        let max_v = items
+            .iter()
+            .map(|(_, v)| *v)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let span = max_v - min_v;
+        items
+            .into_iter()
+            .map(|(i, v)| {
+                let norm = if span <= 1e-12 {
+                    50.0
+                } else {
+                    let raw = ((v - min_v) / span) * 100.0;
+                    if higher_is_better {
+                        raw
+                    } else {
+                        100.0 - raw
+                    }
+                };
+                (i, norm)
+            })
+            .collect()
+    };
+
+    let roe_pct = percentile_map(&|r| r.roe_pct, true);
+    let margin_pct = percentile_map(&|r| r.net_margin_pct, true);
+    let pe_pct = percentile_map(&|r| r.pe_ratio, false);
+    let pb_pct = percentile_map(&|r| r.pb_ratio, false);
+    let nim_pct = percentile_map(&|r| r.nim_pct, true);
+    let npl_pct = percentile_map(&|r| r.npl_pct, false);
+
+    peers
+        .iter()
+        .enumerate()
+        .map(|(idx, peer)| {
+            let mut factor_scores: Vec<(&'static str, f64, f64)> = Vec::new();
+            if let Some(s) = roe_pct.get(&idx) {
+                factor_scores.push(("ROE percentile", *s, 0.25));
+            }
+            if let Some(s) = margin_pct.get(&idx) {
+                factor_scores.push(("Net Margin percentile", *s, 0.20));
+            }
+            if let Some(s) = pe_pct.get(&idx) {
+                factor_scores.push(("P/E valuation percentile", *s, 0.20));
+            }
+            if let Some(s) = pb_pct.get(&idx) {
+                factor_scores.push(("P/B valuation percentile", *s, 0.15));
+            }
+            if let Some(s) = nim_pct.get(&idx) {
+                factor_scores.push(("NIM percentile", *s, 0.10));
+            }
+            if let Some(s) = npl_pct.get(&idx) {
+                factor_scores.push(("Asset quality (NPL) percentile", *s, 0.10));
+            }
+            let total_w: f64 = factor_scores.iter().map(|(_, _, w)| *w).sum();
+            let peer_score = if total_w > 1e-9 {
+                factor_scores.iter().map(|(_, s, w)| s * w).sum::<f64>() / total_w
+            } else {
+                50.0
+            };
+            factor_scores.sort_by(|a, b| {
+                (b.1 - 50.0)
+                    .abs()
+                    .partial_cmp(&(a.1 - 50.0).abs())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let top_drivers = factor_scores
+                .into_iter()
+                .take(3)
+                .map(|(label, score, _)| format!("{label}: {score:.0}/100"))
+                .collect();
+            let rating = if peer_score >= 65.0 {
+                "Buy"
+            } else if peer_score <= 35.0 {
+                "Sell"
+            } else {
+                "Hold"
+            };
+            PeerRankedResult {
+                symbol: peer.symbol.clone(),
+                sector: peer.sector.clone(),
+                peer_score,
+                rating: rating.into(),
+                top_drivers,
+            }
+        })
+        .collect()
+}
+
+/// Computes sector comparable companies (Comps) median multiples.
+pub fn compute_comps_summary(sector: &str, peers: &[PeerSnapshot]) -> CompsSummary {
+    CompsSummary {
+        sector: sector.into(),
+        peer_count: peers.len(),
+        median_pe: median_opt(peers.iter().map(|p| p.ratios.pe_ratio)),
+        median_pb: median_opt(peers.iter().map(|p| p.ratios.pb_ratio)),
+        median_roe_pct: median_opt(peers.iter().map(|p| p.ratios.roe_pct)),
+        median_ev_ebitda: median_opt(peers.iter().map(|p| p.ratios.ev_ebitda)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,5 +553,52 @@ mod tests {
         assert!(r.pe_note.is_some());
         assert!(r.balance_sheet_reconciled);
         assert!(r.nim_pct.is_none()); // Missing banking metric stays None, never 0
+        assert!(r.ldr_pct.is_none());
+        assert!(r.casa_pct.is_none());
+    }
+
+    #[test]
+    fn peer_winsorization_ranking_and_comps_summary() {
+        let mk_peer = |sym: &str, pe: f64, pb: f64, roe: f64, margin: f64| PeerSnapshot {
+            symbol: sym.into(),
+            sector: "Banking".into(),
+            ratios: FundamentalRatios {
+                filing_id: format!("f-{sym}"),
+                period_end: "2026-09-30".into(),
+                published_ts: 1000,
+                currency: "IDR".into(),
+                pe_ratio: Some(pe),
+                pe_note: None,
+                pb_ratio: Some(pb),
+                ev_ebitda: Some(pe * 0.8),
+                roe_pct: Some(roe),
+                roa_pct: Some(3.0),
+                net_margin_pct: Some(margin),
+                debt_to_equity: None,
+                current_ratio: None,
+                fcf: None,
+                cash_flow_quality: Some(1.1),
+                nim_pct: Some(5.2),
+                npl_pct: Some(1.8),
+                car_pct: Some(25.0),
+                ldr_pct: Some(72.0),
+                casa_pct: Some(78.0),
+                cost_to_income_pct: Some(34.0),
+                balance_sheet_reconciled: true,
+                accounting_discrepancy: Some(0.0),
+            },
+        };
+        let peers = vec![
+            mk_peer("BBCA", 18.0, 3.8, 22.0, 48.0),
+            mk_peer("BBRI", 11.0, 2.1, 18.5, 36.0),
+            mk_peer("WEAK", 34.0, 5.0, 6.0, 11.0),
+        ];
+        let ranked = winsorize_and_rank_peers(&peers);
+        assert_eq!(ranked.len(), 3);
+        assert!(ranked[0].peer_score > ranked[2].peer_score);
+        assert_eq!(ranked[2].rating, "Sell");
+        let comps = compute_comps_summary("Banking", &peers);
+        assert_eq!(comps.peer_count, 3);
+        assert!((comps.median_pe.unwrap() - 18.0).abs() < 1e-9);
     }
 }

@@ -9,13 +9,15 @@ use market_plus_domain::{
     SecretStore, Signal,
 };
 use market_plus_flow::{
-    analyze_broker_flow, compute_order_book_metrics, BrokerFlowSummary, OrderBookMetrics,
+    analyze_broker_flow, compute_flow_event_study, compute_order_book_metrics, BrokerFlowSummary,
+    EventStudyReport, OrderBookMetrics,
 };
 use market_plus_fundamentals::{
-    compute_dcf, compute_ratios, rate_fundamentals, DcfInputs, DcfValuation, FundamentalRating,
-    FundamentalRatios,
+    compute_comps_summary, compute_dcf, compute_ratios, rate_fundamentals,
+    winsorize_and_rank_peers, CompsSummary, DcfInputs, DcfValuation, FundamentalRating,
+    FundamentalRatios, PeerRankedResult, PeerSnapshot,
 };
-use market_plus_indicators::{compute_bundle, eval_safe_expression};
+use market_plus_indicators::{closes, compute_bundle, eval_safe_expression, rsi};
 use market_plus_market_data::{
     BinanceProvider, CancellationRegistry, EventBus, FearGreedPoint, FxProvider, IdxAdapter,
     InMemorySecretStore, NewsSentimentFeed,
@@ -27,7 +29,7 @@ use market_plus_patterns::{
 };
 use market_plus_retrieval::{export_analyst_report, OllamaClient, OllamaHealth};
 use market_plus_risk::{PaperBrokerEngine, PaperPortfolioSnapshot};
-use market_plus_storage::{EncryptedExportEnvelope, SqliteResearchStore};
+use market_plus_storage::{AlertRule, EncryptedExportEnvelope, SqliteResearchStore};
 use market_plus_strategy::{evaluate_signal, OptionalContextScores, StrategySpec};
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
@@ -58,6 +60,17 @@ pub struct DiagnosticsSnapshot {
     pub providers: Vec<ProviderStatus>,
     pub ollama_endpoint: String,
     pub ollama_model: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlertTriggerEvent {
+    pub rule_id: String,
+    pub instrument_key: String,
+    pub condition_type: String,
+    pub threshold: f64,
+    pub observed_value: f64,
+    pub message: String,
+    pub triggered_ts: i64,
 }
 
 #[derive(Clone)]
@@ -629,6 +642,173 @@ impl MarketPlusEngine {
             ollama_model: self.ollama.model_tag().to_string(),
         })
     }
+
+    pub fn rank_fundamental_peers(&self, peers: &[PeerSnapshot]) -> Vec<PeerRankedResult> {
+        winsorize_and_rank_peers(peers)
+    }
+
+    pub fn comps_summary(&self, sector: &str, peers: &[PeerSnapshot]) -> CompsSummary {
+        compute_comps_summary(sector, peers)
+    }
+
+    pub fn broker_flow_event_study(
+        &self,
+        instrument_id: &InstrumentId,
+        interval: Interval,
+        signal_indices: &[usize],
+    ) -> Result<EventStudyReport, MarketError> {
+        let bars = self.get_bars(instrument_id, interval, None, 1000)?;
+        Ok(compute_flow_event_study(&bars, signal_indices))
+    }
+
+    pub fn create_alert_rule(
+        &self,
+        instrument_id: &InstrumentId,
+        condition_type: &str,
+        threshold: f64,
+    ) -> Result<AlertRule, MarketError> {
+        let allowed = [
+            "price_above",
+            "price_below",
+            "rsi_above",
+            "rsi_below",
+            "signal_flip",
+        ];
+        if !allowed.contains(&condition_type) {
+            return Err(MarketError::InvalidInput(format!(
+                "Unsupported alert condition_type '{condition_type}'"
+            )));
+        }
+        let now = chrono::Utc::now().timestamp_millis();
+        let nano = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(now as u128);
+        let digest = market_plus_domain::sha256_hex(
+            format!(
+                "{}:{condition_type}:{threshold}:{nano}",
+                instrument_id.canonical_key()
+            )
+            .as_bytes(),
+        );
+        let rule = AlertRule {
+            id: format!("al-{}", &digest[..12]),
+            instrument_id: instrument_id.clone(),
+            condition_type: condition_type.into(),
+            threshold,
+            active: true,
+            last_triggered_ts: None,
+            created_ts: now,
+        };
+        self.store.upsert_alert_rule(&rule)?;
+        Ok(rule)
+    }
+
+    pub fn list_alert_rules(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+    ) -> Result<Vec<AlertRule>, MarketError> {
+        self.store.list_alert_rules(instrument_id)
+    }
+
+    pub fn delete_alert_rule(&self, rule_id: &str) -> Result<bool, MarketError> {
+        self.store.delete_alert_rule(rule_id)
+    }
+
+    pub fn evaluate_alerts(
+        &self,
+        instrument_id: &InstrumentId,
+        interval: Interval,
+    ) -> Result<Vec<AlertTriggerEvent>, MarketError> {
+        let rules = self.store.list_alert_rules(Some(instrument_id))?;
+        if rules.is_empty() {
+            return Ok(Vec::new());
+        }
+        let bars = self.get_bars(instrument_id, interval, None, 300)?;
+        let Some(last_bar) = bars.last() else {
+            return Ok(Vec::new());
+        };
+        let last_close = last_bar.close.to_f64().unwrap_or(0.0);
+        let cs = closes(&bars);
+        let rsi_vals = rsi(&cs, 14).unwrap_or_default();
+        let latest_rsi = rsi_vals.iter().rev().flatten().copied().next();
+        let sig = evaluate_signal(
+            &StrategySpec::default(),
+            &bars,
+            &OptionalContextScores::default(),
+            false,
+        )?;
+
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut events = Vec::new();
+        for rule in rules {
+            if !rule.active {
+                continue;
+            }
+            let (matched, observed, msg) = match rule.condition_type.as_str() {
+                "price_above" if last_close >= rule.threshold => (
+                    true,
+                    last_close,
+                    format!(
+                        "{} close {:.2} >= {:.2}",
+                        instrument_id.symbol, last_close, rule.threshold
+                    ),
+                ),
+                "price_below" if last_close <= rule.threshold => (
+                    true,
+                    last_close,
+                    format!(
+                        "{} close {:.2} <= {:.2}",
+                        instrument_id.symbol, last_close, rule.threshold
+                    ),
+                ),
+                "rsi_above" if latest_rsi.map(|r| r >= rule.threshold).unwrap_or(false) => {
+                    let r = latest_rsi.unwrap_or(0.0);
+                    (
+                        true,
+                        r,
+                        format!(
+                            "{} RSI(14) {:.2} >= {:.2}",
+                            instrument_id.symbol, r, rule.threshold
+                        ),
+                    )
+                }
+                "rsi_below" if latest_rsi.map(|r| r <= rule.threshold).unwrap_or(false) => {
+                    let r = latest_rsi.unwrap_or(0.0);
+                    (
+                        true,
+                        r,
+                        format!(
+                            "{} RSI(14) {:.2} <= {:.2}",
+                            instrument_id.symbol, r, rule.threshold
+                        ),
+                    )
+                }
+                "signal_flip" if (sig.score as f64).abs() >= rule.threshold => (
+                    true,
+                    sig.score as f64,
+                    format!(
+                        "{} composite signal {:?} score {}",
+                        instrument_id.symbol, sig.direction, sig.score
+                    ),
+                ),
+                _ => (false, last_close, String::new()),
+            };
+            if matched {
+                self.store.mark_alert_triggered(&rule.id, now)?;
+                events.push(AlertTriggerEvent {
+                    rule_id: rule.id,
+                    instrument_key: instrument_id.canonical_key(),
+                    condition_type: rule.condition_type,
+                    threshold: rule.threshold,
+                    observed_value: observed,
+                    message: msg,
+                    triggered_ts: now,
+                });
+            }
+        }
+        Ok(events)
+    }
 }
 
 #[cfg(test)]
@@ -639,7 +819,7 @@ mod tests {
     fn engine_seeds_metadata_and_diagnostics() {
         let engine = MarketPlusEngine::open_in_memory().unwrap();
         let diag = engine.diagnostics_snapshot().unwrap();
-        assert_eq!(diag.migration_version, 2);
+        assert_eq!(diag.migration_version, 3);
         assert!(diag.instrument_count >= 6);
         let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
         assert!(engine

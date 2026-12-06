@@ -23,6 +23,18 @@ use std::sync::{Arc, Mutex};
 
 const MIGRATION_0001: &str = include_str!("../../../migrations/0001_initial_schema.sql");
 const MIGRATION_0002: &str = include_str!("../../../migrations/0002_fts5_evidence.sql");
+const MIGRATION_0003: &str = include_str!("../../../migrations/0003_immutable_signal_triggers.sql");
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlertRule {
+    pub id: String,
+    pub instrument_id: InstrumentId,
+    pub condition_type: String,
+    pub threshold: f64,
+    pub active: bool,
+    pub last_triggered_ts: Option<i64>,
+    pub created_ts: i64,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportBundle {
@@ -102,6 +114,7 @@ impl SqliteResearchStore {
         let migrations: &[(i64, &str, &str)] = &[
             (1, "0001_initial_schema", MIGRATION_0001),
             (2, "0002_fts5_evidence", MIGRATION_0002),
+            (3, "0003_immutable_signal_triggers", MIGRATION_0003),
         ];
 
         for (ver, name, sql) in migrations {
@@ -1036,7 +1049,7 @@ impl SqliteResearchStore {
             SignalDirection::Abstain => "abstain",
         };
         tx.execute(
-            "INSERT OR REPLACE INTO signal (id, instrument_id, strategy_version, as_of, horizon, direction, score, confidence_type, confidence_value, invalidation_price, freshness, reason, inputs_hash)
+            "INSERT OR IGNORE INTO signal (id, instrument_id, strategy_version, as_of, horizon, direction, score, confidence_type, confidence_value, invalidation_price, freshness, reason, inputs_hash)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 sig.id,
@@ -1057,7 +1070,7 @@ impl SqliteResearchStore {
         .map_err(|e| MarketError::Internal(e.to_string()))?;
         for ev in &sig.evidence {
             tx.execute(
-                "INSERT OR REPLACE INTO signal_evidence (signal_id, evidence_id, source, available_ts, contribution, explanation)
+                "INSERT OR IGNORE INTO signal_evidence (signal_id, evidence_id, source, available_ts, contribution, explanation)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     sig.id,
@@ -1448,6 +1461,120 @@ impl SqliteResearchStore {
         }
         Ok(imported)
     }
+
+    pub fn upsert_alert_rule(&self, rule: &AlertRule) -> Result<(), MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        conn.execute(
+            "INSERT INTO alert_rule (id, instrument_id, condition_type, threshold, active, last_triggered_ts, created_ts)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET
+               condition_type = excluded.condition_type,
+               threshold = excluded.threshold,
+               active = excluded.active,
+               last_triggered_ts = excluded.last_triggered_ts",
+            params![
+                rule.id,
+                rule.instrument_id.canonical_key(),
+                rule.condition_type,
+                rule.threshold.to_string(),
+                if rule.active { 1 } else { 0 },
+                rule.last_triggered_ts,
+                rule.created_ts
+            ],
+        )
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn list_alert_rules(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+    ) -> Result<Vec<AlertRule>, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let sql = if instrument_id.is_some() {
+            "SELECT id, instrument_id, condition_type, threshold, active, last_triggered_ts, created_ts
+             FROM alert_rule WHERE instrument_id = ?1 ORDER BY created_ts DESC"
+        } else {
+            "SELECT id, instrument_id, condition_type, threshold, active, last_triggered_ts, created_ts
+             FROM alert_rule ORDER BY created_ts DESC"
+        };
+        let mut stmt = conn
+            .prepare(sql)
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut rows = if let Some(iid) = instrument_id {
+            stmt.query(params![iid.canonical_key()])
+        } else {
+            stmt.query([])
+        }
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+
+        let mut out = Vec::new();
+        while let Some(r) = rows
+            .next()
+            .map_err(|e| MarketError::Internal(e.to_string()))?
+        {
+            let iid_str: String = r.get(1).map_err(|e| MarketError::Internal(e.to_string()))?;
+            let thr_str: String = r.get(3).map_err(|e| MarketError::Internal(e.to_string()))?;
+            out.push(AlertRule {
+                id: r.get(0).map_err(|e| MarketError::Internal(e.to_string()))?,
+                instrument_id: InstrumentId::parse_canonical(&iid_str)?,
+                condition_type: r.get(2).map_err(|e| MarketError::Internal(e.to_string()))?,
+                threshold: thr_str.parse::<f64>().unwrap_or(0.0),
+                active: r.get::<_, i64>(4).unwrap_or(1) != 0,
+                last_triggered_ts: r.get(5).ok().flatten(),
+                created_ts: r.get(6).unwrap_or(0),
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn mark_alert_triggered(
+        &self,
+        rule_id: &str,
+        triggered_ts: i64,
+    ) -> Result<(), MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        conn.execute(
+            "UPDATE alert_rule SET last_triggered_ts = ?2 WHERE id = ?1",
+            params![rule_id, triggered_ts],
+        )
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn delete_alert_rule(&self, rule_id: &str) -> Result<bool, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let affected = conn
+            .execute("DELETE FROM alert_rule WHERE id = ?1", params![rule_id])
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(affected > 0)
+    }
+
+    /// Reads raw connection for signal immutability verification tests.
+    pub fn attempt_signal_mutation_for_test(&self, signal_id: &str) -> Result<(), MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        conn.execute(
+            "UPDATE signal SET score = 99 WHERE id = ?1",
+            params![signal_id],
+        )
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(())
+    }
 }
 
 fn parse_interval(s: &str) -> Result<Interval, MarketError> {
@@ -1485,7 +1612,7 @@ mod tests {
     #[test]
     fn migration_and_as_of_revision_invariant() {
         let store = SqliteResearchStore::open_in_memory().unwrap();
-        assert_eq!(store.migration_version().unwrap(), 2);
+        assert_eq!(store.migration_version().unwrap(), 3);
 
         let inst = sample_instrument();
         store.upsert_instrument(&inst).unwrap();
@@ -1613,6 +1740,63 @@ mod tests {
 
         store.backup_to(&backup_path).unwrap();
         let restored = SqliteResearchStore::open_file(&backup_path).unwrap();
-        assert_eq!(restored.migration_version().unwrap(), 2);
+        assert_eq!(restored.migration_version().unwrap(), 3);
+    }
+
+    #[test]
+    fn signal_audit_log_is_immutable_and_alert_rules_persist() {
+        let store = SqliteResearchStore::open_in_memory().unwrap();
+        let inst = sample_instrument();
+        store.upsert_instrument(&inst).unwrap();
+
+        let sig = Signal {
+            id: "sig-immutable-1".into(),
+            instrument_id: inst.id.clone(),
+            strategy_version: "ma_alignment_v1@1.2.0".into(),
+            as_of: 1_700_000_000_000,
+            horizon: "swing_5d".into(),
+            direction: SignalDirection::Buy,
+            score: 64,
+            confidence_type: "rule".into(),
+            confidence_value: 0.72,
+            invalidation_price: Some(Decimal::from(9600)),
+            freshness: "fresh".into(),
+            reason: "Trend alignment".into(),
+            inputs_hash: "hash-1".into(),
+            evidence: vec![market_plus_domain::SignalEvidence {
+                evidence_id: "EV-1".into(),
+                source: "indicators".into(),
+                available_ts: 1_700_000_000_000,
+                contribution: 0.4,
+                explanation: "Close above SMA20".into(),
+            }],
+        };
+        store.save_signal(&sig).unwrap();
+        // Idempotent re-save works even with append-only triggers
+        store.save_signal(&sig).unwrap();
+        // Mutating an existing signal row is rejected by SQLite trigger
+        assert!(store
+            .attempt_signal_mutation_for_test("sig-immutable-1")
+            .is_err());
+
+        let rule = AlertRule {
+            id: "al-1".into(),
+            instrument_id: inst.id.clone(),
+            condition_type: "price_above".into(),
+            threshold: 10000.0,
+            active: true,
+            last_triggered_ts: None,
+            created_ts: 1_700_000_000_000,
+        };
+        store.upsert_alert_rule(&rule).unwrap();
+        let loaded = store.list_alert_rules(Some(&inst.id)).unwrap();
+        assert_eq!(loaded.len(), 1);
+        store
+            .mark_alert_triggered("al-1", 1_700_000_050_000)
+            .unwrap();
+        assert!(store.list_alert_rules(None).unwrap()[0]
+            .last_triggered_ts
+            .is_some());
+        assert!(store.delete_alert_rule("al-1").unwrap());
     }
 }

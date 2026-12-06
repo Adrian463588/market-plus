@@ -27,8 +27,27 @@ pub struct BrokerFlowSummary {
     pub top_sellers: Vec<BrokerRankRow>,
     pub hhi_concentration: f64,
     pub accumulation_proxy: f64,
+    pub skew_top3: f64,
+    pub skew_top5: f64,
+    pub foreign_flow_norm: f64,
+    pub bandarmology_score: f64,
     pub phase_label: String,
     pub disclaimer: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventStudyHorizon {
+    pub days: usize,
+    pub sample_count: usize,
+    pub mean_return_pct: f64,
+    pub median_return_pct: f64,
+    pub positive_hit_rate: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventStudyReport {
+    pub horizons: Vec<EventStudyHorizon>,
+    pub methodology_note: String,
 }
 
 pub fn analyze_broker_flow(
@@ -105,22 +124,66 @@ pub fn analyze_broker_flow(
     });
     top_sellers.truncate(top_n);
 
+    let all_sellers_desc: Vec<f64> = {
+        let mut negs: Vec<f64> = rows
+            .iter()
+            .filter(|r| r.net_value < 0.0)
+            .map(|r| -r.net_value)
+            .collect();
+        negs.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+        negs
+    };
+    let all_buyers_desc: Vec<f64> = rows
+        .iter()
+        .filter(|r| r.net_value > 0.0)
+        .map(|r| r.net_value)
+        .collect();
+
+    let pw_pos: f64 = all_buyers_desc.iter().sum();
+    let pw_neg: f64 = all_sellers_desc.iter().sum();
+    let pw = if pw_pos > 1e-9 {
+        pw_pos
+    } else {
+        pw_neg.max(1.0)
+    };
+
+    let skew_for_n = |n: usize| -> f64 {
+        if pw_pos <= 1e-9 && pw_neg <= 1e-9 {
+            return 0.0;
+        }
+        let nb: f64 = all_buyers_desc.iter().take(n).sum();
+        let ns: f64 = all_sellers_desc.iter().take(n).sum();
+        ((nb - ns) / pw).clamp(-1.0, 1.0)
+    };
+    let skew_top3 = skew_for_n(3);
+    let skew_top5 = skew_for_n(5);
+    let foreign_flow_norm = if pw_pos > 1e-9 || pw_neg > 1e-9 {
+        (foreign_net / pw).clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    let bandarmology_score = 100.0 * (0.75 * skew_top3 + 0.25 * foreign_flow_norm).clamp(-1.0, 1.0);
+
     // Track selected top cohort net flow vs consistent traded value denominator
     let top_cohort_net: f64 = top_buyers.iter().take(3).map(|b| b.net_value).sum::<f64>()
         + top_sellers.iter().take(3).map(|s| s.net_value).sum::<f64>();
     let denom = total_market_traded_value.unwrap_or(gross_buy_sum).max(1.0);
     let proxy = (top_cohort_net / denom).clamp(-1.0, 1.0);
 
-    let phase_label = if proxy > 0.05 && price_change_pct.abs() < 4.0 {
+    let phase_label = if bandarmology_score >= 50.0 && price_change_pct.abs() < 4.0 {
+        "Big Accumulation"
+    } else if bandarmology_score >= 15.0 && price_change_pct < 4.0 {
         "Accumulation"
-    } else if proxy > 0.05 && price_change_pct >= 4.0 {
+    } else if bandarmology_score >= 15.0 && price_change_pct >= 4.0 {
         "Markup"
-    } else if proxy < -0.05 && price_change_pct.abs() < 4.0 {
+    } else if bandarmology_score <= -50.0 && price_change_pct.abs() < 4.0 {
+        "Big Distribution"
+    } else if bandarmology_score <= -15.0 && price_change_pct > -4.0 {
         "Distribution"
-    } else if proxy < -0.05 {
+    } else if bandarmology_score <= -15.0 && price_change_pct <= -4.0 {
         "Markdown"
     } else {
-        "Balanced"
+        "Neutral"
     };
 
     BrokerFlowSummary {
@@ -132,8 +195,65 @@ pub fn analyze_broker_flow(
         top_sellers,
         hhi_concentration: hhi,
         accumulation_proxy: proxy,
+        skew_top3,
+        skew_top5,
+        foreign_flow_norm,
+        bandarmology_score,
         phase_label: phase_label.into(),
-        disclaimer: "Broker codes aggregate multiple clients; proxy metrics do not identify beneficial owners or market-maker intent.".into(),
+        disclaimer: "Broker codes aggregate multiple clients; estimated accumulation/distribution proxies do not identify beneficial owners or market-maker intent.".into(),
+    }
+}
+
+/// Computes non-leaky forward 5-, 10-, and 20-bar event-study return statistics from signal bar indices.
+pub fn compute_flow_event_study(
+    bars: &[market_plus_domain::Bar],
+    signal_indices: &[usize],
+) -> EventStudyReport {
+    let horizons = [5usize, 10, 20]
+        .into_iter()
+        .map(|days| {
+            let mut rets = Vec::new();
+            for &idx in signal_indices {
+                if let (Some(b0), Some(b1)) = (bars.get(idx), bars.get(idx + days)) {
+                    let c0 = b0.close.to_f64().unwrap_or(0.0);
+                    let c1 = b1.close.to_f64().unwrap_or(0.0);
+                    if c0 > 1e-12 {
+                        rets.push(((c1 - c0) / c0) * 100.0);
+                    }
+                }
+            }
+            let sample_count = rets.len();
+            if sample_count == 0 {
+                return EventStudyHorizon {
+                    days,
+                    sample_count: 0,
+                    mean_return_pct: 0.0,
+                    median_return_pct: 0.0,
+                    positive_hit_rate: 0.0,
+                };
+            }
+            let mean_return_pct = rets.iter().sum::<f64>() / sample_count as f64;
+            let pos = rets.iter().filter(|&&r| r > 0.0).count();
+            let positive_hit_rate = pos as f64 / sample_count as f64;
+            rets.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let median_return_pct = if sample_count % 2 == 1 {
+                rets[sample_count / 2]
+            } else {
+                (rets[sample_count / 2 - 1] + rets[sample_count / 2]) / 2.0
+            };
+            EventStudyHorizon {
+                days,
+                sample_count,
+                mean_return_pct,
+                median_return_pct,
+                positive_hit_rate,
+            }
+        })
+        .collect();
+
+    EventStudyReport {
+        horizons,
+        methodology_note: "Forward EOD close-to-close returns measured strictly after EOD broker summary availability (no intraday look-ahead).".into(),
     }
 }
 
@@ -238,6 +358,65 @@ mod tests {
         assert!(summary.domestic_net_value < 0.0);
         assert!(summary.hhi_concentration > 0.5);
         assert!(summary.disclaimer.contains("beneficial owners"));
+        assert!((-1.0..=1.0).contains(&summary.skew_top3));
+        assert!((-100.0..=100.0).contains(&summary.bandarmology_score));
+    }
+
+    #[test]
+    fn bandarmology_skew_score_big_accumulation_and_event_study() {
+        let iid = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
+        let make_rec = |code: &str, inv: InvestorType, bv: i64, sv: i64| BrokerFlowRecord {
+            instrument_id: iid.clone(),
+            provider_id: "idx_csv".into(),
+            session_date: "2026-12-05".into(),
+            broker_code: code.into(),
+            segment: "RG".into(),
+            investor_type: inv,
+            revision: 1,
+            buy_volume: Decimal::from(bv / 10_000),
+            sell_volume: Decimal::from(sv / 10_000),
+            buy_value: Decimal::from(bv),
+            sell_value: Decimal::from(sv),
+            avg_buy_price: Some(Decimal::from(10_000)),
+            avg_sell_price: Some(Decimal::from(10_000)),
+            available_ts: 1000,
+        };
+        let recs = vec![
+            make_rec("ZP", InvestorType::Foreign, 90_000_000, 10_000_000),
+            make_rec("AK", InvestorType::Foreign, 60_000_000, 10_000_000),
+            make_rec("BK", InvestorType::Foreign, 50_000_000, 10_000_000),
+            make_rec("YP", InvestorType::Domestic, 10_000_000, 40_000_000),
+        ];
+        let s = analyze_broker_flow(&recs, Some(210_000_000.0), 1.0, 5);
+        // Pw = 80M + 50M + 40M = 170M; NB_3 = 170M; NS_3 = 30M => Skew = 140/170 ~= 0.8235; FN = 1.0 => F = 86.76
+        assert!((s.skew_top3 - (140.0 / 170.0)).abs() < 1e-6);
+        assert!(s.bandarmology_score > 80.0);
+        assert_eq!(s.phase_label, "Big Accumulation");
+
+        let bars: Vec<market_plus_domain::Bar> = (0..30)
+            .map(|i| market_plus_domain::Bar {
+                instrument_id: iid.clone(),
+                interval: market_plus_domain::Interval::D1,
+                open_ts: i * 86_400_000,
+                close_ts: (i + 1) * 86_400_000 - 1,
+                open: Decimal::from(100 + i),
+                high: Decimal::from(101 + i),
+                low: Decimal::from(99 + i),
+                close: Decimal::from(100 + i),
+                volume: Decimal::from(1000),
+                volume_kind: market_plus_domain::VolumeKind::ExchangeVolume,
+                provider_id: "fixture".into(),
+                revision: 1,
+                is_final: true,
+                received_ts: (i + 1) * 86_400_000,
+            })
+            .collect();
+        let es = compute_flow_event_study(&bars, &[0, 5]);
+        assert_eq!(es.horizons.len(), 3);
+        assert_eq!(es.horizons[0].days, 5);
+        assert_eq!(es.horizons[0].sample_count, 2);
+        assert!(es.horizons[0].mean_return_pct > 0.0);
+        assert!((es.horizons[0].positive_hit_rate - 1.0).abs() < 1e-9);
     }
 
     #[test]
