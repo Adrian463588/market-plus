@@ -1811,30 +1811,33 @@ fun MarketPlusMobileApp(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
+                Text(
+                    "Chart Drawing Tools",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Chart Drawing Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = onToggleMagnetSnap,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text(if (state.magnetSnap) "Snap ON" else "Snap OFF")
-                        }
-                        OutlinedButton(
-                            onClick = onUndoDrawing,
-                            enabled = state.undoDrawings.isNotEmpty(),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) { Text("Undo") }
-                        OutlinedButton(
-                            onClick = onRedoDrawing,
-                            enabled = state.redoDrawings.isNotEmpty(),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) { Text("Redo") }
+                    OutlinedButton(
+                        onClick = onToggleMagnetSnap,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(if (state.magnetSnap) "Snap ON" else "Snap OFF")
                     }
+                    OutlinedButton(
+                        onClick = onUndoDrawing,
+                        enabled = state.undoDrawings.isNotEmpty(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) { Text("Undo") }
+                    OutlinedButton(
+                        onClick = onRedoDrawing,
+                        enabled = state.redoDrawings.isNotEmpty(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) { Text("Redo") }
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

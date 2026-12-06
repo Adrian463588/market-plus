@@ -118,7 +118,9 @@ def main():
         assert star_node is not None, "Markets watchlist button missing TalkBack contentDescription"
         l, t, r, b = bounds_of(star_node)
         assert (b - t) >= min_48dp_px and (r - l) >= min_48dp_px, f"Star button too small: {r-l}x{b-t} < {min_48dp_px}"
-        refresh_btn = find_by_text(nodes, "Refresh") or find_by_text(nodes, "Updating")
+        refresh_btn = find_by_text(nodes, "Refresh")
+        if refresh_btn is None:
+            refresh_btn = find_by_text(nodes, "Updating")
         if refresh_btn is not None:
             rl, rt, rr, rb = bounds_of(refresh_btn)
             assert (rb - rt) >= min_48dp_px, f"Refresh button height {rb-rt} < {min_48dp_px}"
@@ -213,7 +215,9 @@ def main():
             tap_node(switcher)
             time.sleep(0.8)
             sheet = dump_nodes()
-            bbca_row = find_by_text(sheet, "BBCA") or find_by_text(sheet, "★ BBCA")
+            bbca_row = find_by_text(sheet, "BBCA")
+            if bbca_row is None:
+                bbca_row = find_by_text(sheet, "★ BBCA")
             if bbca_row is not None:
                 tap_node(bbca_row)
                 time.sleep(1.8)
