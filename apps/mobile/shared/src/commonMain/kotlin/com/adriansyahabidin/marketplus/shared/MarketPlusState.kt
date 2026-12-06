@@ -93,7 +93,7 @@ object MobileStrings {
     }
 
     fun simulatedBanner(locale: AppLocale): String = when (locale) {
-        AppLocale.EN -> "SIMULATED RESEARCH & PAPER PORTFOLIO ONLY"
-        AppLocale.ID -> "KHUSUS RISET & PORTOFOLIO KERTAS SIMULASI"
+        AppLocale.EN -> "Paper Portfolio — Practice trades only; no real money is used."
+        AppLocale.ID -> "Portofolio Simulasi — Transaksi latihan saja; tanpa uang riil."
     }
 }

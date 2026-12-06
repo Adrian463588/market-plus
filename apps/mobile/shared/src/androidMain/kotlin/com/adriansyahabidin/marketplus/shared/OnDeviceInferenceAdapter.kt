@@ -29,9 +29,9 @@ object OnDeviceInferenceAdapter {
         val present = modelFile.exists() && modelFile.length() > 1_000_000L
         val ramOk = totalGb >= 5.5
         val status = when {
-            !ramOk -> "Device RAM %.1f GB below 6 GB threshold; using deterministic grounded fallback.".format(totalGb)
-            !present -> "LiteRT-LM model ($MODEL_FILENAME) not downloaded; deterministic grounded summary active."
-            else -> "LiteRT-LM ready (${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"})."
+            !ramOk -> "Offline summary mode active (%.1f GB device memory detected).".format(totalGb)
+            !present -> "Offline summary mode active. Download the local model in Settings for narrative notes."
+            else -> "On-device assistant ready (${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"})."
         }
         return DeviceInferenceCapability(
             totalRamGb = totalGb,
