@@ -8,7 +8,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+
+object MarketPlusTokens {
+    val Space1 = 4.dp
+    val Space2 = 8.dp
+    val Space3 = 12.dp
+    val Space4 = 16.dp
+    val Space6 = 24.dp
+    val Space8 = 32.dp
+    val RadiusSm = 8.dp
+    val RadiusMd = 12.dp
+    const val MotionFastMs = 150
+    const val MotionBaseMs = 200
+
+    fun tabular(style: TextStyle): TextStyle = style.copy(fontFeatureSettings = "tnum")
+    fun upColor(dark: Boolean): Color = if (dark) MarketPlusPalette.DarkUp else MarketPlusPalette.LightUp
+    fun downColor(dark: Boolean): Color = if (dark) MarketPlusPalette.DarkDown else MarketPlusPalette.LightDown
+    fun warningColor(dark: Boolean): Color = if (dark) MarketPlusPalette.DarkWarning else MarketPlusPalette.LightWarning
+    fun errorContainer(dark: Boolean): Color = if (dark) Color(0xFF3D1E26) else MarketPlusPalette.PastelRose
+    fun warningContainer(dark: Boolean): Color = if (dark) Color(0xFF382B14) else MarketPlusPalette.PastelAmber
+}
 
 object MarketPlusPalette {
     val LightBg = Color(0xFFF7F8FC)
@@ -24,6 +46,8 @@ object MarketPlusPalette {
     val PastelRose = Color(0xFFFCE8EA)
     val LightUp = Color(0xFF16734D)
     val LightDown = Color(0xFFB13A48)
+    val LightWarning = Color(0xFF9A6200)
+    val PastelAmber = Color(0xFFFDF2DC)
 
     val DarkBg = Color(0xFF111827)
     val DarkSurface = Color(0xFF1B2535)
@@ -34,6 +58,7 @@ object MarketPlusPalette {
     val DarkAccent = Color(0xFF6E95F5)
     val DarkUp = Color(0xFF34C38F)
     val DarkDown = Color(0xFFF06A78)
+    val DarkWarning = Color(0xFFF2B84B)
 }
 
 private val LightColors = lightColorScheme(
