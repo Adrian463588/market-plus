@@ -2,6 +2,18 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [2.0.0-rc.1] - 2026-12-06 (Real-Data Integrity, Simulation Retirement & Recommendation Journal)
+### Breaking Changes (Why Major `2.0.0`)
+- **Retired All Paper Trading / Simulation Execution Surfaces**: Removed `Paper Mode`, `Paper Portfolio`, `Kill Switch`, `Submit Paper Order` / `paper_submit` / `paper_portfolio` / `paper_kill_switch` across Desktop Tauri IPC, Android UniFFI bindings, React UI, and Jetpack Compose navigation; API keys containing trade, withdraw, or order execution scopes are rejected (`MarketError::Unauthorized`).
+- **Forward-Only SQLite Schema (`0004_recommendation_journal.sql`)**: Preserves all existing `v3` data (`v3_to_v4_migration_preserves_existing_data`) while adding immutable `recommendation_log` (append-only update/delete triggers), `recommendation_eval`, `manual_position`, and `app_preference`.
+
+### Added & Fixed
+- **Resilient Live Providers & Fallback (`crates/market-data`, `crates/flow`)**: Added 5s connect timeout + >=15s request timeout, 3-attempt jittered retry honoring `Retry-After`, 60s sliding `ProviderRateBudget`, Gate.io Spot (`api.gateio.ws/api/v4/spot/*`) fallback for Binance Vision, strict trade-derived `cvd_net: Option<f64>`, `Option<f64>` derivatives/liquidation fields, `save_orderbook_snapshot`, and `test_provider_connection`.
+- **IDX Calendar & Corporate Actions (`crates/domain`, `crates/storage`)**: Added BEI WIB session/holiday calendar (`idx_calendar.rs`), Yahoo `events=div,split` corporate action persistence, removed `"2025-12-31"`/`+60d` filing timestamp fabrication, added `TLKM` & `EURUSD`, and documented live IDX Broker Summary licensing in `docs/adr/ADR-007-idx-broker-summary-source.md` (`BLOCKED` until licensed key / authorized CSV).
+- **Forex Intraday Honesty & Twelve Data (`crates/market-data`, `crates/strategy`)**: Fixed 5dp non-JPY precision (`100_000`), marked zero-volume & Frankfurter ECB daily rates `VolumeKind::Unavailable` without synthetic OHLC, added `TwelveDataFxProvider`, and replaced hardcoded spread with `observed_spread_pips: Option<f64>` (`None` -> `"Spread N/A on public M5"`).
+- **Journal Evaluator & AI Honesty (`crates/storage`, `crates/retrieval`)**: Implemented conservative same-candle SL+TP (`-1.0R`, `same_candle_ambiguous = true`) Journal evaluator, removed canned offline fallback prose (`abstain: true` when Ollama unreachable), added numeric traceability checks, fixed `StrategySpec::default().name`, added WorkManager (`MarketRefreshWorker`), Android Keystore AES/GCM read-only secret storage, Desktop Auto-Refresh Scheduler, and Watchlist persistence.
+- **Verification**: Full `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, Desktop ESLint/Vitest/Vite/Playwright, Gradle unit tests/`lintDebug`/`assembleRelease`, 7-symbol live `reality_gate`, independent Python cross-checks (`failures=0`, <= `1e-12` indicator parity), `RRCN3008VYE` physical tests (`ADB_FATAL_COUNT=0`), and 35/35 short soak (`PARTIAL` for overnight soak).
+
 ## [1.2.3] - 2026-12-06 (UI/UX Refinement, Symbol-Keyed State & Typed Error Recovery)
 ### Changed
 - **Symbol-Keyed Mobile & Desktop State Isolation**: Keyed equity, crypto, forex, signal, status, and error state by active symbol key (`MarketPlusState.kt`, `MainActivity.kt`, `App.tsx`) so failed live fetches under one symbol never surface stale results or freshness badges from another symbol.

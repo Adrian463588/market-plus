@@ -57,3 +57,15 @@ Executed cleanly via `cargo run -p market-plus-application --example live_accept
 - **Non-Leaky Chronological M5 Replay**:
   - `1,416` closed M5 bars evaluated strictly bar-by-bar with `t+1` open fills and `1.5`-pip spread deduction
   - `48` closed trades (`17` wins / `31` losses, `35.4%` win rate), Net `-9.7 pips`, Profit Factor `0.97`, Max Drawdown `85.6 pips`
+
+---
+
+## `v2.0.0-rc.1` 7-Symbol Reality Gate & Device Acceptance Update (`2026-12-06`)
+
+Executed via `$env:LIVE_REALITY_GATE='1'; cargo run -p market-plus-application --example reality_gate` (`docs/reality/evidence/reality_gate_summary.json`), verified independently via `python scratch/reality_gate_crosscheck.py` (`docs/reality/evidence/crosscheck_report.json`, `failures=0`), and executed end-to-end on physical Samsung Android hardware `RRCN3008VYE` (`docs/reality/evidence/android_device_report.json`, `ADB_FATAL_COUNT=0`).
+
+- **Equities (`BBCA` & `TLKM`)**: Both verified live from Yahoo Finance Public Chart (`6,100 IDR` and `2,120 IDR`, `0.0%` independent close delta, `0.0` Python indicator delta, BEI tick-bracket aligned). Live IDX Broker Summary API remains **BLOCKED_LICENSING** (`docs/adr/ADR-007-idx-broker-summary-source.md`).
+- **Crypto (`LTCUSDT`, `BNBUSDT`, `ETHUSDT`)**: Spot `32.96 / 443.19 / 1,409.13 USDT` (`0.21% / 0.047% / 0.090%` vs independent Gate.io Spot closes), `500` executed trades for trade-derived `cvd_net`, Gate.io perpetual OI & funding (`Option<f64>`), `<= 1.59e-12` Python indicator parity.
+- **Forex M5 (`USDJPY` & `EURUSD`)**: Live `160.706` (`3dp`, `pip_size = 0.01`) and `1.08295` (`5dp`, `pip_size = 0.0001`), `<= 0.26%` vs Frankfurter ECB daily reference, `VolumeKind::Unavailable`, and honest `observed_spread_pips: null` (`Spread N/A on public M5`).
+- **Offline Failure & Recovery (`RRCN3008VYE`)**: Wi-Fi disabled (`svc wifi disable`) -> `"Could not reach live market data | Check your internet connection and tap Retry."` (`device_offline.png`), previous real analysis preserved without fake fallback data, Wi-Fi restored (`svc wifi enable`), `ADB_FATAL_COUNT=0`.
+- **Short Multi-Cycle Soak (`PARTIAL`)**: `35/35` HTTP 200 OK across `5` cycles / `250.72s`, `0` errors, `0` 429s, latency avg `306.2ms` (`docs/reality/evidence/soak_short_report.json`). Full multi-hour overnight soak remains outside short-session scope.

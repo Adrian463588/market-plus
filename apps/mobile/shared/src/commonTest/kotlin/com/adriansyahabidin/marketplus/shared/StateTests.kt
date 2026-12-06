@@ -80,6 +80,69 @@ class StateTests {
     fun bilingualStringsProvideBothEnglishAndIndonesian() {
         assertEquals("Retry", MobileStrings.retry(AppLocale.EN))
         assertEquals("Coba Lagi", MobileStrings.retry(AppLocale.ID))
+        assertEquals("Journal", MobileStrings.tabLabel(MobileNavTab.Journal, AppLocale.EN))
+        assertEquals("Jurnal", MobileStrings.tabLabel(MobileNavTab.Journal, AppLocale.ID))
         assertTrue(MobileStrings.analyzeAction("BBCA", false, AppLocale.ID).contains("BBCA"))
+        assertTrue(MobileStrings.aiModelUnavailable(AppLocale.EN).contains("unavailable"))
+    }
+
+    @Test
+    fun journalAndNullableMicrostructureFieldsTrackHonesty() {
+        val crypto = LiveCryptoCard(
+            symbol = "LTCUSDT",
+            spotPrice = 82.5,
+            markPrice = null,
+            spotProvider = "gate_spot",
+            spotVenue = "Gate.io Spot",
+            cvdNet = null,
+            cvdBias = "Unavailable (no executed trades)",
+            tradeCount = 0,
+            spreadBps = 1.8,
+            obImbalancePct = 12.0,
+            valPrice = 81.0,
+            pocPrice = 82.0,
+            vahPrice = 83.0,
+            openInterest = null,
+            oiDeltaPct = null,
+            fundingPct = null,
+            wyckoffPhase = "Ranging",
+            accRange = "81.0 - 82.0",
+            distRange = "82.5 - 83.0",
+            direction = "Hold",
+            entryRange = "81.5 - 82.0",
+            stopLoss = 80.0,
+            tp1 = 84.0,
+            tp2 = 85.0,
+            rrSummary = "1.5R / 2.0R",
+            disclaimer = "Analysis only",
+        )
+        val fx = LiveForexCard(
+            pair = "USDJPY",
+            asOf = "2026-12-06",
+            barsCount = 120,
+            lastClose = 151.25,
+            direction = "Long",
+            confidence = 0.65,
+            entryPrice = 151.25,
+            stopLoss = 151.05,
+            stopPips = 20.0,
+            tp1 = 151.55,
+            tp1Pips = 30.0,
+            tp2 = 151.85,
+            tp2Pips = 60.0,
+            observedSpreadPips = null,
+            indicatorsSummary = "EMA9 151.20",
+            replaySummary = "12 trades",
+        )
+        val st = MobileUiState(
+            tab = MobileNavTab.Journal,
+            cryptoByKey = mapOf("BINANCE:LTCUSDT:crypto:USDT" to crypto),
+            forexByKey = mapOf("FX_REF:USDJPY:fx:JPY" to fx),
+            journalTrackRecord = JournalTrackRecordCard(totalLogged = 4, evaluatedCount = 3, wins = 2, losses = 1, hitRatePct = 66.7, expectancyR = 0.5),
+        )
+        assertNull(crypto.cvdNet)
+        assertNull(fx.observedSpreadPips)
+        assertEquals(MobileNavTab.Journal, st.tab)
+        assertEquals(66.7, st.journalTrackRecord?.hitRatePct)
     }
 }

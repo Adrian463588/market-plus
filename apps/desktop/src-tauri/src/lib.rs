@@ -6,8 +6,8 @@ use market_plus_application::{
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
-    AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval, MarketError,
-    OrderSide, PaperOrder, ProviderStatus, Signal,
+    idx_calendar::IdxMarketStatus, AssetClass, Bar, Drawing, GroundedExplanation, Instrument,
+    InstrumentId, Interval, MarketError, ProviderStatus, Signal,
 };
 use market_plus_flow::{BrokerFlowSummary, CryptoMicrostructureAnalysis};
 use market_plus_fundamentals::{DcfInputs, DcfValuation};
@@ -16,16 +16,23 @@ use market_plus_market_data::{FearGreedPoint, OsSecretStore};
 use market_plus_ml::ModelCard;
 use market_plus_patterns::{DetectedPattern, ScreenerRow, SupportResistanceCluster};
 use market_plus_retrieval::OllamaHealth;
-use market_plus_risk::PaperPortfolioSnapshot;
-use market_plus_storage::{AlertRule, EncryptedExportEnvelope};
+use market_plus_storage::{
+    AlertRule, EncryptedExportEnvelope, JournalTrackRecord, ManualPosition, RecommendationWithEval,
+};
 use market_plus_strategy::StrategySpec;
-use rust_decimal::Decimal;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
 
 #[derive(Serialize)]
 struct IpcError {
@@ -317,37 +324,128 @@ fn run_backtest(
 }
 
 #[tauri::command]
-fn paper_submit(
+fn list_recommendations(
     engine: State<'_, MarketPlusEngine>,
-    idempotency_key: String,
-    instrument_key: String,
-    side: String,
-    qty: String,
-    price: String,
-) -> CmdResult<PaperOrder> {
-    let iid = InstrumentId::parse_canonical(&instrument_key)?;
-    let s = if side.eq_ignore_ascii_case("sell") {
-        OrderSide::Sell
-    } else {
-        OrderSide::Buy
+    instrument_key: Option<String>,
+    limit: Option<usize>,
+) -> CmdResult<Vec<RecommendationWithEval>> {
+    let iid = match instrument_key {
+        Some(k) if !k.is_empty() => Some(InstrumentId::parse_canonical(&k)?),
+        _ => None,
     };
-    let q = Decimal::from_str(&qty)
-        .map_err(|e| MarketError::InvalidInput(format!("Invalid qty: {e}")))?;
-    let p = Decimal::from_str(&price)
-        .map_err(|e| MarketError::InvalidInput(format!("Invalid price: {e}")))?;
     engine
-        .paper_submit(&idempotency_key, &iid, s, q, p, false)
+        .list_recommendations(iid.as_ref(), limit.unwrap_or(100))
         .map_err(Into::into)
 }
 
 #[tauri::command]
-fn paper_portfolio(engine: State<'_, MarketPlusEngine>) -> CmdResult<PaperPortfolioSnapshot> {
-    engine.paper_portfolio().map_err(Into::into)
+fn evaluate_journal(
+    engine: State<'_, MarketPlusEngine>,
+    max_bars: Option<usize>,
+) -> CmdResult<JournalTrackRecord> {
+    engine
+        .evaluate_journal(max_bars.unwrap_or(20))
+        .map_err(Into::into)
 }
 
 #[tauri::command]
-fn paper_kill_switch(engine: State<'_, MarketPlusEngine>, active: bool) -> CmdResult<bool> {
-    engine.paper_kill_switch(active).map_err(Into::into)
+fn journal_track_record(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: Option<String>,
+) -> CmdResult<JournalTrackRecord> {
+    let iid = match instrument_key {
+        Some(k) if !k.is_empty() => Some(InstrumentId::parse_canonical(&k)?),
+        _ => None,
+    };
+    engine
+        .journal_track_record(iid.as_ref())
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn add_manual_position(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    side: String,
+    entry_price: f64,
+    qty: f64,
+    notes: String,
+) -> CmdResult<String> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let now = now_ms();
+    let id = format!(
+        "pos-{}",
+        &market_plus_domain::sha256_hex(format!("{instrument_key}:{side}:{now}").as_bytes())[..12]
+    );
+    engine.add_manual_position(&ManualPosition {
+        id: id.clone(),
+        instrument_id: iid,
+        side,
+        entry_price,
+        qty,
+        entry_ts: now,
+        exit_price: None,
+        exit_ts: None,
+        notes,
+        status: "open".into(),
+    })?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn close_manual_position(
+    engine: State<'_, MarketPlusEngine>,
+    position_id: String,
+    exit_price: f64,
+) -> CmdResult<bool> {
+    let now = now_ms();
+    engine
+        .close_manual_position(&position_id, exit_price, now)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn list_manual_positions(engine: State<'_, MarketPlusEngine>) -> CmdResult<Vec<ManualPosition>> {
+    engine.list_manual_positions().map_err(Into::into)
+}
+
+#[tauri::command]
+async fn test_provider_connection(
+    engine: State<'_, MarketPlusEngine>,
+    provider_id: String,
+) -> CmdResult<ProviderStatus> {
+    engine
+        .test_provider_connection(&provider_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn list_watchlist(engine: State<'_, MarketPlusEngine>) -> CmdResult<Vec<String>> {
+    let list = engine.list_watchlist("default")?;
+    Ok(list.into_iter().map(|i| i.canonical_key()).collect())
+}
+
+#[tauri::command]
+fn upsert_watchlist(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    sort_order: i32,
+) -> CmdResult<()> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine
+        .upsert_watchlist("default", &iid, sort_order)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn prune_retention(engine: State<'_, MarketPlusEngine>, retain_days: i64) -> CmdResult<usize> {
+    engine.prune_retention(retain_days).map_err(Into::into)
+}
+
+#[tauri::command]
+fn idx_market_status(engine: State<'_, MarketPlusEngine>) -> CmdResult<IdxMarketStatus> {
+    Ok(engine.idx_market_status())
 }
 
 #[tauri::command]
@@ -545,9 +643,17 @@ pub fn run() {
             get_fear_and_greed,
             evaluate_signal,
             run_backtest,
-            paper_submit,
-            paper_portfolio,
-            paper_kill_switch,
+            list_recommendations,
+            evaluate_journal,
+            journal_track_record,
+            add_manual_position,
+            close_manual_position,
+            list_manual_positions,
+            test_provider_connection,
+            list_watchlist,
+            upsert_watchlist,
+            prune_retention,
+            idx_market_status,
             train_eval_ml_baseline,
             ollama_health,
             explain_grounded,

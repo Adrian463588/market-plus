@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChartWorkspace } from './components/ChartWorkspace';
 import { Locale, STRINGS } from './i18n';
 import {
@@ -18,12 +18,15 @@ import {
   ForexM5Report,
   FundamentalSnapshot,
   GroundedExplanation,
+  IdxMarketStatus,
   Instrument,
   isTauriRuntime,
+  JournalTrackRecord,
+  ManualPosition,
   OllamaHealth,
   OrderBookBundle,
-  PaperPortfolioSnapshot,
   ProviderStatus,
+  RecommendationWithEval,
   ScreenerRow,
   Signal,
   SupportResistanceCluster,
@@ -38,7 +41,7 @@ type NavTab =
   | 'cryptofx'
   | 'sentiment'
   | 'backtest'
-  | 'paper'
+  | 'journal'
   | 'ai'
   | 'settings';
 
@@ -71,8 +74,8 @@ function NavIcon({ id }: { id: NavTab }) {
       return <svg {...common}><circle cx="8" cy="8" r="5.5" /><path d="M6 9.5c.6.8 1.3 1.1 2 1.1s1.4-.3 2-1.1" /></svg>;
     case 'backtest':
       return <svg {...common}><path d="M3 8a5 5 0 1 1 1.5 3.6M3 4v4h4" /></svg>;
-    case 'paper':
-      return <svg {...common}><rect x="2.5" y="4" width="11" height="8.5" rx="1.5" /><path d="M2.5 7h11" /></svg>;
+    case 'journal':
+      return <svg {...common}><rect x="2.5" y="4" width="11" height="8.5" rx="1.5" /><path d="M5 7.5h6M5 10h4" /></svg>;
     case 'ai':
       return <svg {...common}><path d="M3 4.5h10v6.5H7l-3 2v-2H3z" /></svg>;
     case 'settings':
@@ -107,7 +110,21 @@ export function App() {
   const [orderBook, setOrderBook] = useState<OrderBookBundle | null>(null);
   const [fng, setFng] = useState<FearGreedPoint[]>([]);
   const [backtest, setBacktest] = useState<BacktestReport | null>(null);
-  const [portfolio, setPortfolio] = useState<PaperPortfolioSnapshot | null>(null);
+  const [journalTrack, setJournalTrack] = useState<JournalTrackRecord | null>(null);
+  const [recommendations, setRecommendations] = useState<RecommendationWithEval[]>([]);
+  const [manualPositions, setManualPositions] = useState<ManualPosition[]>([]);
+  const [idxStatus, setIdxStatus] = useState<IdxMarketStatus | null>(null);
+  const [watchlistKeys, setWatchlistKeys] = useState<string[]>([]);
+  const freshSessionKeysRef = useRef<Record<string, boolean>>({});
+  const [cachedStaleMsg, setCachedStaleMsg] = useState<string | null>(null);
+  const [refreshMinutes, setRefreshMinutes] = useState<0 | 5 | 15>(() => {
+    try {
+      const saved = Number(localStorage.getItem('mp_refresh_min') ?? '0');
+      return saved === 5 || saved === 15 ? saved : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [equityReport, setEquityReport] = useState<EquityResearchReport | null>(null);
   const [cryptoFlow, setCryptoFlow] = useState<CryptoMicrostructureAnalysis | null>(null);
   const [forexM5, setForexM5] = useState<ForexM5Report | null>(null);
@@ -122,9 +139,11 @@ export function App() {
   const [importPath, setImportPath] = useState('');
   const [vaultKeyName, setVaultKeyName] = useState('idx_licensed_api_key');
   const [vaultKeyVal, setVaultKeyVal] = useState('');
-  const [orderSide, setOrderSide] = useState<'buy' | 'sell'>('buy');
-  const [orderQty, setOrderQty] = useState('100');
-  const [orderPrice, setOrderPrice] = useState('10000');
+  const [manSide, setManSide] = useState<'long' | 'short'>('long');
+  const [manEntry, setManEntry] = useState('6100');
+  const [manQty, setManQty] = useState('100');
+  const [manNotes, setManNotes] = useState('');
+  const [closeExitPrices, setCloseExitPrices] = useState<Record<string, string>>({});
   const [aiQuery, setAiQuery] = useState('trend margin accumulation');
   const [bundlePass, setBundlePass] = useState('');
   const [exportedBundleJson, setExportedBundleJson] = useState('');
@@ -175,18 +194,26 @@ export function App() {
     }
     try {
       setErrorMsg(null);
-      const [insts, provs, diag, ol, port] = await Promise.all([
+      const [insts, provs, diag, ol, track, recs, positions, wl, idxSt] = await Promise.all([
         api.listInstruments(),
         api.providerStatuses(),
         api.diagnosticsSnapshot(),
         api.ollamaHealth(),
-        api.paperPortfolio(),
+        api.journalTrackRecord().catch(() => null),
+        api.listRecommendations(undefined, 50).catch(() => []),
+        api.listManualPositions().catch(() => []),
+        api.listWatchlist().catch(() => []),
+        api.idxMarketStatus().catch(() => null),
       ]);
       setInstruments(insts);
       setProviders(provs);
       setDiagnostics(diag);
       setOllamaHealth(ol);
-      setPortfolio(port);
+      setJournalTrack(track);
+      setRecommendations(recs);
+      setManualPositions(positions);
+      setWatchlistKeys(wl);
+      setIdxStatus(idxSt);
     } catch (err) {
       setErrorMsg(String(err));
     }
@@ -209,6 +236,12 @@ export function App() {
     try {
       const b = await api.getBars(selectedKey, interval, 500);
       setBars(b);
+      if (b.length > 0 && !freshSessionKeysRef.current[`${selectedKey}:${interval}`]) {
+        const lastTs = b[b.length - 1].close_ts;
+        setCachedStaleMsg(`Cached (as of ${new Date(lastTs).toISOString()}) — Stale until refreshed`);
+      } else if (b.length === 0) {
+        setCachedStaleMsg(null);
+      }
       if (b.length > 0) {
         const [ind, patRes, sig] = await Promise.all([
           api.calculateIndicators(selectedKey, interval),
@@ -244,12 +277,14 @@ export function App() {
     loadSymbolData();
   }, [loadSymbolData]);
 
-  const handleRefreshFeed = async () => {
+  const handleRefreshFeed = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
       const fetched = await api.refreshBars(selectedKey, interval, 200);
       setBars(fetched);
+      freshSessionKeysRef.current[`${selectedKey}:${interval}`] = true;
+      setCachedStaleMsg(null);
       setStatusMsg(`Fetched ${fetched.length} authorized bars for ${selectedInstrument.id.symbol}.`);
       await loadSymbolData();
     } catch (err) {
@@ -257,7 +292,15 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedKey, interval, selectedInstrument.id.symbol, loadSymbolData]);
+
+  useEffect(() => {
+    if (refreshMinutes === 0 || !isTauriRuntime()) return;
+    const id = window.setInterval(() => {
+      void handleRefreshFeed();
+    }, refreshMinutes * 60_000);
+    return () => window.clearInterval(id);
+  }, [refreshMinutes, handleRefreshFeed]);
 
   const handleImportFile = async () => {
     if (!importPath.trim()) {
@@ -286,29 +329,48 @@ export function App() {
     try {
       const rep = await api.runBacktest(selectedKey, interval);
       setBacktest(rep);
-      setStatusMsg(`Walk-forward backtest completed (${rep.trades.length} simulated trades).`);
+      setStatusMsg(`Historical test completed (${rep.trades.length} historical entries).`);
     } catch (err) {
       setErrorMsg(String(err));
     }
   };
 
-  const handleSubmitPaperOrder = async (e: React.FormEvent) => {
+  const refreshJournalState = async () => {
+    const [track, recs, positions] = await Promise.all([
+      api.journalTrackRecord(),
+      api.listRecommendations(undefined, 50),
+      api.listManualPositions(),
+    ]);
+    setJournalTrack(track);
+    setRecommendations(recs);
+    setManualPositions(positions);
+  };
+
+  const handleEvaluateJournal = async () => {
+    setErrorMsg(null);
+    try {
+      await api.evaluateJournal(120);
+      await refreshJournalState();
+      setStatusMsg('Recommendation Journal evaluated against recorded subsequent price history.');
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleAddManualPosition = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     try {
-      const ord = await api.paperSubmit(
-        `web-${Date.now()}`,
+      const id = await api.addManualPosition(
         selectedKey,
-        orderSide,
-        orderQty,
-        orderPrice
+        manSide,
+        Number(manEntry),
+        Number(manQty),
+        manNotes
       );
-      setStatusMsg(
-        ord.status === 'rejected'
-          ? `Simulated order rejected: ${ord.rejection_reason}`
-          : `Simulated order ${ord.id} filled.`
-      );
-      setPortfolio(await api.paperPortfolio());
+      setManNotes('');
+      await refreshJournalState();
+      setStatusMsg(`Logged manual position note ${id} (no order routed).`);
     } catch (err) {
       setErrorMsg(String(err));
     }
@@ -364,7 +426,7 @@ export function App() {
     { id: 'cryptofx', label: t.navCryptoFx },
     { id: 'sentiment', label: t.navSentiment },
     { id: 'backtest', label: t.navBacktest },
-    { id: 'paper', label: t.navPaper },
+    { id: 'journal', label: t.navJournal },
     { id: 'ai', label: t.navAi },
     { id: 'settings', label: t.navSettings },
   ];
@@ -373,16 +435,20 @@ export function App() {
 
   const liveInspector = useMemo(() => {
     const activeSym = selectedInstrument.id.symbol.toUpperCase();
-    if (forexM5 && (forexM5.instrument_key === selectedKey || activeSym === 'USDJPY')) {
+    if (forexM5 && (forexM5.instrument_key === selectedKey || activeSym === 'USDJPY' || activeSym === 'EURUSD')) {
       const dir = forexM5.setup.direction;
       const badgeClass = dir === 'Long' ? 'mp-badge-up' : dir === 'Short' ? 'mp-badge-down' : 'mp-badge-amber';
+      const spreadNote = forexM5.setup.observed_spread_pips !== null
+        ? `${forexM5.setup.observed_spread_pips.toFixed(1)} pip observed spread`
+        : 'Spread N/A on public M5';
+      const digits = forexM5.setup.pair.includes('JPY') ? 3 : 5;
       return {
         badgeClass,
         label: `${forexM5.setup.pair} ${dir.toUpperCase()} (${(forexM5.setup.confidence * 100).toFixed(0)}%) · M5`,
-        summary: `M5 close ${forexM5.setup.last_close.toFixed(3)} across ${forexM5.bars_count} bars with ${forexM5.setup.estimated_spread_pips.toFixed(1)} pip spread.`,
-        entry: forexM5.setup.entry_price.toFixed(3),
-        invalidation: `${forexM5.setup.stop_loss.toFixed(3)} (${forexM5.setup.stop_pips.toFixed(1)}p)`,
-        targets: `${forexM5.setup.take_profit_1.toFixed(3)} / ${forexM5.setup.take_profit_2.toFixed(3)}`,
+        summary: `M5 close ${forexM5.setup.last_close.toFixed(digits)} across ${forexM5.bars_count} bars (${spreadNote}).`,
+        entry: forexM5.setup.entry_price.toFixed(digits),
+        invalidation: `${forexM5.setup.stop_loss.toFixed(digits)} (${forexM5.setup.stop_pips.toFixed(1)}p)`,
+        targets: `${forexM5.setup.take_profit_1.toFixed(digits)} / ${forexM5.setup.take_profit_2.toFixed(digits)}`,
         drivers: forexM5.setup.reasoning.slice(0, 3),
       };
     }
@@ -446,8 +512,8 @@ export function App() {
         <span className="mp-badge mp-badge-blue">
           {selectedInstrument.id.symbol} · {selectedInstrument.timezone}
         </span>
-        <span className="mp-badge mp-badge-sim" style={{ marginLeft: 'auto' }}>
-          {t.paperBadge}
+        <span className="mp-badge mp-badge-blue" style={{ marginLeft: 'auto' }}>
+          {t.analysisBadge}
         </span>
         <button className="mp-btn-ghost" onClick={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}>
           {locale.toUpperCase()}
@@ -478,8 +544,23 @@ export function App() {
           {!compact && (
             <>
               <hr style={{ width: '100%', border: 'none', borderTop: '1px solid var(--mp-border)', margin: '10px 0' }} />
-              <div style={{ fontSize: '12px', fontWeight: 600, padding: '0 8px' }} className="mp-muted">
-                {t.watchlist}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 8px' }}>
+                <span style={{ fontSize: '12px', fontWeight: 600 }} className="mp-muted">
+                  {t.watchlist} ({watchlistKeys.length})
+                </span>
+                {isTauriRuntime() && (
+                  <button
+                    className="mp-btn-ghost"
+                    style={{ fontSize: '11px', padding: '2px 6px' }}
+                    onClick={async () => {
+                      await api.upsertWatchlist(selectedKey, watchlistKeys.length);
+                      setWatchlistKeys(await api.listWatchlist());
+                      setStatusMsg(`Saved ${selectedInstrument.id.symbol} to watchlist.`);
+                    }}
+                  >
+                    +Pin
+                  </button>
+                )}
               </div>
               {filteredInstruments.length === 0 ? (
                 <div className="mp-muted" style={{ fontSize: '12px', padding: '6px 8px' }}>
@@ -488,6 +569,7 @@ export function App() {
               ) : (
                 filteredInstruments.map((inst) => {
                   const k = canonicalKey(inst.id);
+                  const pinned = watchlistKeys.includes(k);
                   return (
                     <button
                       key={k}
@@ -496,7 +578,7 @@ export function App() {
                       onClick={() => setSelectedKey(k)}
                       style={{ justifyContent: 'space-between', fontSize: '13px' }}
                     >
-                      <span>{inst.id.symbol}</span>
+                      <span>{pinned ? `★ ${inst.id.symbol}` : inst.id.symbol}</span>
                       <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.id.venue}</span>
                     </button>
                   );
@@ -540,6 +622,14 @@ export function App() {
               <div className="mp-skeleton" style={{ width: '85%' }} />
             </div>
           )}
+          {cachedStaleMsg && (
+            <div role="status" className="mp-card" style={{ background: 'var(--mp-surface-alt)', borderLeft: '4px solid var(--mp-warning)', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '13px' }}>{cachedStaleMsg}</span>
+              <button className="mp-btn" onClick={handleRefreshFeed} disabled={loading}>
+                {t.fetchLive}
+              </button>
+            </div>
+          )}
           {statusMsg && (
             <div role="status" className="mp-card" style={{ background: 'var(--mp-pastel-blue)', padding: '10px 14px' }}>
               {statusMsg}
@@ -574,16 +664,41 @@ export function App() {
                     Public Crypto & FX · IDX CSV or key
                   </div>
                 </div>
-                <div className="mp-kpi-card" style={{ borderLeftColor: 'var(--mp-sim-text)' }}>
+                <div className="mp-kpi-card" style={{ borderLeftColor: 'var(--mp-accent)' }}>
                   <div className="mp-label">Research Assistant</div>
                   <div style={{ fontSize: '18px', fontWeight: 700, margin: '6px 0' }}>
-                    {ollamaHealth?.model_ready ? ollamaHealth.configured_model : 'Offline Summary Mode'}
+                    {ollamaHealth?.model_ready ? ollamaHealth.configured_model : t.modelUnavailable}
                   </div>
                   <div className="mp-muted" style={{ fontSize: '13px' }}>
-                    {ollamaHealth?.model_ready ? 'Local model connected' : 'Summarizes verified indicators and price levels locally'}
+                    {ollamaHealth?.model_ready ? 'Local model connected' : 'Deterministic analysis stays active; AI narrative requires Ollama'}
                   </div>
                 </div>
               </div>
+
+              {(journalTrack || idxStatus) && (
+                <div className="mp-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: '13px' }}>
+                    <strong>Recommendation Journal Track Record:</strong>{' '}
+                    {journalTrack ? (
+                      <>
+                        {journalTrack.total_logged} logged · {journalTrack.wins}W / {journalTrack.losses}L ·{' '}
+                        Hit Rate {journalTrack.hit_rate_pct !== null ? `${journalTrack.hit_rate_pct.toFixed(1)}%` : 'N/A'} ·{' '}
+                        Expectancy {journalTrack.expectancy_r !== null ? `${journalTrack.expectancy_r.toFixed(2)}R` : 'N/A'}
+                      </>
+                    ) : (
+                      'Ready to log setups'
+                    )}
+                    {idxStatus && (
+                      <span className="mp-muted" style={{ marginLeft: '12px' }}>
+                        IDX ({idxStatus.session.wib_date} {idxStatus.session.wib_time}): {idxStatus.session.session_state}
+                      </span>
+                    )}
+                  </div>
+                  <button className="mp-btn" onClick={() => setTab('journal')}>
+                    Open {t.navJournal}
+                  </button>
+                </div>
+              )}
 
               <div className="mp-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
@@ -610,6 +725,7 @@ export function App() {
                         <th>Status</th>
                         <th>Cadence</th>
                         <th>Details</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -618,12 +734,28 @@ export function App() {
                           <td><strong>{p.name}</strong></td>
                           <td>{p.entitlement}</td>
                           <td>
-                            <span className={`mp-badge ${p.configured ? 'mp-badge-up' : 'mp-badge-amber'}`}>
-                              {p.configured ? 'Ready' : 'Import / Key Needed'}
+                            <span className={`mp-badge ${p.healthy ? 'mp-badge-up' : p.configured ? 'mp-badge-amber' : 'mp-badge-down'}`}>
+                              {p.healthy ? 'Connected' : p.configured ? 'Ready' : 'Import / Key Needed'}
                             </span>
                           </td>
                           <td>{p.delay_label}</td>
-                          <td className="mp-muted">{p.last_error ?? 'Connected'}</td>
+                          <td className="mp-muted">{p.last_error ?? (p.last_latency_ms ? `${p.last_latency_ms}ms` : 'Ready')}</td>
+                          <td>
+                            <button
+                              className="mp-btn"
+                              onClick={async () => {
+                                try {
+                                  const st = await api.testProviderConnection(p.id);
+                                  setProviders(await api.providerStatuses());
+                                  setStatusMsg(`${st.name}: ${st.healthy ? `OK (${st.last_latency_ms ?? 0}ms)` : st.last_error ?? 'Unavailable'}`);
+                                } catch (err) {
+                                  setErrorMsg(String(err));
+                                }
+                              }}
+                            >
+                              Test Connection
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -897,6 +1029,11 @@ export function App() {
                     <div className="mp-muted" style={{ fontSize: '12px' }}>
                       SMA20 {equityReport.setup.technical.sma20 ?? 'N/A'} · SMA50 {equityReport.setup.technical.sma50 ?? 'N/A'} · SMA200 {equityReport.setup.technical.sma200 ?? 'N/A'} · EMA20 {equityReport.setup.technical.ema20 ?? 'N/A'} · RSI14 {equityReport.setup.technical.rsi14 ?? 'N/A'} · ADX14 {equityReport.setup.technical.adx14 ?? 'N/A'} · Net Margin {equityReport.ratios.net_margin_pct?.toFixed(1) ?? 'N/A'}%
                     </div>
+                    <div className="mp-muted" style={{ fontSize: '11px' }}>
+                      Sources: {equityReport.price_source} · {equityReport.fundamentals_source} · Retrieved {new Date(equityReport.retrieved_ts).toISOString()} ·
+                      {equityReport.idx_session_status ? ` IDX WIB ${equityReport.idx_session_status.wib_time} (${equityReport.idx_session_status.session_state})` : ''} ·
+                      Corporate actions logged: {equityReport.corporate_actions_count ?? 0}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1085,6 +1222,7 @@ export function App() {
                   <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--mp-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                       <strong>{cryptoFlow.symbol} · Spot {cryptoFlow.spot_price} USDT</strong>
+                      <span className="mp-badge mp-badge-blue">{cryptoFlow.spot_venue} · {cryptoFlow.spot_provider}</span>
                       <span className="mp-badge mp-badge-blue">{cryptoFlow.wyckoff_phase}</span>
                       <span className={cryptoFlow.setup.direction === 'Long' ? 'mp-badge mp-badge-up' : cryptoFlow.setup.direction === 'Short' ? 'mp-badge mp-badge-down' : 'mp-badge mp-badge-blue'}>
                         Setup: {cryptoFlow.setup.direction} ({cryptoFlow.setup.risk_reward_1}R / {cryptoFlow.setup.risk_reward_2}R)
@@ -1093,11 +1231,11 @@ export function App() {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px', fontSize: '13px' }}>
                       <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                         <div className="mp-muted">Spot Aggressor CVD ({cryptoFlow.trade_count} trades)</div>
-                        <strong>{cryptoFlow.cvd_net.toFixed(2)} ({cryptoFlow.cvd_bias})</strong>
+                        <strong>{cryptoFlow.cvd_net !== null ? `${cryptoFlow.cvd_net.toFixed(2)} (${cryptoFlow.cvd_bias})` : 'Unavailable (no executed trades)'}</strong>
                       </div>
                       <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                         <div className="mp-muted">Perpetual Futures ({cryptoFlow.derivatives_contract ?? 'N/A'})</div>
-                        <strong>OI {cryptoFlow.open_interest?.toLocaleString() ?? 'N/A'} (Δ {cryptoFlow.oi_delta_pct?.toFixed(2) ?? '0'}%) · Funding {cryptoFlow.funding_rate_pct?.toFixed(4) ?? '0'}%</strong>
+                        <strong>OI {cryptoFlow.open_interest?.toLocaleString() ?? 'N/A'} · Funding {cryptoFlow.funding_rate_pct !== null ? `${cryptoFlow.funding_rate_pct.toFixed(4)}%` : 'N/A'} · {cryptoFlow.derivatives_status}</strong>
                       </div>
                       <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                         <div className="mp-muted">Accumulation Zone</div>
@@ -1114,7 +1252,9 @@ export function App() {
                       SL <strong className="mp-down">{cryptoFlow.setup.stop_loss}</strong> ·
                       TP1/TP2 <strong className="mp-up">{cryptoFlow.setup.take_profit_1} / {cryptoFlow.setup.take_profit_2}</strong>
                     </div>
-                    <div className="mp-muted" style={{ fontSize: '11px' }}>{cryptoFlow.disclaimer}</div>
+                    <div className="mp-muted" style={{ fontSize: '11px' }}>
+                      Retrieved {new Date(cryptoFlow.retrieved_ts).toISOString()} · {cryptoFlow.disclaimer}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1122,58 +1262,72 @@ export function App() {
               <div className="mp-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                   <div>
-                    <strong>Forex 5-Minute Setup &amp; Historical Replay (USD/JPY)</strong>
+                    <strong>Forex 5-Minute Setup &amp; Historical Replay (USD/JPY · EUR/USD)</strong>
                     <div className="mp-muted" style={{ fontSize: '12px' }}>
                       Intraday 5-minute EMA/RSI/MACD/ATR setup plus causal historical replay over live bars.
                     </div>
                   </div>
-                  <button
-                    className="mp-btn mp-btn-primary"
-                    disabled={liveBusy}
-                    onClick={async () => {
-                      setLiveBusy(true);
-                      setErrorMsg(null);
-                      try {
-                        setForexM5(await api.analyzeForexM5Live('FX_REF:USDJPY:fx:JPY'));
-                      } catch (err) {
-                        setErrorMsg(String(err));
-                      } finally {
-                        setLiveBusy(false);
-                      }
-                    }}
-                  >
-                    {liveBusy ? 'Loading M5…' : 'Run Live M5 Setup'}
-                  </button>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {(['FX_REF:USDJPY:fx:JPY', 'FX_REF:EURUSD:fx:USD'] as const).map((fxKey) => (
+                      <button
+                        key={fxKey}
+                        className={fxKey.includes('USDJPY') ? 'mp-btn mp-btn-primary' : 'mp-btn'}
+                        disabled={liveBusy}
+                        onClick={async () => {
+                          setLiveBusy(true);
+                          setErrorMsg(null);
+                          try {
+                            setForexM5(await api.analyzeForexM5Live(fxKey));
+                          } catch (err) {
+                            setErrorMsg(String(err));
+                          } finally {
+                            setLiveBusy(false);
+                          }
+                        }}
+                      >
+                        {liveBusy ? 'Loading M5…' : `Run ${fxKey.split(':')[1]} M5`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                {forexM5 && (
+                {forexM5 && (() => {
+                  const digits = forexM5.setup.pair.includes('JPY') ? 3 : 5;
+                  const spreadLabel = forexM5.setup.observed_spread_pips !== null
+                    ? `Observed spread ${forexM5.setup.observed_spread_pips.toFixed(1)} pips`
+                    : 'Spread N/A on public M5';
+                  return (
                   <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--mp-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                      <strong>{forexM5.setup.pair} ({forexM5.setup.timeframe}) · Close {forexM5.setup.last_close.toFixed(3)}</strong>
+                      <strong>{forexM5.setup.pair} ({forexM5.setup.timeframe}) · Close {forexM5.setup.last_close.toFixed(digits)}</strong>
                       <span className={forexM5.setup.direction === 'Long' ? 'mp-badge mp-badge-up' : forexM5.setup.direction === 'Short' ? 'mp-badge mp-badge-down' : 'mp-badge mp-badge-blue'}>
                         {forexM5.setup.direction} (Conf {(forexM5.setup.confidence * 100).toFixed(0)}%)
                       </span>
-                      <span className="mp-muted" style={{ fontSize: '12px' }}>{forexM5.bars_count} M5 bars · Spread {forexM5.setup.estimated_spread_pips} pips</span>
+                      <span className="mp-muted" style={{ fontSize: '12px' }}>{forexM5.bars_count} M5 bars · {spreadLabel} · Volume: {forexM5.setup.volume_kind}</span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', fontSize: '13px' }}>
                       <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                         <div className="mp-muted">Entry / Stop-Loss</div>
-                        <strong>{forexM5.setup.entry_price.toFixed(3)} / <span className="mp-down">{forexM5.setup.stop_loss.toFixed(3)}</span> ({forexM5.setup.stop_pips}p)</strong>
+                        <strong>{forexM5.setup.entry_price.toFixed(digits)} / <span className="mp-down">{forexM5.setup.stop_loss.toFixed(digits)}</span> ({forexM5.setup.stop_pips}p)</strong>
                       </div>
                       <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                         <div className="mp-muted">TP1 / TP2</div>
-                        <strong className="mp-up">{forexM5.setup.take_profit_1.toFixed(3)} (+{forexM5.setup.tp1_pips}p) / {forexM5.setup.take_profit_2.toFixed(3)} (+{forexM5.setup.tp2_pips}p)</strong>
+                        <strong className="mp-up">{forexM5.setup.take_profit_1.toFixed(digits)} (+{forexM5.setup.tp1_pips}p) / {forexM5.setup.take_profit_2.toFixed(digits)} (+{forexM5.setup.tp2_pips}p)</strong>
                       </div>
                       <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                         <div className="mp-muted">Indicators</div>
-                        <strong>EMA9 {forexM5.setup.ema9?.toFixed(3) ?? '—'} · RSI {forexM5.setup.rsi14?.toFixed(1) ?? '—'} · ADX {forexM5.setup.adx14?.toFixed(1) ?? '—'}</strong>
+                        <strong>EMA9 {forexM5.setup.ema9?.toFixed(digits) ?? '—'} · RSI {forexM5.setup.rsi14?.toFixed(1) ?? '—'} · ADX {forexM5.setup.adx14?.toFixed(1) ?? '—'}</strong>
                       </div>
                       <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
                         <div className="mp-muted">5-Minute Historical Replay</div>
                         <strong>{forexM5.setup.replay.total_trades} trades · {forexM5.setup.replay.win_rate_pct}% win · {forexM5.setup.replay.net_pips} pips (PF {forexM5.setup.replay.profit_factor})</strong>
                       </div>
                     </div>
+                    <div className="mp-muted" style={{ fontSize: '11px' }}>
+                      Source: {forexM5.source} · Retrieved {new Date(forexM5.retrieved_ts).toISOString()} · Replay spread assumption: {forexM5.setup.historical_test_spread_assumption_pips} pips
+                    </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
 
               <div className="mp-card">
@@ -1291,7 +1445,7 @@ export function App() {
                       <div className="mp-label">Quick Start</div>
                       <strong style={{ display: 'block', margin: '4px 0' }}>Three-Step Run</strong>
                       <div className="mp-muted" style={{ fontSize: '12px' }}>
-                        1. Refresh live prices on Markets or Chart · 2. Click Run Backtest above · 3. Inspect CAGR, Sharpe, Max DD, and trades.
+                        1. Refresh live prices on Markets or Chart · 2. Click {t.runBacktest} above · 3. Inspect CAGR, Sharpe, Max DD, and historical entries.
                       </div>
                     </div>
                   </div>
@@ -1328,50 +1482,136 @@ export function App() {
             </div>
           )}
 
-          {tab === 'paper' && (
-            <div className="mp-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
-                <span className="mp-badge mp-badge-sim">{t.simulatedBanner}</span>
-                <button
-                  className="mp-btn mp-btn-danger"
-                  onClick={async () => {
-                    const next = !(portfolio?.kill_switch_active ?? false);
-                    await api.paperKillSwitch(next);
-                    setPortfolio(await api.paperPortfolio());
-                  }}
-                >
-                  {portfolio?.kill_switch_active ? 'Trading Paused (Resume)' : t.killSwitch}
-                </button>
+          {tab === 'journal' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+                  <span className="mp-badge mp-badge-blue">{t.journalBanner}</span>
+                  <button className="mp-btn mp-btn-primary" onClick={handleEvaluateJournal}>
+                    {t.evaluateJournal}
+                  </button>
+                </div>
+                {journalTrack ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px', fontSize: '13px' }}>
+                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                      <div className="mp-muted">Logged / Open</div>
+                      <strong>{journalTrack.total_logged} / {journalTrack.open_count}</strong>
+                    </div>
+                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                      <div className="mp-muted">Wins / Losses</div>
+                      <strong><span className="mp-up">{journalTrack.wins}W</span> / <span className="mp-down">{journalTrack.losses}L</span></strong>
+                    </div>
+                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                      <div className="mp-muted">Hit Rate</div>
+                      <strong>{journalTrack.hit_rate_pct !== null ? `${journalTrack.hit_rate_pct.toFixed(1)}%` : 'N/A'}</strong>
+                    </div>
+                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                      <div className="mp-muted">Expectancy</div>
+                      <strong>{journalTrack.expectancy_r !== null ? `${journalTrack.expectancy_r.toFixed(2)}R` : 'N/A'}</strong>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mp-empty">Run live research on any symbol to log recommendations automatically.</div>
+                )}
               </div>
-              {portfolio ? (
-                <p style={{ marginBottom: '12px' }}>
-                  <strong>Cash:</strong> {portfolio.cash} {portfolio.currency} ·
-                  <strong> Equity:</strong> {portfolio.equity} {portfolio.currency} ·
-                  <strong> Realized PnL:</strong> {portfolio.realized_pnl}
-                </p>
-              ) : (
-                <div className="mp-empty" style={{ marginBottom: '12px' }}>
-                  Paper account starts at 100,000,000 IDR practice balance with automatic position limits. No real orders are ever placed.
-                </div>
-              )}
-              <form onSubmit={handleSubmitPaperOrder} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <div className="mp-field">
-                  <label className="mp-label" htmlFor="mp-order-side">Order Side</label>
-                  <select id="mp-order-side" className="mp-input" value={orderSide} onChange={(e) => setOrderSide(e.target.value as 'buy' | 'sell')}>
-                    <option value="buy">Buy (Simulated)</option>
-                    <option value="sell">Sell (Simulated)</option>
-                  </select>
-                </div>
-                <div className="mp-field">
-                  <label className="mp-label" htmlFor="mp-order-qty">Quantity (Shares / Units)</label>
-                  <input id="mp-order-qty" className="mp-input" value={orderQty} onChange={(e) => setOrderQty(e.target.value)} />
-                </div>
-                <div className="mp-field">
-                  <label className="mp-label" htmlFor="mp-order-px">Reference Price</label>
-                  <input id="mp-order-px" className="mp-input" value={orderPrice} onChange={(e) => setOrderPrice(e.target.value)} />
-                </div>
-                <button type="submit" className="mp-btn mp-btn-primary">Place Paper Order</button>
-              </form>
+
+              <div className="mp-card">
+                <strong>Immutable Recommendation Log</strong>
+                {recommendations.length === 0 ? (
+                  <p className="mp-muted" style={{ marginTop: '8px' }}>No recommendations recorded yet.</p>
+                ) : (
+                  <table className="mp-table" style={{ marginTop: '8px' }}>
+                    <thead>
+                      <tr><th>Issued</th><th>Symbol</th><th>Dir</th><th>Entry Zone</th><th>SL / TP1</th><th>Outcome</th></tr>
+                    </thead>
+                    <tbody>
+                      {recommendations.map((item) => (
+                        <tr key={item.entry.id}>
+                          <td className="mp-muted">{new Date(item.entry.issued_as_of_ts).toISOString().slice(0, 16)}</td>
+                          <td><strong>{item.entry.instrument_id.symbol}</strong> ({item.entry.provider_id})</td>
+                          <td>{item.entry.direction}</td>
+                          <td>{item.entry.entry_low}–{item.entry.entry_high}</td>
+                          <td>{item.entry.stop_loss} / {item.entry.tp1}</td>
+                          <td>
+                            {item.eval
+                              ? `${item.eval.status}${item.eval.realized_r !== null ? ` (${item.eval.realized_r.toFixed(2)}R)` : ''}${item.eval.same_candle_ambiguous ? ' [same-bar conservative SL]' : ''}`
+                              : 'open'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              <div className="mp-card">
+                <strong>Manual Position Notes (Analysis Tracking Only — No Execution)</strong>
+                <form onSubmit={handleAddManualPosition} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginTop: '10px' }}>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-man-side">Side</label>
+                    <select id="mp-man-side" className="mp-input" value={manSide} onChange={(e) => setManSide(e.target.value as 'long' | 'short')}>
+                      <option value="long">Long</option>
+                      <option value="short">Short</option>
+                    </select>
+                  </div>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-man-entry">Entry Price</label>
+                    <input id="mp-man-entry" className="mp-input" value={manEntry} onChange={(e) => setManEntry(e.target.value)} />
+                  </div>
+                  <div className="mp-field">
+                    <label className="mp-label" htmlFor="mp-man-qty">Units / Lots</label>
+                    <input id="mp-man-qty" className="mp-input" value={manQty} onChange={(e) => setManQty(e.target.value)} />
+                  </div>
+                  <div className="mp-field" style={{ flex: 1, minWidth: '180px' }}>
+                    <label className="mp-label" htmlFor="mp-man-notes">Note</label>
+                    <input id="mp-man-notes" className="mp-input" value={manNotes} onChange={(e) => setManNotes(e.target.value)} placeholder="Setup rationale" />
+                  </div>
+                  <button type="submit" className="mp-btn">Log Manual Position</button>
+                </form>
+                {manualPositions.length > 0 && (
+                  <table className="mp-table" style={{ marginTop: '12px' }}>
+                    <thead>
+                      <tr><th>Symbol</th><th>Side</th><th>Entry</th><th>Qty</th><th>Status</th><th>Close</th></tr>
+                    </thead>
+                    <tbody>
+                      {manualPositions.map((p) => (
+                        <tr key={p.id}>
+                          <td><strong>{p.instrument_id.symbol}</strong></td>
+                          <td>{p.side}</td>
+                          <td>{p.entry_price}</td>
+                          <td>{p.qty}</td>
+                          <td>{p.status}{p.exit_price !== null ? ` @ ${p.exit_price}` : ''}</td>
+                          <td>
+                            {p.status === 'open' && (
+                              <div style={{ display: 'flex', gap: '6px' }}>
+                                <input
+                                  aria-label={`Exit price for ${p.id}`}
+                                  className="mp-input"
+                                  style={{ width: '90px' }}
+                                  value={closeExitPrices[p.id] ?? ''}
+                                  placeholder="Exit px"
+                                  onChange={(e) => setCloseExitPrices((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                />
+                                <button
+                                  type="button"
+                                  className="mp-btn"
+                                  onClick={async () => {
+                                    const px = Number(closeExitPrices[p.id] ?? p.entry_price);
+                                    await api.closeManualPosition(p.id, px);
+                                    await refreshJournalState();
+                                  }}
+                                >
+                                  Close
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </div>
           )}
 
@@ -1379,7 +1619,9 @@ export function App() {
             <div className="mp-card">
               <strong>Research Assistant (Advisory Only)</strong>
               <p className="mp-muted" style={{ fontSize: '12px' }}>
-                {ollamaHealth?.model_ready ? `Connected to local assistant (${ollamaHealth.configured_model})` : 'Offline summary mode: explanations are generated directly from verified numeric factors and reports.'}
+                {ollamaHealth?.model_ready
+                  ? `Connected to local assistant (${ollamaHealth.configured_model})`
+                  : 'AI model unavailable: local Ollama runtime is not connected. Deterministic rules, indicators, and ratios remain active; generated prose is withheld until a local model is configured.'}
               </p>
               <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                 <input className="mp-input" style={{ flex: 1 }} value={aiQuery} onChange={(e) => setAiQuery(e.target.value)} aria-label="Ask about ratios, flow, or signals" />
@@ -1407,30 +1649,73 @@ export function App() {
           {tab === 'settings' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="mp-card">
-                <strong>API Keys (Stored in Windows Credential Manager)</strong>
+                <strong>Read-Only API Keys (Stored in Windows Credential Manager)</strong>
+                <p className="mp-muted" style={{ fontSize: '12px', marginTop: '4px' }}>
+                  Market Plus is analysis-only and rejects any API key containing trade, withdraw, or order execution permissions.
+                </p>
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
                   <select className="mp-input" value={vaultKeyName} onChange={(e) => setVaultKeyName(e.target.value)} aria-label="Select API key type">
-                    <option value="idx_licensed_api_key">IDX Market Data Key</option>
-                    <option value="oanda_v20_api_key">OANDA FX Key</option>
-                    <option value="coingecko_api_key">CoinGecko API Key</option>
+                    <option value="idx_licensed_api_key">IDX Market Data Key (Read-Only)</option>
+                    <option value="twelvedata_api_key">Twelve Data FX Key (Read-Only)</option>
+                    <option value="oanda_v20_api_key">OANDA Practice Read-Only Key</option>
+                    <option value="coingecko_api_key">CoinGecko API Key (Read-Only)</option>
                   </select>
                   <input
                     type="password"
                     className="mp-input"
-                    placeholder="Paste API key"
+                    placeholder="Paste read-only API key"
                     value={vaultKeyVal}
                     onChange={(e) => setVaultKeyVal(e.target.value)}
                   />
                   <button
                     className="mp-btn mp-btn-primary"
                     onClick={async () => {
-                      await api.setProviderCredential(vaultKeyName, vaultKeyVal);
-                      setVaultKeyVal('');
-                      setProviders(await api.providerStatuses());
-                      setStatusMsg('Saved API key securely to Windows Credential Manager.');
+                      try {
+                        await api.setProviderCredential(vaultKeyName, vaultKeyVal);
+                        setVaultKeyVal('');
+                        setProviders(await api.providerStatuses());
+                        setStatusMsg('Saved read-only API key securely to Windows Credential Manager.');
+                      } catch (err) {
+                        setErrorMsg(String(err));
+                      }
                     }}
                   >
                     Save Key
+                  </button>
+                </div>
+              </div>
+
+              <div className="mp-card">
+                <strong>Auto-Refresh &amp; Data Retention</strong>
+                <div style={{ display: 'flex', gap: '10px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <label className="mp-label" htmlFor="mp-refresh-sched">Auto-Refresh Interval</label>
+                  <select
+                    id="mp-refresh-sched"
+                    className="mp-input"
+                    value={String(refreshMinutes)}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      const clean = next === 5 || next === 15 ? next : 0;
+                      setRefreshMinutes(clean);
+                      try { localStorage.setItem('mp_refresh_min', String(clean)); } catch { /* ignore */ }
+                    }}
+                  >
+                    <option value="0">Off (Manual Refresh Only)</option>
+                    <option value="5">Every 5 Minutes</option>
+                    <option value="15">Every 15 Minutes</option>
+                  </select>
+                  <button
+                    className="mp-btn"
+                    onClick={async () => {
+                      try {
+                        const deleted = await api.pruneRetention(365);
+                        setStatusMsg(`Pruned ${deleted} old non-journal cached rows older than 365 days.`);
+                      } catch (err) {
+                        setErrorMsg(String(err));
+                      }
+                    }}
+                  >
+                    Prune Cache (&gt;365d)
                   </button>
                 </div>
               </div>

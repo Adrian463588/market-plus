@@ -198,14 +198,116 @@ impl OllamaClient {
                     .pointer("/message/content")
                     .and_then(|c| c.as_str())
                     .unwrap_or("");
-                match validate_grounded_json(content, &allowed_ids, as_of_iso) {
+                let allowed_nums = collect_allowed_numbers(signal, evidence);
+                match validate_grounded_json_with_numbers(content, &allowed_ids, &allowed_nums, as_of_iso) {
                     Ok(valid) => Ok(valid),
-                    Err(_) => Ok(deterministic_grounded_fallback(as_of_iso, signal, evidence)),
+                    Err(reason) => Ok(model_unavailable_explanation(
+                        as_of_iso,
+                        &format!("AI output rejected ({reason}); no unverified numbers shown."),
+                    )),
                 }
             }
-            _ => Ok(deterministic_grounded_fallback(as_of_iso, signal, evidence)),
+            _ => Ok(model_unavailable_explanation(
+                as_of_iso,
+                &format!(
+                    "AI model unavailable: Ollama unreachable or '{}' not running at {}. Computed indicators and levels above remain authoritative.",
+                    self.model_tag, self.endpoint
+                ),
+            )),
         }
     }
+}
+
+pub fn model_unavailable_explanation(as_of_iso: &str, reason: &str) -> GroundedExplanation {
+    GroundedExplanation {
+        as_of: as_of_iso.into(),
+        thesis: reason.into(),
+        evidence_ids: Vec::new(),
+        risks: Vec::new(),
+        conflicting_evidence: Vec::new(),
+        missing_data: vec!["local_ai_model".into()],
+        abstain: true,
+    }
+}
+
+pub fn collect_allowed_numbers(signal: &Signal, evidence: &[EvidenceItem]) -> Vec<f64> {
+    let mut nums = vec![
+        signal.score as f64,
+        signal.confidence_value,
+        signal.as_of as f64,
+    ];
+    if let Some(inv) = signal
+        .invalidation_price
+        .and_then(|d| d.to_string().parse::<f64>().ok())
+    {
+        nums.push(inv);
+    }
+    for e in evidence {
+        for tok in extract_numbers(&e.snippet) {
+            nums.push(tok);
+        }
+        for v in e.numeric_facts.values() {
+            for tok in extract_numbers(v) {
+                nums.push(tok);
+            }
+        }
+    }
+    nums
+}
+
+pub fn extract_numbers(text: &str) -> Vec<f64> {
+    let mut out = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let ch = chars[i];
+        let is_sign = (ch == '-' || ch == '+')
+            && i + 1 < chars.len()
+            && chars[i + 1].is_ascii_digit()
+            && (i == 0 || (!chars[i - 1].is_ascii_alphanumeric()));
+        let is_digit_start = ch.is_ascii_digit()
+            && (i == 0 || (!chars[i - 1].is_ascii_alphabetic() && chars[i - 1] != '-'));
+        if is_sign || is_digit_start {
+            let mut buf = String::new();
+            buf.push(ch);
+            i += 1;
+            while i < chars.len()
+                && (chars[i].is_ascii_digit() || chars[i] == '.' || chars[i] == ',')
+            {
+                if chars[i] != ',' {
+                    buf.push(chars[i]);
+                }
+                i += 1;
+            }
+            // Skip numbers immediately followed by alphabetic identifier characters (e.g., 4h, 5d)
+            if i < chars.len() && chars[i].is_ascii_alphabetic() {
+                continue;
+            }
+            if let Ok(v) = buf.trim_end_matches('.').parse::<f64>() {
+                if v.is_finite() {
+                    out.push(v);
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+pub fn verify_numeric_traceability(text: &str, allowed_numbers: &[f64]) -> Result<(), MarketError> {
+    for val in extract_numbers(text) {
+        let matched = allowed_numbers.iter().any(|&a| {
+            let tol = (a.abs() * 0.005).max(0.02);
+            (val - a).abs() <= tol || (val.abs() - a.abs()).abs() <= tol
+        });
+        if !matched {
+            return Err(MarketError::InvalidInput(format!(
+                "AI cited untraceable number {val}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Strips common prompt-injection phrases from untrusted filings/news before LLM prompting.
@@ -228,6 +330,20 @@ pub fn sanitize_untrusted_text(raw: &str) -> String {
         }
     }
     cleaned.chars().take(600).collect()
+}
+
+pub fn validate_grounded_json_with_numbers(
+    raw_json: &str,
+    allowed_ids: &HashSet<String>,
+    allowed_numbers: &[f64],
+    fallback_as_of: &str,
+) -> Result<GroundedExplanation, MarketError> {
+    let parsed = validate_grounded_json(raw_json, allowed_ids, fallback_as_of)?;
+    verify_numeric_traceability(&parsed.thesis, allowed_numbers)?;
+    for r in &parsed.risks {
+        verify_numeric_traceability(r, allowed_numbers)?;
+    }
+    Ok(parsed)
 }
 
 /// Validates LLM JSON output against the strict schema and allowed evidence ID set.
@@ -385,7 +501,7 @@ pub fn export_analyst_report(
                 .map(|e| format!("- `{}` ({}): contribution {:.2} — {}", e.evidence_id, e.source, e.contribution, e.explanation))
                 .collect();
             Ok(format!(
-                "# Market Plus Analyst Report (Research / Simulated Only)\n\n\
+                "# Market Plus Research & Recommendation Report (Analysis Only)\n\n\
                  - **Instrument**: `{}`\n\
                  - **As-Of**: `{}`\n\
                  - **Strategy Version**: `{}`\n\
@@ -498,6 +614,33 @@ mod tests {
             .unwrap();
         assert!(exp.abstain);
         assert!(exp.evidence_ids.is_empty());
+    }
+
+    #[test]
+    fn numeric_traceability_rejects_invented_numbers_and_unavailable_abstains() {
+        let mut allowed = HashSet::new();
+        allowed.insert("EV-1".to_string());
+        let ok_json = r#"{"as_of":"2026-12-06","thesis":"Score 40 aligns with close 6100 [EV-1].","evidence_ids":["EV-1"],"risks":[],"conflicting_evidence":[],"missing_data":[],"abstain":false}"#;
+        assert!(validate_grounded_json_with_numbers(
+            ok_json,
+            &allowed,
+            &[40.0, 6100.0],
+            "2026-12-06"
+        )
+        .is_ok());
+
+        let bad_num_json = r#"{"as_of":"2026-12-06","thesis":"Target 99999 guaranteed [EV-1].","evidence_ids":["EV-1"],"risks":[],"conflicting_evidence":[],"missing_data":[],"abstain":false}"#;
+        assert!(validate_grounded_json_with_numbers(
+            bad_num_json,
+            &allowed,
+            &[40.0, 6100.0],
+            "2026-12-06"
+        )
+        .is_err());
+
+        let unavail = model_unavailable_explanation("2026-12-06", "AI model unavailable");
+        assert!(unavail.abstain);
+        assert!(unavail.thesis.contains("unavailable"));
     }
 
     #[test]

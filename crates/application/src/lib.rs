@@ -4,9 +4,10 @@
 
 use market_plus_backtest::{run_walk_forward_backtest, BacktestConfig, BacktestReport};
 use market_plus_domain::{
+    idx_calendar::{idx_session_status, IdxMarketStatus},
     AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval,
-    MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder, ProviderStatus,
-    SecretStore, Signal,
+    MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder, ProviderEntitlement,
+    ProviderStatus, SecretStore, Signal,
 };
 use market_plus_flow::{
     analyze_broker_flow, analyze_crypto_microstructure, compute_flow_event_study,
@@ -22,9 +23,9 @@ use market_plus_indicators::{
     closes, compute_bundle, eval_safe_expression, fibonacci_retracements, rsi, FibonacciLevels,
 };
 use market_plus_market_data::{
-    BinanceProvider, CancellationRegistry, EventBus, FearGreedPoint, FxProvider,
-    GateDerivativesProvider, IdxAdapter, InMemorySecretStore, NewsSentimentFeed,
-    YahooPublicProvider,
+    validate_readonly_provider_key, BinanceProvider, CancellationRegistry, EventBus,
+    FearGreedPoint, FxProvider, GateDerivativesProvider, GateSpotProvider, IdxAdapter,
+    InMemorySecretStore, NewsSentimentFeed, TwelveDataFxProvider, YahooPublicProvider,
 };
 use market_plus_ml::{train_and_evaluate_baseline, ModelCard};
 use market_plus_patterns::{
@@ -33,7 +34,10 @@ use market_plus_patterns::{
 };
 use market_plus_retrieval::{export_analyst_report, OllamaClient, OllamaHealth};
 use market_plus_risk::{PaperBrokerEngine, PaperPortfolioSnapshot};
-use market_plus_storage::{AlertRule, EncryptedExportEnvelope, SqliteResearchStore};
+use market_plus_storage::{
+    AlertRule, EncryptedExportEnvelope, JournalTrackRecord, ManualPosition, RecommendationEntry,
+    RecommendationWithEval, SqliteResearchStore,
+};
 use market_plus_strategy::{
     compute_equity_trade_setup, compute_forex_m5_setup, evaluate_signal, EquityTradeSetup,
     ForexM5Setup, OptionalContextScores, StrategySpec,
@@ -85,6 +89,7 @@ pub struct EquityResearchReport {
     pub symbol: String,
     pub instrument_key: String,
     pub as_of_date: String,
+    pub retrieved_ts: i64,
     pub bars_count: usize,
     pub latest_open: f64,
     pub latest_high: f64,
@@ -92,6 +97,8 @@ pub struct EquityResearchReport {
     pub latest_close: f64,
     pub latest_volume: f64,
     pub price_source: String,
+    pub idx_session_status: Option<IdxMarketStatus>,
+    pub corporate_actions_count: usize,
     pub fundamentals_period_end: String,
     pub fundamentals_source: String,
     pub shares_outstanding: Option<f64>,
@@ -113,6 +120,7 @@ pub struct EquityResearchReport {
 pub struct ForexM5Report {
     pub instrument_key: String,
     pub as_of: String,
+    pub retrieved_ts: i64,
     pub bars_count: usize,
     pub source: String,
     pub setup: ForexM5Setup,
@@ -125,7 +133,9 @@ pub struct MarketPlusEngine {
     pub cancellations: CancellationRegistry,
     pub secrets: Arc<dyn SecretStore>,
     pub binance: Arc<BinanceProvider>,
+    pub gate_spot: Arc<GateSpotProvider>,
     pub fx: Arc<FxProvider>,
+    pub twelvedata: Arc<TwelveDataFxProvider>,
     pub idx: Arc<IdxAdapter>,
     pub yahoo: Arc<YahooPublicProvider>,
     pub gate: Arc<GateDerivativesProvider>,
@@ -144,7 +154,9 @@ impl MarketPlusEngine {
             None => SqliteResearchStore::open_in_memory()?,
         };
         let binance = Arc::new(BinanceProvider::default());
+        let gate_spot = Arc::new(GateSpotProvider::default());
         let fx = Arc::new(FxProvider::new(secrets.clone()));
+        let twelvedata = Arc::new(TwelveDataFxProvider::new(secrets.clone()));
         let idx = Arc::new(IdxAdapter::new(secrets.clone()));
         let yahoo = Arc::new(YahooPublicProvider::default());
         let gate = Arc::new(GateDerivativesProvider::default());
@@ -161,7 +173,9 @@ impl MarketPlusEngine {
             cancellations: CancellationRegistry::default(),
             secrets,
             binance,
+            gate_spot,
             fx,
+            twelvedata,
             idx,
             yahoo,
             gate,
@@ -234,12 +248,30 @@ impl MarketPlusEngine {
                 active: true,
             },
             Instrument {
+                id: InstrumentId::new("FX_REF", "EURUSD", AssetClass::Fx, "USD")?,
+                name: "Euro / US Dollar".into(),
+                tick_size: Decimal::new(1, 4),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("Major FX".into()),
+                active: true,
+            },
+            Instrument {
                 id: InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR")?,
                 name: "Bank Central Asia Tbk".into(),
                 tick_size: Decimal::from(25),
                 lot_size: Decimal::from(100),
                 timezone: "Asia/Jakarta".into(),
                 sector: Some("Banking".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("IDX", "TLKM", AssetClass::Equity, "IDR")?,
+                name: "Telkom Indonesia (Persero) Tbk".into(),
+                tick_size: Decimal::from(10),
+                lot_size: Decimal::from(100),
+                timezone: "Asia/Jakarta".into(),
+                sector: Some("Telecommunications".into()),
                 active: true,
             },
             Instrument {
@@ -306,26 +338,41 @@ impl MarketPlusEngine {
         limit: usize,
     ) -> Result<Vec<Bar>, MarketError> {
         let bars = match instrument_id.asset_class {
-            AssetClass::Crypto => {
-                self.binance
-                    .fetch_history(instrument_id, interval, limit)
-                    .await?
-            }
+            AssetClass::Crypto => match self
+                .binance
+                .fetch_history(instrument_id, interval, limit)
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => {
+                    self.gate_spot
+                        .fetch_history(instrument_id, interval, limit)
+                        .await?
+                }
+            },
             AssetClass::Fx => {
-                let y_sym = format!("{}=X", instrument_id.symbol);
-                let range = if interval == Interval::D1 { "2y" } else { "5d" };
-                match self
-                    .yahoo
-                    .fetch_chart(instrument_id, &y_sym, interval, range)
+                if let Ok(td_bars) = self
+                    .twelvedata
+                    .fetch_history(instrument_id, interval, limit)
                     .await
                 {
-                    Ok(v) => v,
-                    Err(e) if interval == Interval::D1 => self
-                        .fx
-                        .fetch_history(instrument_id, interval, limit)
+                    td_bars
+                } else {
+                    let y_sym = format!("{}=X", instrument_id.symbol);
+                    let range = if interval == Interval::D1 { "2y" } else { "5d" };
+                    match self
+                        .yahoo
+                        .fetch_chart(instrument_id, &y_sym, interval, range)
                         .await
-                        .map_err(|_| e)?,
-                    Err(e) => return Err(e),
+                    {
+                        Ok(v) => v,
+                        Err(e) if interval == Interval::D1 => self
+                            .fx
+                            .fetch_history(instrument_id, interval, limit)
+                            .await
+                            .map_err(|_| e)?,
+                        Err(e) => return Err(e),
+                    }
                 }
             }
             AssetClass::Equity | AssetClass::Index => {
@@ -534,7 +581,11 @@ impl MarketPlusEngine {
         &self,
         instrument_id: &InstrumentId,
     ) -> Result<OrderBookBundle, MarketError> {
-        let snap = self.binance.fetch_order_book(instrument_id, 20).await?;
+        let snap = match self.binance.fetch_order_book(instrument_id, 20).await {
+            Ok(s) => s,
+            Err(_) => self.gate_spot.fetch_order_book(instrument_id, 20).await?,
+        };
+        let _ = self.store.save_orderbook_snapshot("live-book", &snap);
         let metrics = compute_order_book_metrics(&snap);
         Ok(OrderBookBundle {
             snapshot: snap,
@@ -565,6 +616,44 @@ impl MarketPlusEngine {
             .unwrap_or(true);
         let sig = evaluate_signal(spec, &bars, &OptionalContextScores::default(), is_stale)?;
         self.store.save_signal(&sig)?;
+        if let Some(last) = bars.last() {
+            let dir_str = format!("{:?}", sig.direction);
+            let close_px = last.close.to_f64().unwrap_or(0.0);
+            let inv_px = sig
+                .invalidation_price
+                .and_then(|d| d.to_f64())
+                .unwrap_or(close_px);
+            let rec = RecommendationEntry {
+                id: format!("rec-{}", sig.id),
+                signal_id: sig.id.clone(),
+                instrument_id: instrument_id.clone(),
+                interval,
+                provider_id: last.provider_id.clone(),
+                venue: instrument_id.venue.clone(),
+                rule_version: sig.strategy_version.clone(),
+                direction: dir_str,
+                score: sig.score,
+                entry_low: close_px,
+                entry_high: close_px,
+                stop_loss: inv_px,
+                tp1: if sig.score > 0 {
+                    close_px + (close_px - inv_px).abs() * 1.5
+                } else {
+                    close_px - (inv_px - close_px).abs() * 1.5
+                },
+                tp2: if sig.score > 0 {
+                    close_px + (close_px - inv_px).abs() * 2.5
+                } else {
+                    close_px - (inv_px - close_px).abs() * 2.5
+                },
+                horizon: sig.horizon.clone(),
+                issued_as_of_ts: last.open_ts,
+                retrieved_ts: chrono::Utc::now().timestamp_millis(),
+                freshness_state: sig.freshness.clone(),
+                rationale: sig.reason.clone(),
+            };
+            let _ = self.store.log_recommendation(&rec);
+        }
         Ok(sig)
     }
 
@@ -710,9 +799,12 @@ impl MarketPlusEngine {
     pub fn provider_statuses(&self) -> Vec<ProviderStatus> {
         vec![
             self.binance.status(),
-            self.fx.status(),
-            self.idx.status(),
+            self.gate_spot.status(),
+            self.gate.status(),
             self.yahoo.status(),
+            self.fx.status(),
+            self.twelvedata.status(),
+            self.idx.status(),
         ]
     }
 
@@ -720,6 +812,7 @@ impl MarketPlusEngine {
         let allowed = [
             "idx_licensed_api_key",
             "oanda_v20_api_key",
+            "twelvedata_api_key",
             "coingecko_api_key",
         ];
         if !allowed.contains(&key_name) {
@@ -727,7 +820,84 @@ impl MarketPlusEngine {
                 "Unsupported credential key '{key_name}'"
             )));
         }
+        validate_readonly_provider_key(key_name, value)?;
         self.secrets.set_secret(key_name, value)
+    }
+
+    pub async fn test_provider_connection(
+        &self,
+        provider_id: &str,
+    ) -> Result<ProviderStatus, MarketError> {
+        match provider_id {
+            "binance_public" => {
+                let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT")?;
+                let _ = self.binance.fetch_history(&btc, Interval::H1, 2).await;
+                Ok(self.binance.status())
+            }
+            "gate_spot" => {
+                let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT")?;
+                let _ = self.gate_spot.fetch_history(&btc, Interval::H1, 2).await;
+                Ok(self.gate_spot.status())
+            }
+            "gate_futures_usdt" => {
+                let _ = self.gate.fetch_derivatives_snapshot("BTC_USDT", 2).await;
+                Ok(self.gate.status())
+            }
+            "yahoo_public" => {
+                let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR")?;
+                let _ = self
+                    .yahoo
+                    .fetch_chart(&bbca, "BBCA.JK", Interval::D1, "5d")
+                    .await;
+                Ok(self.yahoo.status())
+            }
+            "fx_reference" => {
+                let usdidr = InstrumentId::new("FX_REF", "USDIDR", AssetClass::Fx, "IDR")?;
+                let _ = self.fx.fetch_history(&usdidr, Interval::D1, 5).await;
+                Ok(self.fx.status())
+            }
+            "alternative_fng" => {
+                let t0 = std::time::Instant::now();
+                match self.news.fetch_fear_and_greed(1).await {
+                    Ok(_) => Ok(ProviderStatus {
+                        id: "alternative_fng".into(),
+                        name: "Alternative.me Fear & Greed".into(),
+                        entitlement: ProviderEntitlement::PublicFree,
+                        configured: true,
+                        healthy: true,
+                        delay_label: "Daily Sentiment Index".into(),
+                        terms_url: "https://alternative.me/crypto/fear-and-greed-index/".into(),
+                        last_sync_ts: Some(chrono::Utc::now().timestamp_millis()),
+                        last_latency_ms: Some(t0.elapsed().as_millis() as u64),
+                        last_error: None,
+                    }),
+                    Err(e) => Ok(ProviderStatus {
+                        id: "alternative_fng".into(),
+                        name: "Alternative.me Fear & Greed".into(),
+                        entitlement: ProviderEntitlement::PublicFree,
+                        configured: true,
+                        healthy: false,
+                        delay_label: "Daily Sentiment Index".into(),
+                        terms_url: "https://alternative.me/crypto/fear-and-greed-index/".into(),
+                        last_sync_ts: Some(chrono::Utc::now().timestamp_millis()),
+                        last_latency_ms: Some(t0.elapsed().as_millis() as u64),
+                        last_error: Some(e.to_string()),
+                    }),
+                }
+            }
+            "idx_authorized" => Ok(self.idx.status()),
+            "twelvedata_fx" => {
+                let usdjpy = InstrumentId::new("FX_REF", "USDJPY", AssetClass::Fx, "JPY")?;
+                let _ = self
+                    .twelvedata
+                    .fetch_history(&usdjpy, Interval::M5, 5)
+                    .await;
+                Ok(self.twelvedata.status())
+            }
+            other => Err(MarketError::InvalidInput(format!(
+                "Unknown provider_id '{other}'"
+            ))),
+        }
     }
 
     pub fn export_encrypted_bundle(
@@ -923,6 +1093,20 @@ impl MarketPlusEngine {
         Ok(events)
     }
 
+    pub fn idx_market_status(&self) -> IdxMarketStatus {
+        idx_session_status(chrono::Utc::now().timestamp_millis())
+    }
+
+    pub fn query_index_constituents(
+        &self,
+        index_id: &str,
+        as_of_ts: Option<i64>,
+    ) -> Result<Vec<InstrumentId>, MarketError> {
+        let ts = as_of_ts.unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+        self.store
+            .query_index_constituents_as_of(&index_id.to_uppercase(), ts)
+    }
+
     pub async fn analyze_equity_live(
         &self,
         instrument_id: &InstrumentId,
@@ -932,11 +1116,21 @@ impl MarketPlusEngine {
         } else {
             instrument_id.symbol.clone()
         };
-        let bars = self
+        let (bars, actions) = self
             .yahoo
-            .fetch_chart(instrument_id, &y_sym, Interval::D1, "2y")
+            .fetch_chart_with_events(instrument_id, &y_sym, Interval::D1, "2y")
             .await?;
         self.store.upsert_bars(&bars)?;
+        for ca in &actions {
+            let _ = self.store.insert_corporate_action(ca);
+        }
+        let stored_cas = self
+            .store
+            .query_corporate_actions(instrument_id)
+            .map(|v| v.len())
+            .unwrap_or(actions.len());
+        let retrieved_ts = chrono::Utc::now().timestamp_millis();
+        let idx_session = (instrument_id.venue == "IDX").then(|| idx_session_status(retrieved_ts));
 
         let (filing, facts, shares_outstanding) = self
             .yahoo
@@ -992,10 +1186,55 @@ impl MarketPlusEngine {
             patterns_summary = patterns_summary.split_off(start);
         }
 
+        let rec_digest = market_plus_domain::sha256_hex(
+            format!(
+                "{}:1d:{}:{}:eq-live-v2",
+                instrument_id.canonical_key(),
+                last.open_ts,
+                setup.signal
+            )
+            .as_bytes(),
+        );
+        let _ = self.store.log_recommendation(&RecommendationEntry {
+            id: format!("rec-{}", &rec_digest[..16]),
+            signal_id: format!("sig-eq-{}", &rec_digest[..12]),
+            instrument_id: instrument_id.clone(),
+            interval: Interval::D1,
+            provider_id: last.provider_id.clone(),
+            venue: instrument_id.venue.clone(),
+            rule_version: "equity-setup@2.0.0".into(),
+            direction: setup.signal.clone(),
+            score: (setup.confidence * 100.0).round() as i32
+                * if setup.signal.eq_ignore_ascii_case("Sell") {
+                    -1
+                } else {
+                    1
+                },
+            entry_low: setup.entry_zone_low,
+            entry_high: setup.entry_zone_high,
+            stop_loss: setup.stop_loss,
+            tp1: setup.target_1,
+            tp2: setup.target_2,
+            horizon: "swing_5d".into(),
+            issued_as_of_ts: last.open_ts,
+            retrieved_ts,
+            freshness_state: if idx_session
+                .as_ref()
+                .map(|s| s.is_trading_day)
+                .unwrap_or(false)
+            {
+                "delayed".into()
+            } else {
+                "eod_closed".into()
+            },
+            rationale: setup.reasoning.join(" "),
+        });
+
         Ok(EquityResearchReport {
             symbol: instrument_id.symbol.clone(),
             instrument_key: instrument_id.canonical_key(),
             as_of_date,
+            retrieved_ts,
             bars_count: bars.len(),
             latest_open,
             latest_high,
@@ -1003,6 +1242,8 @@ impl MarketPlusEngine {
             latest_close,
             latest_volume,
             price_source: format!("Yahoo Finance Public Chart ({y_sym})"),
+            idx_session_status: idx_session,
+            corporate_actions_count: stored_cas,
             fundamentals_period_end: filing.period_end,
             fundamentals_source: filing.source_url,
             shares_outstanding,
@@ -1025,15 +1266,44 @@ impl MarketPlusEngine {
         &self,
         instrument_id: &InstrumentId,
     ) -> Result<CryptoMicrostructureAnalysis, MarketError> {
-        let bars = self
+        let (bars, order_book, raw_trades, _spot_provider_id) = match self
             .binance
             .fetch_history(instrument_id, Interval::H4, 150)
-            .await?;
+            .await
+        {
+            Ok(b) => {
+                let ob = self.binance.fetch_order_book(instrument_id, 50).await;
+                let tr = self.binance.fetch_agg_trades(instrument_id, 500).await;
+                match (ob, tr) {
+                    (Ok(book), Ok(trades)) => (b, book, trades, "binance_public"),
+                    _ => {
+                        let gb = self
+                            .gate_spot
+                            .fetch_history(instrument_id, Interval::H4, 150)
+                            .await?;
+                        let gob = self.gate_spot.fetch_order_book(instrument_id, 50).await?;
+                        let gtr = self.gate_spot.fetch_agg_trades(instrument_id, 500).await?;
+                        (gb, gob, gtr, "gate_spot")
+                    }
+                }
+            }
+            Err(_) => {
+                let gb = self
+                    .gate_spot
+                    .fetch_history(instrument_id, Interval::H4, 150)
+                    .await?;
+                let gob = self.gate_spot.fetch_order_book(instrument_id, 50).await?;
+                let gtr = self.gate_spot.fetch_agg_trades(instrument_id, 500).await?;
+                (gb, gob, gtr, "gate_spot")
+            }
+        };
         self.store.upsert_bars(&bars)?;
+        let _ = self.store.save_orderbook_snapshot(
+            &format!("live-{}", chrono::Utc::now().timestamp_millis()),
+            &order_book,
+        );
 
-        let order_book = self.binance.fetch_order_book(instrument_id, 50).await?;
-        let agg_trades = self.binance.fetch_agg_trades(instrument_id, 500).await?;
-        let trades: Vec<TradePrint> = agg_trades
+        let trades: Vec<TradePrint> = raw_trades
             .into_iter()
             .map(|t| TradePrint {
                 price: t.price,
@@ -1044,25 +1314,29 @@ impl MarketPlusEngine {
 
         let base = instrument_id.symbol.trim_end_matches("USDT");
         let contract = format!("{base}_USDT");
-        let deriv = self
-            .gate
-            .fetch_derivatives_snapshot(&contract, 24)
-            .await
-            .ok()
-            .map(|d| DerivInput {
-                venue: "Gate.io Perpetual".into(),
-                contract: d.contract,
-                open_interest: d.latest_oi,
-                oi_delta_pct: d.oi_delta_pct,
-                funding_rate_pct: d.funding_rate_pct,
-                lsr_account: d.lsr_account,
-                lsr_taker: d.lsr_taker,
-                top_lsr_size: d.top_lsr_size,
-                mark_price: d.mark_price,
-            });
+        let (deriv, deriv_status_msg) =
+            match self.gate.fetch_derivatives_snapshot(&contract, 24).await {
+                Ok(d) => (
+                    Some(DerivInput {
+                        venue: "Gate.io Perpetual".into(),
+                        contract: d.contract,
+                        open_interest: d.latest_oi,
+                        oi_delta_pct: d.oi_delta_pct,
+                        funding_rate_pct: d.funding_rate_pct,
+                        lsr_account: d.lsr_account,
+                        lsr_taker: d.lsr_taker,
+                        top_lsr_size: d.top_lsr_size,
+                        mark_price: d.mark_price,
+                        long_liq_usd: d.long_liq_usd,
+                        short_liq_usd: d.short_liq_usd,
+                    }),
+                    "Live (Gate.io Futures)".to_string(),
+                ),
+                Err(err) => (None, format!("Unavailable ({err})")),
+            };
 
         let as_of = chrono::Utc::now().to_rfc3339();
-        analyze_crypto_microstructure(
+        let mut analysis = analyze_crypto_microstructure(
             &instrument_id.symbol,
             &as_of,
             &bars,
@@ -1070,7 +1344,52 @@ impl MarketPlusEngine {
             &trades,
             deriv.as_ref(),
         )
-        .map_err(MarketError::InvalidInput)
+        .map_err(MarketError::InvalidInput)?;
+        analysis.spot_provider = _spot_provider_id.into();
+        analysis.spot_venue = if _spot_provider_id == "gate_spot" {
+            "Gate.io Spot (fallback)".into()
+        } else {
+            "Binance Spot".into()
+        };
+        analysis.derivatives_status = deriv_status_msg;
+        if let Some(last_bar) = bars.last() {
+            let cr_digest = market_plus_domain::sha256_hex(
+                format!(
+                    "{}:4h:{}:{}:crypto-flow-v2",
+                    instrument_id.canonical_key(),
+                    last_bar.open_ts,
+                    analysis.setup.direction
+                )
+                .as_bytes(),
+            );
+            let _ = self.store.log_recommendation(&RecommendationEntry {
+                id: format!("rec-{}", &cr_digest[..16]),
+                signal_id: format!("sig-cr-{}", &cr_digest[..12]),
+                instrument_id: instrument_id.clone(),
+                interval: Interval::H4,
+                provider_id: analysis.spot_provider.clone(),
+                venue: analysis.spot_venue.clone(),
+                rule_version: "crypto-flow@2.0.0".into(),
+                direction: analysis.setup.direction.clone(),
+                score: (analysis.setup.confidence * 100.0).round() as i32
+                    * if analysis.setup.direction.eq_ignore_ascii_case("Short") {
+                        -1
+                    } else {
+                        1
+                    },
+                entry_low: analysis.setup.entry_zone_low,
+                entry_high: analysis.setup.entry_zone_high,
+                stop_loss: analysis.setup.stop_loss,
+                tp1: analysis.setup.take_profit_1,
+                tp2: analysis.setup.take_profit_2,
+                horizon: "4h_swing".into(),
+                issued_as_of_ts: last_bar.open_ts,
+                retrieved_ts: analysis.retrieved_ts,
+                freshness_state: "live".into(),
+                rationale: analysis.setup.reasoning.join(" "),
+            });
+        }
+        Ok(analysis)
     }
 
     pub async fn analyze_forex_m5_live(
@@ -1078,10 +1397,20 @@ impl MarketPlusEngine {
         instrument_id: &InstrumentId,
     ) -> Result<ForexM5Report, MarketError> {
         let y_sym = format!("{}=X", instrument_id.symbol);
-        let bars = self
-            .yahoo
-            .fetch_chart(instrument_id, &y_sym, Interval::M5, "5d")
-            .await?;
+        let (bars, source_label) = match self
+            .twelvedata
+            .fetch_history(instrument_id, Interval::M5, 300)
+            .await
+        {
+            Ok(b) if !b.is_empty() => (b, format!("Twelve Data FX M5 ({})", instrument_id.symbol)),
+            _ => {
+                let yb = self
+                    .yahoo
+                    .fetch_chart(instrument_id, &y_sym, Interval::M5, "5d")
+                    .await?;
+                (yb, format!("Yahoo Finance Public Chart M5 ({y_sym})"))
+            }
+        };
         self.store.upsert_bars(&bars)?;
 
         let pair = if instrument_id.symbol.len() == 6 {
@@ -1100,13 +1429,101 @@ impl MarketPlusEngine {
             .map(|dt| dt.to_rfc3339())
             .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
 
+        let retrieved_ts = chrono::Utc::now().timestamp_millis();
+        if let Some(last_bar) = bars.last() {
+            let fx_digest = market_plus_domain::sha256_hex(
+                format!(
+                    "{}:5m:{}:{}:fx-m5-v2",
+                    instrument_id.canonical_key(),
+                    last_bar.open_ts,
+                    setup.direction
+                )
+                .as_bytes(),
+            );
+            let _ = self.store.log_recommendation(&RecommendationEntry {
+                id: format!("rec-{}", &fx_digest[..16]),
+                signal_id: format!("sig-fx-{}", &fx_digest[..12]),
+                instrument_id: instrument_id.clone(),
+                interval: Interval::M5,
+                provider_id: last_bar.provider_id.clone(),
+                venue: "FX".into(),
+                rule_version: "fx-m5@2.0.0".into(),
+                direction: setup.direction.clone(),
+                score: (setup.confidence * 100.0).round() as i32
+                    * if setup.direction.eq_ignore_ascii_case("Short") {
+                        -1
+                    } else {
+                        1
+                    },
+                entry_low: setup.entry_price,
+                entry_high: setup.entry_price,
+                stop_loss: setup.stop_loss,
+                tp1: setup.take_profit_1,
+                tp2: setup.take_profit_2,
+                horizon: "intraday_m5".into(),
+                issued_as_of_ts: last_bar.open_ts,
+                retrieved_ts,
+                freshness_state: if source_label.starts_with("Twelve") {
+                    "live".into()
+                } else {
+                    "delayed".into()
+                },
+                rationale: setup.reasoning.join(" "),
+            });
+        }
+
         Ok(ForexM5Report {
             instrument_key: instrument_id.canonical_key(),
             as_of,
+            retrieved_ts,
             bars_count: bars.len(),
-            source: format!("Yahoo Finance Public Chart M5 ({y_sym})"),
+            source: source_label,
             setup,
         })
+    }
+
+    pub fn list_recommendations(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+        limit: usize,
+    ) -> Result<Vec<RecommendationWithEval>, MarketError> {
+        self.store.list_recommendations(instrument_id, limit)
+    }
+
+    pub fn evaluate_journal(
+        &self,
+        max_bars_horizon: usize,
+    ) -> Result<JournalTrackRecord, MarketError> {
+        self.store.evaluate_recommendation_journal(max_bars_horizon)
+    }
+
+    pub fn journal_track_record(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+    ) -> Result<JournalTrackRecord, MarketError> {
+        self.store.journal_track_record(instrument_id)
+    }
+
+    pub fn add_manual_position(&self, pos: &ManualPosition) -> Result<(), MarketError> {
+        self.store.add_manual_position(pos)
+    }
+
+    pub fn close_manual_position(
+        &self,
+        position_id: &str,
+        exit_price: f64,
+        exit_ts: i64,
+    ) -> Result<bool, MarketError> {
+        self.store
+            .close_manual_position(position_id, exit_price, exit_ts)
+    }
+
+    pub fn list_manual_positions(&self) -> Result<Vec<ManualPosition>, MarketError> {
+        self.store.list_manual_positions()
+    }
+
+    pub fn prune_retention(&self, retain_days: i64) -> Result<usize, MarketError> {
+        self.store.prune_retention(retain_days)
     }
 }
 
@@ -1118,12 +1535,17 @@ mod tests {
     fn engine_seeds_metadata_and_diagnostics() {
         let engine = MarketPlusEngine::open_in_memory().unwrap();
         let diag = engine.diagnostics_snapshot().unwrap();
-        assert_eq!(diag.migration_version, 3);
+        assert_eq!(diag.migration_version, 4);
         assert!(diag.instrument_count >= 6);
         let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
         assert!(engine
             .get_bars(&bbca, Interval::D1, None, 100)
             .unwrap()
             .is_empty());
+        let bad = engine.set_provider_credential("oanda_v20_api_key", "token_trade_withdraw");
+        assert!(matches!(bad, Err(MarketError::Unauthorized(_))));
+        assert!(engine
+            .set_provider_credential("twelvedata_api_key", "td_readonly_123456")
+            .is_ok());
     }
 }

@@ -1,13 +1,14 @@
 # Market Plus — Feature Inventory and Acceptance Checklist
 
-**Audit Date:** 2026-12-06 (UI/UX Studio Refinement, Symbol Isolation, WCAG Tokens & Release `v1.2.3` on branch `feature/ui-refinement`).  
+**Audit Date:** 2026-12-06 (Real-Data Integrity, Simulation Retirement & Prerelease `v2.0.0-rc.1` on `feature/real-data-sprint`).  
 **Honesty Rule:** Only items backed by verified code and passing tests/builds are marked `[x]`. Items that are partially implemented, blocked by missing external credentials/hardware/ISP filters, or deferred stretch targets remain unchecked `[ ]` with explicit status notes.
 
 ## Summary Verification Matrix
-- **Rust Workspace (`cargo test --workspace`)**: **39 / 39 passed** (unchanged deterministic calculations verified post-UI refactor), `0` clippy warnings (`-D warnings`), `cargo fmt --check` clean.
-- **Desktop Workstation (`apps/desktop`)**: ESLint (`0` errors, `0` warnings), `tsc --noEmit`, Vitest (`3/3`), Vite build, `--mp-border-strong` WCAG `>=3:1` UI borders, `.mp-btn-ghost` header, single primary CTA per screen, `.mp-error-banner` (`Retry` + `<details>`), Playwright E2E (`1440px`/`1280px`/`1024px`), NSIS installer `MarketPlus-v1.2.3-windows-x64-setup.exe` (`4,280,179` bytes, unsigned).
-- **Android KMP (`apps/mobile`)**: Symbol-keyed `MobileUiState` isolation + `UiErrorMapper` + EN/ID parity (`StateTests.kt`), verdict-first Research layout, labeled lenses, equal-height 4-number Trade Plan, `1.3x` font-scale verified on `RRCN3008VYE` (`ADB_FATAL_COUNT=0`), `:androidApp:lintDebug`, signed `:androidApp:assembleRelease` (`versionCode = 123`, `apksigner` v2 verified -> `MarketPlus-v1.2.3-android-arm64.apk`).
-- **UI Audit & Governance**: Complete critique & resolution table in `docs/ui-audit/AUDIT.md` (`U01`–`U10` fixed; `BL-01`/`BL-02` deferred cleanly), before/after visual evidence in `docs/ui-audit/{before,after}/`, tokens & EN/ID glossary in `DESIGN.md`, gate log in `docs/EVIDENCE.md`.
+- **Rust Workspace (`cargo test --workspace`)**: **100% test binaries passing** (`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` `0` warnings/errors), forward-only `0004_recommendation_journal.sql` preserving `v3` data.
+- **Desktop Workstation (`apps/desktop`)**: ESLint (`0` errors, `0` warnings), `tsc --noEmit`, Vitest (`3/3`), Vite build (`market-plus-ui@2.0.0`), Recommendation Journal + Manual Positions + Historical Test + Watchlist + Auto-Refresh Scheduler + `Test Connection`, Playwright E2E (`1440px`/`1024px`), NSIS installer `MarketPlus-v2.0.0-rc.1-windows-x64-setup.exe`.
+- **Android KMP (`apps/mobile`)**: WorkManager `MarketRefreshWorker` (15m Wi-Fi + battery-safe), Android Keystore AES/GCM read-only credential store, Recommendation Journal tab, 7-symbol Research quick-picks, `ADB_FATAL_COUNT=0` across live Wi-Fi & offline Wi-Fi-cut recovery on `RRCN3008VYE`, `:androidApp:lintDebug`, signed `:androidApp:assembleRelease` (`versionCode = 200`, `apksigner` v2 verified -> `MarketPlus-v2.0.0-rc.1-android-arm64.apk`).
+- **Reality Gate & Cross-Checks**: 7 live symbols (`BBCA`, `TLKM`, `LTCUSDT`, `BNBUSDT`, `ETHUSDT`, `USDJPY` M5, `EURUSD` M5) verified in `docs/reality/evidence/reality_gate_summary.json`, `0` failures in `crosscheck_report.json` (`<= 1e-12` indicator parity, `<= 0.21%` Gate/Binance crypto parity, `<= 0.26%` ECB ref FX parity), `35/35` short soak OK (`PARTIAL` for overnight soak); IDX Live Broker Summary & FX Economic Calendar marked `BLOCKED`.
+- **UI Audit & Governance**: Complete critique & resolution table in `docs/ui-audit/AUDIT.md`, real-data audit in `docs/reality/REALITY_MATRIX.md`, ADR-007 in `docs/adr/ADR-007-idx-broker-summary-source.md`, tokens & EN/ID glossary in `DESIGN.md`, gate log in `docs/EVIDENCE.md`.
 
 ## How to use
 For each checkbox record platform, requirement ID, status (verified / partial / missing / blocked / deferred), source path, test ID and evidence. A screen alone is not completion. Verify real data → core → UI → persistence → failure recovery. Preserve existing user changes.
@@ -24,8 +25,8 @@ For each checkbox record platform, requirement ID, status (verified / partial / 
 # Market Plus — Complete Feature Specification (Core, Windows Desktop & Android APK)
 
 > **Scope:** Consolidated feature blueprint synthesized from the attached Market Plus engineering harness and PRD specifications.  
-> **Positioning:** Local-first, open-source multi-asset quantitative research workstation, charting platform, IDX broker-flow (Bandarmology) analyzer, crypto market-maker intelligence suite, and on-device AI research assistant.  
-> **v1 Boundaries:** Analytical decision support and paper-trading automation only (no live real-money broker order routing, no cloud accounts, and bring-your-own-key market-data adapters).
+> **Positioning:** Local-first, open-source multi-asset quantitative research workstation, charting platform, IDX broker-flow analyzer, crypto market-maker intelligence suite, Recommendation Journal, and on-device AI research assistant.  
+> **v2.0.0-rc.1 Boundaries:** Strictly analysis & recommendations only (zero paper trading, zero real-money broker order routing, zero custody, and read-only bring-your-own-key adapters that reject trade/withdraw keys).
 
 ---
 

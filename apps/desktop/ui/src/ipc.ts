@@ -186,16 +186,83 @@ export interface BacktestReport {
   markdown_report: string;
 }
 
-export interface PaperPortfolioSnapshot {
-  simulated: boolean;
-  account_id: string;
-  currency: string;
-  cash: string;
-  equity: string;
-  realized_pnl: string;
-  gross_exposure: string;
-  kill_switch_active: boolean;
-  positions: Array<{ instrument_id: InstrumentId; qty: string; avg_cost: string }>;
+export interface RecommendationEntry {
+  id: string;
+  signal_id: string;
+  instrument_id: InstrumentId;
+  interval: string;
+  provider_id: string;
+  venue: string;
+  rule_version: string;
+  direction: string;
+  score: number;
+  entry_low: number;
+  entry_high: number;
+  stop_loss: number;
+  tp1: number;
+  tp2: number;
+  horizon: string;
+  issued_as_of_ts: number;
+  retrieved_ts: number;
+  freshness_state: string;
+  rationale: string;
+}
+
+export interface RecommendationEval {
+  rec_id: string;
+  status: 'open' | 'tp1_hit' | 'tp2_hit' | 'stop_hit' | 'expired' | 'no_trade' | string;
+  same_candle_ambiguous: boolean;
+  realized_r: number | null;
+  evaluated_price: number | null;
+  evaluated_bar_ts: number | null;
+  evaluated_at_ts: number;
+  rule_note: string;
+}
+
+export interface RecommendationWithEval {
+  entry: RecommendationEntry;
+  eval: RecommendationEval | null;
+}
+
+export interface JournalTrackRecord {
+  total_logged: number;
+  evaluated_count: number;
+  open_count: number;
+  wins: number;
+  losses: number;
+  expired_count: number;
+  no_trade_count: number;
+  hit_rate_pct: number | null;
+  expectancy_r: number | null;
+}
+
+export interface ManualPosition {
+  id: string;
+  instrument_id: InstrumentId;
+  side: string;
+  entry_price: number;
+  qty: number;
+  entry_ts: number;
+  exit_price: number | null;
+  exit_ts: number | null;
+  notes: string;
+  status: string;
+}
+
+export interface IdxSessionStatus {
+  wib_date: string;
+  wib_time: string;
+  timezone: string;
+  is_trading_day: boolean;
+  session_state: string;
+  holiday_name: string | null;
+}
+
+export interface IdxMarketStatus {
+  session: IdxSessionStatus;
+  lot_size: number;
+  broker_summary_available: boolean;
+  broker_summary_status: string;
 }
 
 export interface OllamaHealth {
@@ -367,24 +434,32 @@ export const api = {
     call<Signal>('evaluate_signal', { instrumentKey, interval }),
   runBacktest: (instrumentKey: string, interval: string) =>
     call<BacktestReport>('run_backtest', { instrumentKey, interval }),
-  paperSubmit: (idempotencyKey: string, instrumentKey: string, side: string, qty: string, price: string) =>
-    call<{ id: string; status: string; rejection_reason: string | null }>('paper_submit', {
-      idempotencyKey,
-      instrumentKey,
-      side,
-      qty,
-      price,
-    }),
-  paperPortfolio: () => call<PaperPortfolioSnapshot>('paper_portfolio'),
-  paperKillSwitch: (active: boolean) => call<boolean>('paper_kill_switch', { active }),
+  listRecommendations: (instrumentKey?: string, limit = 50) =>
+    call<RecommendationWithEval[]>('list_recommendations', { instrumentKey, limit }),
+  evaluateJournal: (maxBars = 120) =>
+    call<JournalTrackRecord>('evaluate_journal', { maxBars }),
+  journalTrackRecord: (instrumentKey?: string) =>
+    call<JournalTrackRecord>('journal_track_record', { instrumentKey }),
+  addManualPosition: (instrumentKey: string, side: string, entryPrice: number, qty: number, notes: string) =>
+    call<string>('add_manual_position', { instrumentKey, side, entryPrice, qty, notes }),
+  closeManualPosition: (positionId: string, exitPrice: number) =>
+    call<boolean>('close_manual_position', { positionId, exitPrice }),
+  listManualPositions: () => call<ManualPosition[]>('list_manual_positions'),
   ollamaHealth: () => call<OllamaHealth>('ollama_health'),
   explainGrounded: (instrumentKey: string, interval: string, query: string, language: string) =>
     call<GroundedExplanation>('explain_grounded', { instrumentKey, interval, query, language }),
   exportAnalystReport: (format: string, signal: Signal, explanation: GroundedExplanation, datasetHash: string) =>
     call<string>('export_analyst_report', { format, signal, explanation, datasetHash }),
   providerStatuses: () => call<ProviderStatus[]>('provider_statuses'),
+  testProviderConnection: (providerId: string) =>
+    call<ProviderStatus>('test_provider_connection', { providerId }),
   setProviderCredential: (keyName: string, value: string) =>
     call<void>('set_provider_credential', { keyName, value }),
+  listWatchlist: () => call<string[]>('list_watchlist'),
+  upsertWatchlist: (instrumentKey: string, sortOrder = 0) =>
+    call<void>('upsert_watchlist', { instrumentKey, sortOrder }),
+  pruneRetention: (retainDays = 365) => call<number>('prune_retention', { retainDays }),
+  idxMarketStatus: () => call<IdxMarketStatus>('idx_market_status'),
   diagnosticsSnapshot: () => call<DiagnosticsSnapshot>('diagnostics_snapshot'),
   exportEncryptedBundle: (passphrase: string) => call<unknown>('export_encrypted_bundle', { passphrase }),
   createAlertRule: (instrumentKey: string, conditionType: string, threshold: number) =>
@@ -405,6 +480,7 @@ export interface EquityResearchReport {
   symbol: string;
   instrument_key: string;
   as_of_date: string;
+  retrieved_ts: number;
   bars_count: number;
   latest_open: number;
   latest_high: number;
@@ -414,6 +490,8 @@ export interface EquityResearchReport {
   price_source: string;
   fundamentals_period_end: string;
   fundamentals_source: string;
+  idx_session_status?: IdxSessionStatus | null;
+  corporate_actions_count?: number;
   shares_outstanding: number | null;
   market_cap_idr: number | null;
   ratios: FundamentalSnapshot['ratios'];
@@ -454,13 +532,16 @@ export interface EquityResearchReport {
 export interface CryptoMicrostructureAnalysis {
   symbol: string;
   as_of: string;
+  retrieved_ts: number;
+  spot_provider: string;
+  spot_venue: string;
   spot_price: number;
   mark_price: number | null;
   trade_count: number;
   buy_aggressor_volume: number;
   sell_aggressor_volume: number;
-  cvd_net: number;
-  cvd_notional_usdt: number;
+  cvd_net: number | null;
+  cvd_notional_usdt: number | null;
   cvd_bias: string;
   best_bid: number;
   best_ask: number;
@@ -475,12 +556,15 @@ export interface CryptoMicrostructureAnalysis {
   val_price: number;
   derivatives_venue: string | null;
   derivatives_contract: string | null;
+  derivatives_status: string;
   open_interest: number | null;
   oi_delta_pct: number | null;
   funding_rate_pct: number | null;
   lsr_account: number | null;
   lsr_taker: number | null;
   top_lsr_size: number | null;
+  long_liq_usd: number | null;
+  short_liq_usd: number | null;
   wyckoff_phase: string;
   market_maker_regime: string;
   accumulation_zone: {
@@ -515,6 +599,7 @@ export interface CryptoMicrostructureAnalysis {
 export interface ForexM5Report {
   instrument_key: string;
   as_of: string;
+  retrieved_ts: number;
   bars_count: number;
   source: string;
   setup: {
@@ -532,7 +617,10 @@ export interface ForexM5Report {
     tp2_pips: number;
     risk_reward_1: number;
     risk_reward_2: number;
-    estimated_spread_pips: number;
+    pip_size: number;
+    volume_kind: string;
+    observed_spread_pips: number | null;
+    historical_test_spread_assumption_pips: number;
     ema9: number | null;
     ema20: number | null;
     ema50: number | null;

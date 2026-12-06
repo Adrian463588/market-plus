@@ -7,8 +7,9 @@ use hmac::Hmac;
 use market_plus_domain::{
     sha256_hex, AssetClass, Bar, BrokerFlowRecord, CorporateAction, Drawing, DrawingAnchor,
     EvidenceItem, Filing, FinancialFact, IndexMembership, Instrument, InstrumentId, Interval,
-    InvestorType, LedgerEntry, MarketError, NewsDocument, OrderSide, PaperFill, PaperOrder,
-    PaperOrderStatus, ProviderStatus, SentimentRecord, Signal, SignalDirection, VolumeKind,
+    InvestorType, LedgerEntry, MarketError, NewsDocument, OrderBookSnapshot, OrderSide, PaperFill,
+    PaperOrder, PaperOrderStatus, ProviderStatus, SentimentRecord, Signal, SignalDirection,
+    VolumeKind,
 };
 use pbkdf2::pbkdf2;
 use rand::RngCore;
@@ -24,6 +25,7 @@ use std::sync::{Arc, Mutex};
 const MIGRATION_0001: &str = include_str!("../../../migrations/0001_initial_schema.sql");
 const MIGRATION_0002: &str = include_str!("../../../migrations/0002_fts5_evidence.sql");
 const MIGRATION_0003: &str = include_str!("../../../migrations/0003_immutable_signal_triggers.sql");
+const MIGRATION_0004: &str = include_str!("../../../migrations/0004_recommendation_journal.sql");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlertRule {
@@ -34,6 +36,74 @@ pub struct AlertRule {
     pub active: bool,
     pub last_triggered_ts: Option<i64>,
     pub created_ts: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecommendationEntry {
+    pub id: String,
+    pub signal_id: String,
+    pub instrument_id: InstrumentId,
+    pub interval: Interval,
+    pub provider_id: String,
+    pub venue: String,
+    pub rule_version: String,
+    pub direction: String,
+    pub score: i32,
+    pub entry_low: f64,
+    pub entry_high: f64,
+    pub stop_loss: f64,
+    pub tp1: f64,
+    pub tp2: f64,
+    pub horizon: String,
+    pub issued_as_of_ts: i64,
+    pub retrieved_ts: i64,
+    pub freshness_state: String,
+    pub rationale: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecommendationEvalRecord {
+    pub rec_id: String,
+    pub status: String,
+    pub same_candle_ambiguous: bool,
+    pub realized_r: Option<f64>,
+    pub evaluated_price: Option<f64>,
+    pub evaluated_bar_ts: Option<i64>,
+    pub evaluated_at_ts: i64,
+    pub rule_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecommendationWithEval {
+    pub entry: RecommendationEntry,
+    pub eval: Option<RecommendationEvalRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JournalTrackRecord {
+    pub total_logged: usize,
+    pub evaluated_count: usize,
+    pub open_count: usize,
+    pub wins: usize,
+    pub losses: usize,
+    pub expired_count: usize,
+    pub no_trade_count: usize,
+    pub hit_rate_pct: Option<f64>,
+    pub expectancy_r: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManualPosition {
+    pub id: String,
+    pub instrument_id: InstrumentId,
+    pub side: String,
+    pub entry_price: f64,
+    pub qty: f64,
+    pub entry_ts: i64,
+    pub exit_price: Option<f64>,
+    pub exit_ts: Option<i64>,
+    pub notes: String,
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -115,6 +185,7 @@ impl SqliteResearchStore {
             (1, "0001_initial_schema", MIGRATION_0001),
             (2, "0002_fts5_evidence", MIGRATION_0002),
             (3, "0003_immutable_signal_triggers", MIGRATION_0003),
+            (4, "0004_recommendation_journal", MIGRATION_0004),
         ];
 
         for (ver, name, sql) in migrations {
@@ -589,6 +660,48 @@ impl SqliteResearchStore {
         Ok(())
     }
 
+    pub fn query_corporate_actions(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<Vec<CorporateAction>, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, action_type, effective_ts, available_ts, ratio, cash_amount, source
+                 FROM corporate_action
+                 WHERE instrument_id = ?1
+                 ORDER BY effective_ts DESC",
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut rows = stmt
+            .query(params![instrument_id.canonical_key()])
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut out = Vec::new();
+        while let Some(r) = rows
+            .next()
+            .map_err(|e| MarketError::Internal(e.to_string()))?
+        {
+            out.push(CorporateAction {
+                id: r.get(0).map_err(|e| MarketError::Internal(e.to_string()))?,
+                instrument_id: instrument_id.clone(),
+                action_type: r.get(1).map_err(|e| MarketError::Internal(e.to_string()))?,
+                effective_ts: r.get(2).map_err(|e| MarketError::Internal(e.to_string()))?,
+                available_ts: r.get(3).map_err(|e| MarketError::Internal(e.to_string()))?,
+                ratio: Decimal::from_str(&r.get::<_, String>(4).unwrap_or_else(|_| "1".into()))
+                    .unwrap_or(Decimal::ONE),
+                cash_amount: Decimal::from_str(
+                    &r.get::<_, String>(5).unwrap_or_else(|_| "0".into()),
+                )
+                .unwrap_or(Decimal::ZERO),
+                source: r.get(6).map_err(|e| MarketError::Internal(e.to_string()))?,
+            });
+        }
+        Ok(out)
+    }
+
     pub fn upsert_index_membership(&self, m: &IndexMembership) -> Result<(), MarketError> {
         let conn = self
             .conn
@@ -883,6 +996,82 @@ impl SqliteResearchStore {
             });
         }
         Ok(out)
+    }
+
+    pub fn save_orderbook_snapshot(
+        &self,
+        session_id: &str,
+        snap: &OrderBookSnapshot,
+    ) -> Result<usize, MarketError> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut count = 0usize;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT OR REPLACE INTO orderbook_event
+                     (venue, instrument_id, sequence, session_id, side, price, quantity, event_ts, received_ts, is_snapshot)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1)",
+                )
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+            let key = snap.instrument_id.canonical_key();
+            for lvl in snap.bids.iter().take(25) {
+                stmt.execute(params![
+                    snap.provider_id,
+                    key,
+                    snap.sequence as i64,
+                    session_id,
+                    "bid",
+                    lvl.price.to_string(),
+                    lvl.quantity.to_string(),
+                    snap.event_ts,
+                    snap.received_ts
+                ])
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+                count += 1;
+            }
+            for lvl in snap.asks.iter().take(25) {
+                stmt.execute(params![
+                    snap.provider_id,
+                    key,
+                    snap.sequence as i64,
+                    session_id,
+                    "ask",
+                    lvl.price.to_string(),
+                    lvl.quantity.to_string(),
+                    snap.event_ts,
+                    snap.received_ts
+                ])
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+                count += 1;
+            }
+        }
+        tx.commit()
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(count)
+    }
+
+    pub fn count_orderbook_events(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<usize, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let cnt: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM orderbook_event WHERE instrument_id = ?1",
+                params![instrument_id.canonical_key()],
+                |r| r.get(0),
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(cnt.max(0) as usize)
     }
 
     pub fn upsert_document_and_sentiment(
@@ -1575,6 +1764,460 @@ impl SqliteResearchStore {
         .map_err(|e| MarketError::Internal(e.to_string()))?;
         Ok(())
     }
+
+    pub fn log_recommendation(&self, rec: &RecommendationEntry) -> Result<(), MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        conn.execute(
+            "INSERT OR IGNORE INTO recommendation_log
+             (id, signal_id, instrument_id, interval, provider_id, venue, rule_version, direction, score, entry_low, entry_high, stop_loss, tp1, tp2, horizon, issued_as_of_ts, retrieved_ts, freshness_state, rationale)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+            params![
+                rec.id,
+                rec.signal_id,
+                rec.instrument_id.canonical_key(),
+                rec.interval.as_str(),
+                rec.provider_id,
+                rec.venue,
+                rec.rule_version,
+                rec.direction,
+                rec.score,
+                rec.entry_low,
+                rec.entry_high,
+                rec.stop_loss,
+                rec.tp1,
+                rec.tp2,
+                rec.horizon,
+                rec.issued_as_of_ts,
+                rec.retrieved_ts,
+                rec.freshness_state,
+                rec.rationale
+            ],
+        )
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn list_recommendations(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+        limit: usize,
+    ) -> Result<Vec<RecommendationWithEval>, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let base_sql = "SELECT l.id, l.signal_id, l.instrument_id, l.interval, l.provider_id, l.venue, l.rule_version, l.direction, l.score, l.entry_low, l.entry_high, l.stop_loss, l.tp1, l.tp2, l.horizon, l.issued_as_of_ts, l.retrieved_ts, l.freshness_state, l.rationale,
+                               e.status, e.same_candle_ambiguous, e.realized_r, e.evaluated_price, e.evaluated_bar_ts, e.evaluated_at_ts, e.rule_note
+                        FROM recommendation_log l
+                        LEFT JOIN recommendation_eval e ON l.id = e.rec_id";
+        let sql = if instrument_id.is_some() {
+            format!(
+                "{base_sql} WHERE l.instrument_id = ?1 ORDER BY l.issued_as_of_ts DESC LIMIT ?2"
+            )
+        } else {
+            format!("{base_sql} ORDER BY l.issued_as_of_ts DESC LIMIT ?1")
+        };
+        let mut stmt = conn
+            .prepare(&sql)
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let lim = limit.clamp(1, 500) as i64;
+        let mut rows = if let Some(iid) = instrument_id {
+            stmt.query(params![iid.canonical_key(), lim])
+        } else {
+            stmt.query(params![lim])
+        }
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+
+        let mut out = Vec::new();
+        while let Some(r) = rows
+            .next()
+            .map_err(|e| MarketError::Internal(e.to_string()))?
+        {
+            let iid_str: String = r.get(2).map_err(|e| MarketError::Internal(e.to_string()))?;
+            let iv_str: String = r.get(3).map_err(|e| MarketError::Internal(e.to_string()))?;
+            let id: String = r.get(0).map_err(|e| MarketError::Internal(e.to_string()))?;
+            let eval_status: Option<String> = r.get(19).ok().flatten();
+            let eval = eval_status.map(|status| RecommendationEvalRecord {
+                rec_id: id.clone(),
+                status,
+                same_candle_ambiguous: r.get::<_, Option<i64>>(20).ok().flatten().unwrap_or(0) != 0,
+                realized_r: r.get(21).ok().flatten(),
+                evaluated_price: r.get(22).ok().flatten(),
+                evaluated_bar_ts: r.get(23).ok().flatten(),
+                evaluated_at_ts: r.get::<_, Option<i64>>(24).ok().flatten().unwrap_or(0),
+                rule_note: r
+                    .get::<_, Option<String>>(25)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default(),
+            });
+            out.push(RecommendationWithEval {
+                entry: RecommendationEntry {
+                    id,
+                    signal_id: r.get(1).unwrap_or_default(),
+                    instrument_id: InstrumentId::parse_canonical(&iid_str)?,
+                    interval: parse_interval(&iv_str)?,
+                    provider_id: r.get(4).unwrap_or_default(),
+                    venue: r.get(5).unwrap_or_default(),
+                    rule_version: r.get(6).unwrap_or_default(),
+                    direction: r.get(7).unwrap_or_default(),
+                    score: r.get(8).unwrap_or(0),
+                    entry_low: r.get(9).unwrap_or(0.0),
+                    entry_high: r.get(10).unwrap_or(0.0),
+                    stop_loss: r.get(11).unwrap_or(0.0),
+                    tp1: r.get(12).unwrap_or(0.0),
+                    tp2: r.get(13).unwrap_or(0.0),
+                    horizon: r.get(14).unwrap_or_default(),
+                    issued_as_of_ts: r.get(15).unwrap_or(0),
+                    retrieved_ts: r.get(16).unwrap_or(0),
+                    freshness_state: r.get(17).unwrap_or_default(),
+                    rationale: r.get(18).unwrap_or_default(),
+                },
+                eval,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn evaluate_recommendation_journal(
+        &self,
+        max_bars_horizon: usize,
+    ) -> Result<JournalTrackRecord, MarketError> {
+        let recs = self.list_recommendations(None, 500)?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let mut bar_stmt = conn
+            .prepare(
+                "SELECT open_ts, high, low, close FROM bar
+                 WHERE instrument_id = ?1 AND interval = ?2 AND open_ts > ?3 AND is_final = 1
+                 ORDER BY open_ts ASC LIMIT ?4",
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+
+        for row in recs {
+            let rec = row.entry;
+            let dir_lower = rec.direction.to_lowercase();
+            let is_bull = dir_lower == "buy" || dir_lower == "long";
+            let is_bear = dir_lower == "sell" || dir_lower == "short";
+            if !is_bull && !is_bear {
+                conn.execute(
+                    "INSERT OR REPLACE INTO recommendation_eval
+                     (rec_id, status, same_candle_ambiguous, realized_r, evaluated_price, evaluated_bar_ts, evaluated_at_ts, rule_note)
+                     VALUES (?1, 'no_trade', 0, NULL, NULL, NULL, ?2, 'Neutral / Hold / No Trade logged without active directional levels.')",
+                    params![rec.id, now],
+                )
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+                continue;
+            }
+
+            let entry_mid = (rec.entry_low + rec.entry_high) / 2.0;
+            let risk = (entry_mid - rec.stop_loss).abs().max(1e-9);
+            let rr1 = ((rec.tp1 - entry_mid).abs() / risk * 100.0).round() / 100.0;
+            let rr2 = ((rec.tp2 - entry_mid).abs() / risk * 100.0).round() / 100.0;
+
+            let mut bars_iter = bar_stmt
+                .query(params![
+                    rec.instrument_id.canonical_key(),
+                    rec.interval.as_str(),
+                    rec.issued_as_of_ts,
+                    max_bars_horizon.max(1) as i64
+                ])
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+
+            let mut bars_seen = 0usize;
+            let mut last_close = entry_mid;
+            let mut last_ts: Option<i64> = None;
+            let mut status = "open".to_string();
+            let mut ambiguous = false;
+            let mut realized_r: Option<f64> = None;
+            let mut eval_px: Option<f64> = None;
+            let mut eval_ts: Option<i64> = None;
+            let mut note = "Awaiting subsequent closed bars.".to_string();
+            let mut tp1_reached_earlier = false;
+
+            while let Some(br) = bars_iter
+                .next()
+                .map_err(|e| MarketError::Internal(e.to_string()))?
+            {
+                bars_seen += 1;
+                let ts: i64 = br.get(0).unwrap_or(0);
+                let hi: f64 = br
+                    .get::<_, String>(1)
+                    .unwrap_or_default()
+                    .parse()
+                    .unwrap_or(0.0);
+                let lo: f64 = br
+                    .get::<_, String>(2)
+                    .unwrap_or_default()
+                    .parse()
+                    .unwrap_or(0.0);
+                let cl: f64 = br
+                    .get::<_, String>(3)
+                    .unwrap_or_default()
+                    .parse()
+                    .unwrap_or(0.0);
+                last_close = cl;
+                last_ts = Some(ts);
+
+                let (sl_hit, t1_hit, t2_hit) = if is_bull {
+                    (lo <= rec.stop_loss, hi >= rec.tp1, hi >= rec.tp2)
+                } else {
+                    (hi >= rec.stop_loss, lo <= rec.tp1, lo <= rec.tp2)
+                };
+
+                if !tp1_reached_earlier && sl_hit && (t1_hit || t2_hit) {
+                    status = "stop_hit".into();
+                    ambiguous = true;
+                    realized_r = Some(-1.0);
+                    eval_px = Some(rec.stop_loss);
+                    eval_ts = Some(ts);
+                    note = "Conservative rule: same candle touched both stop-loss and target; recorded as stop_hit (-1.00R).".into();
+                    break;
+                }
+                if !tp1_reached_earlier && sl_hit {
+                    status = "stop_hit".into();
+                    realized_r = Some(-1.0);
+                    eval_px = Some(rec.stop_loss);
+                    eval_ts = Some(ts);
+                    note = "Stop-loss level reached on subsequent closed bar (-1.00R).".into();
+                    break;
+                }
+                if t2_hit {
+                    status = "target_2_hit".into();
+                    realized_r = Some(rr2);
+                    eval_px = Some(rec.tp2);
+                    eval_ts = Some(ts);
+                    note = format!("Target 2 reached on subsequent closed bar (+{rr2:.2}R).");
+                    break;
+                }
+                if t1_hit && !tp1_reached_earlier {
+                    tp1_reached_earlier = true;
+                    status = "target_1_hit".into();
+                    realized_r = Some(rr1);
+                    eval_px = Some(rec.tp1);
+                    eval_ts = Some(ts);
+                    note = format!("Target 1 reached (+{rr1:.2}R); tracking toward Target 2.");
+                } else if tp1_reached_earlier && sl_hit {
+                    // TP1 was already cleanly hit on an earlier bar; keep target_1_hit win
+                    break;
+                }
+            }
+
+            if status == "open" && bars_seen >= max_bars_horizon.max(1) {
+                status = "expired".into();
+                let raw_r = if is_bull {
+                    (last_close - entry_mid) / risk
+                } else {
+                    (entry_mid - last_close) / risk
+                };
+                realized_r = Some((raw_r * 100.0).round() / 100.0);
+                eval_px = Some(last_close);
+                eval_ts = last_ts;
+                note = format!("Expired after {bars_seen} closed bars without hitting SL or TP1.");
+            }
+
+            conn.execute(
+                "INSERT OR REPLACE INTO recommendation_eval
+                 (rec_id, status, same_candle_ambiguous, realized_r, evaluated_price, evaluated_bar_ts, evaluated_at_ts, rule_note)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    rec.id,
+                    status,
+                    if ambiguous { 1 } else { 0 },
+                    realized_r,
+                    eval_px,
+                    eval_ts,
+                    now,
+                    note
+                ],
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        }
+        drop(bar_stmt);
+        drop(conn);
+        self.journal_track_record(None)
+    }
+
+    pub fn journal_track_record(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+    ) -> Result<JournalTrackRecord, MarketError> {
+        let recs = self.list_recommendations(instrument_id, 500)?;
+        let total_logged = recs.len();
+        let mut wins = 0usize;
+        let mut losses = 0usize;
+        let mut expired_count = 0usize;
+        let mut no_trade_count = 0usize;
+        let mut open_count = 0usize;
+        let mut r_samples = Vec::new();
+
+        for row in recs {
+            let st = row
+                .eval
+                .as_ref()
+                .map(|e| e.status.as_str())
+                .unwrap_or("open");
+            match st {
+                "target_1_hit" | "target_2_hit" => {
+                    wins += 1;
+                    if let Some(r) = row.eval.as_ref().and_then(|e| e.realized_r) {
+                        r_samples.push(r);
+                    }
+                }
+                "stop_hit" => {
+                    losses += 1;
+                    if let Some(r) = row.eval.as_ref().and_then(|e| e.realized_r) {
+                        r_samples.push(r);
+                    }
+                }
+                "expired" => {
+                    expired_count += 1;
+                    if let Some(r) = row.eval.as_ref().and_then(|e| e.realized_r) {
+                        r_samples.push(r);
+                    }
+                }
+                "no_trade" => no_trade_count += 1,
+                _ => open_count += 1,
+            }
+        }
+        let evaluated_count = wins + losses;
+        let hit_rate_pct = (evaluated_count > 0)
+            .then(|| ((wins as f64 / evaluated_count as f64) * 1000.0).round() / 10.0);
+        let expectancy_r = (!r_samples.is_empty()).then(|| {
+            let mean = r_samples.iter().sum::<f64>() / r_samples.len() as f64;
+            (mean * 100.0).round() / 100.0
+        });
+        Ok(JournalTrackRecord {
+            total_logged,
+            evaluated_count,
+            open_count,
+            wins,
+            losses,
+            expired_count,
+            no_trade_count,
+            hit_rate_pct,
+            expectancy_r,
+        })
+    }
+
+    pub fn add_manual_position(&self, pos: &ManualPosition) -> Result<(), MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        conn.execute(
+            "INSERT OR REPLACE INTO manual_position
+             (id, instrument_id, side, entry_price, qty, entry_ts, exit_price, exit_ts, notes, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                pos.id,
+                pos.instrument_id.canonical_key(),
+                pos.side,
+                pos.entry_price,
+                pos.qty,
+                pos.entry_ts,
+                pos.exit_price,
+                pos.exit_ts,
+                pos.notes,
+                pos.status
+            ],
+        )
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn close_manual_position(
+        &self,
+        position_id: &str,
+        exit_price: f64,
+        exit_ts: i64,
+    ) -> Result<bool, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let n = conn
+            .execute(
+                "UPDATE manual_position SET exit_price = ?2, exit_ts = ?3, status = 'closed' WHERE id = ?1",
+                params![position_id, exit_price, exit_ts],
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(n > 0)
+    }
+
+    pub fn list_manual_positions(&self) -> Result<Vec<ManualPosition>, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, instrument_id, side, entry_price, qty, entry_ts, exit_price, exit_ts, notes, status
+                 FROM manual_position ORDER BY entry_ts DESC",
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut rows = stmt
+            .query([])
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut out = Vec::new();
+        while let Some(r) = rows
+            .next()
+            .map_err(|e| MarketError::Internal(e.to_string()))?
+        {
+            let iid_str: String = r.get(1).map_err(|e| MarketError::Internal(e.to_string()))?;
+            out.push(ManualPosition {
+                id: r.get(0).unwrap_or_default(),
+                instrument_id: InstrumentId::parse_canonical(&iid_str)?,
+                side: r.get(2).unwrap_or_default(),
+                entry_price: r.get(3).unwrap_or(0.0),
+                qty: r.get(4).unwrap_or(0.0),
+                entry_ts: r.get(5).unwrap_or(0),
+                exit_price: r.get(6).ok().flatten(),
+                exit_ts: r.get(7).ok().flatten(),
+                notes: r.get(8).unwrap_or_default(),
+                status: r.get(9).unwrap_or_else(|_| "open".into()),
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn prune_retention(&self, retain_days: i64) -> Result<usize, MarketError> {
+        let cutoff_ms = chrono::Utc::now().timestamp_millis() - retain_days.max(7) * 86_400_000;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let d_ob = conn
+            .execute(
+                "DELETE FROM orderbook_event WHERE received_ts < ?1",
+                params![cutoff_ms],
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        // Immutable recommendation_log and signal rows are never deleted by retention pruning.
+        Ok(d_ob)
+    }
+
+    pub fn attempt_recommendation_mutation_for_test(
+        &self,
+        rec_id: &str,
+    ) -> Result<(), MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        conn.execute(
+            "UPDATE recommendation_log SET score = 99 WHERE id = ?1",
+            params![rec_id],
+        )
+        .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(())
+    }
 }
 
 fn parse_interval(s: &str) -> Result<Interval, MarketError> {
@@ -1612,7 +2255,7 @@ mod tests {
     #[test]
     fn migration_and_as_of_revision_invariant() {
         let store = SqliteResearchStore::open_in_memory().unwrap();
-        assert_eq!(store.migration_version().unwrap(), 3);
+        assert_eq!(store.migration_version().unwrap(), 4);
 
         let inst = sample_instrument();
         store.upsert_instrument(&inst).unwrap();
@@ -1740,7 +2383,7 @@ mod tests {
 
         store.backup_to(&backup_path).unwrap();
         let restored = SqliteResearchStore::open_file(&backup_path).unwrap();
-        assert_eq!(restored.migration_version().unwrap(), 3);
+        assert_eq!(restored.migration_version().unwrap(), 4);
     }
 
     #[test]
@@ -1798,5 +2441,139 @@ mod tests {
             .last_triggered_ts
             .is_some());
         assert!(store.delete_alert_rule("al-1").unwrap());
+    }
+
+    #[test]
+    fn orderbook_snapshot_persists_forward_only() {
+        let store = SqliteResearchStore::open_in_memory().unwrap();
+        let inst = sample_instrument();
+        store.upsert_instrument(&inst).unwrap();
+        let snap = OrderBookSnapshot {
+            instrument_id: inst.id.clone(),
+            provider_id: "gate_spot".into(),
+            sequence: 9001,
+            event_ts: 1_796_500_000_000,
+            received_ts: 1_796_500_000_100,
+            bids: vec![market_plus_domain::BookLevel {
+                price: Decimal::from(6100),
+                quantity: Decimal::from(10),
+            }],
+            asks: vec![market_plus_domain::BookLevel {
+                price: Decimal::from(6125),
+                quantity: Decimal::from(8),
+            }],
+        };
+        let n = store.save_orderbook_snapshot("sess-1", &snap).unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(store.count_orderbook_events(&inst.id).unwrap(), 2);
+    }
+
+    #[test]
+    fn journal_conservative_ambiguity_track_record_and_manual_positions() {
+        let store = SqliteResearchStore::open_in_memory().unwrap();
+        let inst = sample_instrument();
+        store.upsert_instrument(&inst).unwrap();
+
+        let rec_ambig = RecommendationEntry {
+            id: "rec-ambig".into(),
+            signal_id: "sig-a".into(),
+            instrument_id: inst.id.clone(),
+            interval: Interval::D1,
+            provider_id: "yahoo_public".into(),
+            venue: "IDX".into(),
+            rule_version: "ma_alignment_v1@2.0.0".into(),
+            direction: "Buy".into(),
+            score: 55,
+            entry_low: 6000.0,
+            entry_high: 6000.0,
+            stop_loss: 5800.0,
+            tp1: 6300.0,
+            tp2: 6600.0,
+            horizon: "swing_5d".into(),
+            issued_as_of_ts: 1_000_000,
+            retrieved_ts: 1_000_100,
+            freshness_state: "delayed".into(),
+            rationale: "Setup test".into(),
+        };
+        store.log_recommendation(&rec_ambig).unwrap();
+        assert!(store
+            .attempt_recommendation_mutation_for_test("rec-ambig")
+            .is_err());
+
+        // Single subsequent candle hits BOTH stop_loss (5750 <= 5800) AND tp1 (6350 >= 6300)
+        store
+            .upsert_bars(&[Bar {
+                instrument_id: inst.id.clone(),
+                interval: Interval::D1,
+                open_ts: 2_000_000,
+                close_ts: 88_400_000,
+                open: Decimal::from(6000),
+                high: Decimal::from(6350),
+                low: Decimal::from(5750),
+                close: Decimal::from(6100),
+                volume: Decimal::from(100_000),
+                volume_kind: VolumeKind::ExchangeVolume,
+                provider_id: "yahoo_public".into(),
+                revision: 1,
+                is_final: true,
+                received_ts: 88_500_000,
+            }])
+            .unwrap();
+
+        let tr = store.evaluate_recommendation_journal(5).unwrap();
+        assert_eq!(tr.losses, 1);
+        assert_eq!(tr.wins, 0);
+        assert_eq!(tr.hit_rate_pct, Some(0.0));
+        assert_eq!(tr.expectancy_r, Some(-1.0));
+        let listed = store.list_recommendations(Some(&inst.id), 10).unwrap();
+        assert!(listed[0].eval.as_ref().unwrap().same_candle_ambiguous);
+        assert_eq!(listed[0].eval.as_ref().unwrap().status, "stop_hit");
+
+        store
+            .add_manual_position(&ManualPosition {
+                id: "mp-1".into(),
+                instrument_id: inst.id.clone(),
+                side: "buy".into(),
+                entry_price: 6000.0,
+                qty: 100.0,
+                entry_ts: 2_000_000,
+                exit_price: None,
+                exit_ts: None,
+                notes: "Manual note".into(),
+                status: "open".into(),
+            })
+            .unwrap();
+        assert!(store
+            .close_manual_position("mp-1", 6250.0, 3_000_000)
+            .unwrap());
+        let positions = store.list_manual_positions().unwrap();
+        assert_eq!(positions[0].status, "closed");
+        assert_eq!(positions[0].exit_price, Some(6250.0));
+    }
+
+    #[test]
+    fn v3_to_v4_migration_preserves_existing_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("legacy_v3.sqlite");
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(MIGRATION_0001).unwrap();
+            conn.execute_batch(MIGRATION_0002).unwrap();
+            conn.execute_batch(MIGRATION_0003).unwrap();
+            conn.execute_batch(
+                "INSERT INTO instrument (id, venue, symbol, asset_class, currency, name, tick_size, lot_size, timezone, active)
+                 VALUES ('IDX:BBCA:equity:IDR','IDX','BBCA','equity','IDR','BCA','25','100','Asia/Jakarta',1);
+                 INSERT INTO bar (instrument_id, interval, open_ts, provider_id, revision, close_ts, open, high, low, close, volume, volume_kind, is_final, received_ts)
+                 VALUES ('IDX:BBCA:equity:IDR','1d',1700000000000,'yahoo_public',1,1700086399999,'6000','6100','5975','6100','1000','exchange_volume',1,1700086400000);
+                 INSERT INTO schema_migrations (version, name, applied_ts) VALUES (1,'0001',1),(2,'0002',1),(3,'0003',1);",
+            )
+            .unwrap();
+        }
+        let upgraded = SqliteResearchStore::open_file(&db_path).unwrap();
+        assert_eq!(upgraded.migration_version().unwrap(), 4);
+        let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
+        let bars = upgraded.query_bars(&bbca, Interval::D1, None, 10).unwrap();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].close, Decimal::from(6100));
     }
 }

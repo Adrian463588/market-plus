@@ -1,0 +1,91 @@
+{
+  "equities": [
+    {
+      "symbol": "BBCA",
+      "engine_close": 6100.0,
+      "independent_yahoo_close": 6100.0,
+      "relative_diff": 0.0,
+      "idx_tick_size": 25.0,
+      "indicator_max_delta": 0.0,
+      "deltas": {
+        "sma7": 0.0,
+        "sma20": 0.0,
+        "sma30": 0.0,
+        "sma50": 0.0,
+        "rsi14": 0.0,
+        "macd_signal": 0.0
+      }
+    },
+    {
+      "symbol": "TLKM",
+      "engine_close": 2120.0,
+      "independent_yahoo_close": 2120.0,
+      "relative_diff": 0.0,
+      "idx_tick_size": 10.0,
+      "indicator_max_delta": 0.0,
+      "deltas": {
+        "sma7": 0.0,
+        "sma20": 0.0,
+        "sma30": 0.0,
+        "sma50": 0.0,
+        "rsi14": 0.0,
+        "macd_signal": 0.0
+      }
+    }
+  ],
+  "crypto": [
+    {
+      "symbol": "LTCUSDT",
+      "spot_provider": "binance_public",
+      "spot_price": 32.96,
+      "independent_gate_close": 33.07,
+      "relative_diff": 0.003326277592984561,
+      "trade_count": 500,
+      "cvd_net": 37.362,
+      "indicator_max_delta": 7.105427357601002e-14
+    },
+    {
+      "symbol": "BNBUSDT",
+      "spot_provider": "binance_public",
+      "spot_price": 443.19,
+      "independent_gate_close": 444.2,
+      "relative_diff": 0.002273750562809525,
+      "trade_count": 500,
+      "cvd_net": 25.049,
+      "indicator_max_delta": 2.2737367544323206e-13
+    },
+    {
+      "symbol": "ETHUSDT",
+      "spot_provider": "binance_public",
+      "spot_price": 1409.13,
+      "independent_gate_close": 1415.11,
+      "relative_diff": 0.004225819900926282,
+      "trade_count": 500,
+      "cvd_net": 244.707,
+      "indicator_max_delta": 1.5916157281026244e-12
+    }
+  ],
+  "forex": [
+    {
+      "symbol": "USDJPY",
+      "source": "Yahoo Finance Public Chart M5 (USDJPY=X)",
+      "last_close": 160.706,
+      "independent_ecb_ref": 161.05,
+      "relative_diff": 0.0021359826140951413,
+      "pip_size": 0.01,
+      "volume_kind": "unavailable",
+      "observed_spread_pips": null
+    },
+    {
+      "symbol": "EURUSD",
+      "source": "Yahoo Finance Public Chart M5 (EURUSD=X)",
+      "last_close": 1.08295,
+      "independent_ecb_ref": 1.0801,
+      "relative_diff": 0.0026386445699472447,
+      "pip_size": 0.0001,
+      "volume_kind": "unavailable",
+      "observed_spread_pips": null
+    }
+  ],
+  "failures": []
+}
