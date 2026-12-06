@@ -13,8 +13,8 @@ Market Plus `v2.3.0` (`versionCode 230` on Android) delivers native launcher bra
 
 ## Included Release Artifacts (`dist/release/`)
 - `MarketPlus-v2.3.0-windows-x64-setup.exe` (`4,697,064` bytes / `4.48 MiB`) — Windows NSIS installer (unsigned; SHA-256 `b5d76e202ac5199324c89559d76deb1ca4d7e2bb871f25b36b5c887cbb1106cf`; verified installed launch outside repo & SQLite restart persistence).
-- `MarketPlus-v2.3.0-android-arm64.apk` (`36,353,362` bytes / `34.67 MiB`, `versionCode 230`) — Android `arm64-v8a` release APK (APK Signature Scheme v2 verified; SHA-256 `474f264d0ec6861987f46c43bd4af9d9eef680756688a414e7d44fc2a807101`; verified same-signature upgrade from `v2.2.0` on physical `RRCN3008VYE` with `ADB_FATAL_COUNT=0`).
-- `sbom.spdx.json` (`211,041` bytes, `984` SPDX packages including Cargo, npm, and Gradle release dependencies; SHA-256 `9834da37cc861987f46c43bd4af9d9eef680756688a414e7d44fc2a8a76af04c2`).
+- `MarketPlus-v2.3.0-android-arm64.apk` (`36,353,362` bytes / `34.67 MiB`, `versionCode 230`) — Android `arm64-v8a` release APK (APK Signature Scheme v2 verified; SHA-256 `474f264d0ec6861987f46c43bd4af9d9eef680756688a414e57d44fc2a807101`; verified same-signature upgrade from `v2.2.0` on physical `RRCN3008VYE` with `ADB_FATAL_COUNT=0`).
+- `sbom.spdx.json` (`211,041` bytes, `984` SPDX packages including Cargo, npm, and Gradle release dependencies; SHA-256 `9834da37cc86f8b97415666c482fd71257a79867386e63e5abec8a8a76af04c2`).
 - `SHA256SUMS.txt` (`289` bytes; SHA-256 `08b71231adb6791d2786a2350e705cc251d027e6c4393fc359bb8996b6c27264`).
 
 ## Honest Known Limitations & Status Disclosures (`v2.3.0`)
