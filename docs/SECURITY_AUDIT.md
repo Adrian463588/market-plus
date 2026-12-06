@@ -12,7 +12,7 @@ Audited on `2026-12-06` against `ADR-006` and `QUALITY.md`.
 | File import bounds & extension check | `IdxAdapter::read_authorized_file` in `crates/market-data` | **PASS** — rejects `> 25 MB` and non-`.csv`/`.json` files |
 | Immutable signal audit triggers | `migrations/0003_immutable_signal_triggers.sql` + `signal_audit_log_is_immutable_and_alert_rules_persist` | **PASS** — SQLite `BEFORE UPDATE`/`BEFORE DELETE` triggers block signal mutation |
 | Supply chain SBOM | Generated SPDX 2.3 SBOM from `Cargo.lock` & `package-lock.json` | **887 packages** cataloged in `dist/release/sbom.spdx.json` |
-| Signing & advisory audit caveats | `apksigner verify` on Android APK (`versionCode 101`); Windows Authenticode check; `cargo-audit` check | Android APK v2 **VERIFIED**; Windows EXE **UNSIGNED** (no commercial cert); `cargo-audit` CLI not installed locally (blocker noted) |
+| Signing & advisory audit caveats | `apksigner verify` on Android APK (`versionCode 102`); Windows Authenticode check; `cargo-audit` check | Android APK v2 **VERIFIED**; Windows EXE **UNSIGNED** (no commercial cert); `cargo-audit` CLI not installed locally (blocker noted) |
 
 ## Remaining Security / Release Gates
 1. **Windows Authenticode Code Signing**: Commercial EV/OV certificate required before public Windows distribution.

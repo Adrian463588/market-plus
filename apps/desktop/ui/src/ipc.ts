@@ -300,7 +300,7 @@ export function isTauriRuntime(): boolean {
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauriRuntime()) {
-    throw new Error(`Tauri IPC unavailable in standalone browser preview for '${cmd}'. Launch Market Plus desktop app.`);
+    throw new Error('Open the Market Plus desktop app to run this action.');
   }
   return invoke<T>(cmd, args);
 }

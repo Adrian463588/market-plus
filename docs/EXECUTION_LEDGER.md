@@ -43,9 +43,9 @@ Author: Adrian Syah Abidin.
 | R21 | P1 | 9 | PARTIAL (Local artifacts verified; GitHub release BLOCKED) | `README.md`, `dist/release/` | `SHA256SUMS.txt`, `sbom.spdx.json` | `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md` |
 
 ## Release Candidate Artifacts (`dist/release/`)
-- `MarketPlus-v1.0.0-windows-x64-setup.exe` (`4,191,004` bytes): SHA-256 `3a3ade069333970cad23fdec58da5589943c5b249d7051a4c09fab1050e5ec48` (unsigned NSIS installer)
-- `MarketPlus-v1.0.0-android-arm64.apk` (`25,116,840` bytes, `versionCode 101`): SHA-256 `fe6cc35ecfbc5347686b86cc8bccf0f96f76c39ee91b15a4c1ab5c763b2886d5` (v2-signed arm64-v8a APK)
-- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `dee2fcc91113d976f3eed9955cdec5c092e5facb371f0c62a94611df6869b0c3`)
+- `MarketPlus-v1.0.0-windows-x64-setup.exe` (`4,190,063` bytes): SHA-256 `ea3188ee0760529f1d3639e6589e0530a259eb2031115958e0c56beb0512524e` (unsigned NSIS installer)
+- `MarketPlus-v1.0.0-android-arm64.apk` (`25,133,224` bytes, `versionCode 102`): SHA-256 `a0f7ed23abdd5b535cd81dcef5646c2d7aa60c2bfae02d784a697cb1bc12bf6b` (v2-signed arm64-v8a APK)
+- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `d9e6fbf5c96365eb8a0c633ab44701b3a5ee5701a7e8ac2443bcf5b364e624fc`)
 
 ## Active External Blockers (Recorded Truthfully)
 1. **GitHub CLI authentication (`gh auth status`)**: Stored token for `Adrian463588` in keyring is invalid. User must run `gh auth refresh -h github.com`, confirm repository visibility (`private` vs `public`), confirm code license (Apache-2.0 candidate), and authorize `gh repo create` / `gh release create v1.0.0`.

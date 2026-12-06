@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } catch (t: Throwable) {
                         withContext(Dispatchers.Main) {
-                            state = state.copy(errorMessage = "Rust FFI init error: ${t.message}")
+                            state = state.copy(errorMessage = "Unable to open local workspace: ${t.message}")
                         }
                     }
                 }
@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
                                         signal = sig?.let {
                                             MobileSignal(it.instrumentKey, it.direction, it.score, it.strategyVersion, it.invalidationPrice, it.freshness, it.reason)
                                         },
-                                        statusMessage = "Loaded ${fetched.size} authorized bars."
+                                        statusMessage = "Updated · ${fetched.size} price bars loaded"
                                     )
                                 }
                             } catch (t: Throwable) {
@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
                                             evidenceIds = exp.evidenceIds,
                                             risks = exp.risks,
                                             abstain = exp.abstain,
-                                            runtimeMode = if (state.liteRtReady) "LiteRT-LM" else "Deterministic Grounded"
+                                            runtimeMode = if (state.liteRtReady) "On-device model" else "Offline summary"
                                         )
                                     )
                                 }
@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                                 eng.submitPaperOrder("mob-${System.currentTimeMillis()}", state.selectedKey, "buy", qty, px)
                                 val port = eng.paperPortfolioJson()
                                 withContext(Dispatchers.Main) {
-                                    state = state.copy(portfolioJson = port, statusMessage = "Simulated paper order submitted.")
+                                    state = state.copy(portfolioJson = port, statusMessage = "Paper order recorded.")
                                 }
                             } catch (t: Throwable) {
                                 withContext(Dispatchers.Main) {

@@ -12,7 +12,7 @@ class MobileParityTest {
     fun bilingualLabelsAndSimulatedBannerPresent() {
         assertEquals("Markets", MobileStrings.tabLabel(MobileNavTab.Markets, AppLocale.EN))
         assertEquals("Pasar", MobileStrings.tabLabel(MobileNavTab.Markets, AppLocale.ID))
-        assertTrue(MobileStrings.simulatedBanner(AppLocale.EN).contains("SIMULATED"))
-        assertTrue(MobileStrings.simulatedBanner(AppLocale.ID).contains("SIMULASI"))
+        assertTrue(MobileStrings.simulatedBanner(AppLocale.EN).contains("no real money"))
+        assertTrue(MobileStrings.simulatedBanner(AppLocale.ID).contains("tanpa uang riil"))
     }
 }

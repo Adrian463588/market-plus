@@ -1,5 +1,6 @@
 :root,
 [data-theme='light'] {
+  color-scheme: light;
   --mp-bg: #F7F8FC;
   --mp-surface: #FFFFFF;
   --mp-surface-alt: #F1F4FA;
@@ -21,6 +22,7 @@
 }
 
 [data-theme='dark'] {
+  color-scheme: dark;
   --mp-bg: #111827;
   --mp-surface: #1B2535;
   --mp-surface-alt: #222E42;
@@ -142,7 +144,7 @@ a:focus-visible {
   cursor: pointer;
   text-align: left;
   font-weight: 500;
-  transition: background 150ms ease, color 150ms ease;
+  transition: border-color 120ms ease, color 120ms ease;
 }
 
 .mp-nav-btn:hover {
@@ -240,7 +242,7 @@ a:focus-visible {
   cursor: pointer;
   font-weight: 600;
   font-size: 13px;
-  transition: background 150ms ease;
+  transition: border-color 120ms ease, color 120ms ease;
 }
 
 .mp-btn:hover {
@@ -302,4 +304,44 @@ a:focus-visible {
 
 .mp-muted {
   color: var(--mp-muted);
+}
+
+.mp-kpi-strip {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .mp-kpi-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mp-kpi-card {
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-border);
+  border-left: 3px solid var(--mp-accent);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.mp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mp-muted);
+}
+
+.mp-empty {
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--mp-surface-alt);
+  color: var(--mp-muted);
+  font-size: 13px;
 }

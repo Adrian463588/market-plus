@@ -1,5 +1,6 @@
 package com.adriansyahabidin.marketplus.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -11,17 +12,77 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.adriansyahabidin.marketplus.shared.*
+import java.text.NumberFormat
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+
+private fun formatCurrencyAmount(raw: String): String {
+    val d = raw.toDoubleOrNull() ?: return raw
+    return NumberFormat.getNumberInstance(Locale.US).apply {
+        maximumFractionDigits = 2
+    }.format(d)
+}
+
+@Composable
+private fun TabIcon(tab: MobileNavTab, tint: Color) {
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 3.2f, cap = StrokeCap.Round)
+        when (tab) {
+            MobileNavTab.Markets -> {
+                val p = Path().apply {
+                    moveTo(w * 0.14f, h * 0.72f)
+                    lineTo(w * 0.38f, h * 0.45f)
+                    lineTo(w * 0.60f, h * 0.58f)
+                    lineTo(w * 0.86f, h * 0.26f)
+                }
+                drawPath(p, color = tint, style = stroke)
+            }
+            MobileNavTab.Chart -> {
+                drawLine(tint, Offset(w * 0.32f, h * 0.18f), Offset(w * 0.32f, h * 0.82f), strokeWidth = 2.6f)
+                drawRect(tint, Offset(w * 0.22f, h * 0.36f), Size(w * 0.20f, h * 0.28f))
+                drawLine(tint, Offset(w * 0.68f, h * 0.14f), Offset(w * 0.68f, h * 0.78f), strokeWidth = 2.6f)
+                drawRect(tint, Offset(w * 0.58f, h * 0.28f), Size(w * 0.20f, h * 0.32f))
+            }
+            MobileNavTab.Research -> {
+                drawCircle(tint, radius = w * 0.28f, center = Offset(w * 0.44f, h * 0.44f), style = stroke)
+                drawLine(tint, Offset(w * 0.64f, h * 0.64f), Offset(w * 0.84f, h * 0.84f), strokeWidth = 3.4f, cap = StrokeCap.Round)
+            }
+            MobileNavTab.Portfolio -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.16f, h * 0.24f),
+                    size = Size(w * 0.68f, h * 0.54f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                    style = stroke
+                )
+                drawLine(tint, Offset(w * 0.16f, h * 0.44f), Offset(w * 0.84f, h * 0.44f), strokeWidth = 2.6f)
+            }
+            MobileNavTab.Settings -> {
+                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.5f, h * 0.5f), style = stroke)
+                drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.25f), strokeWidth = 3f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.5f, h * 0.75f), Offset(w * 0.5f, h * 0.86f), strokeWidth = 3f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(h * 0.14f, h * 0.5f), Offset(h * 0.25f, h * 0.5f), strokeWidth = 3f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(h * 0.75f, h * 0.5f), Offset(h * 0.86f, h * 0.5f), strokeWidth = 3f, cap = StrokeCap.Round)
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +101,7 @@ fun MarketPlusMobileApp(
     var showChartSheet by remember { mutableStateOf(false) }
     var passphrase by remember { mutableStateOf("market-plus-sync") }
     var exportedJson by remember { mutableStateOf("") }
+    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
@@ -72,7 +134,7 @@ fun MarketPlusMobileApp(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "SIMULATED",
+                            text = "Paper Mode",
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
@@ -85,20 +147,16 @@ fun MarketPlusMobileApp(
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 MobileNavTab.entries.forEach { tab ->
                     val label = MobileStrings.tabLabel(tab, state.locale)
+                    val selected = state.tab == tab
+                    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     NavigationBarItem(
-                        selected = state.tab == tab,
+                        selected = selected,
                         onClick = { onSelectTab(tab) },
-                        icon = {
-                            Text(
-                                text = label.take(2).uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
+                        icon = { TabIcon(tab = tab, tint = tint) },
                         label = { Text(label) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = "Navigate to $label" }
+                            .semantics { contentDescription = "Open $label tab" }
                     )
                 }
             }
@@ -113,7 +171,10 @@ fun MarketPlusMobileApp(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             state.errorMessage?.let { err ->
-                Card(colors = CardDefaults.cardColors(containerColor = MarketPlusPalette.PastelRose)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MarketPlusPalette.PastelRose),
+                    border = BorderStroke(1.dp, MarketPlusPalette.LightDown)
+                ) {
                     Text(
                         text = err,
                         color = MarketPlusPalette.LightDown,
@@ -124,7 +185,10 @@ fun MarketPlusMobileApp(
             }
 
             state.statusMessage?.let { msg ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    border = cardBorder
+                ) {
                     Text(
                         text = msg,
                         modifier = Modifier.padding(12.dp),
@@ -139,7 +203,7 @@ fun MarketPlusMobileApp(
                         onClick = onRefreshFeed,
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                     ) {
-                        Text(if (state.loading) "Refreshing..." else "Refresh Authorized Public Feed")
+                        Text(if (state.loading) "Updating Prices..." else "Refresh Prices")
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.instruments, key = { it.canonicalKey }) { inst ->
@@ -152,6 +216,7 @@ fun MarketPlusMobileApp(
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
                                 ),
+                                border = cardBorder,
                                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
                             ) {
                                 Row(
@@ -161,9 +226,17 @@ fun MarketPlusMobileApp(
                                 ) {
                                     Column {
                                         Text(inst.symbol, fontWeight = FontWeight.Bold)
-                                        Text("${inst.venue} · ${inst.timezone}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            "${inst.venue} · ${inst.timezone}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
-                                    Text(inst.assetClass.uppercase(), style = MaterialTheme.typography.labelMedium)
+                                    Text(
+                                        inst.assetClass.replaceFirstChar { it.uppercase() },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
                         }
@@ -185,14 +258,15 @@ fun MarketPlusMobileApp(
                             onClick = { showChartSheet = true },
                             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("Tools & OHLCV")
+                            Text("Price Table")
                         }
                     }
                     if (state.bars.isEmpty()) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder) {
                             Text(
-                                text = "No bars cached yet. Tap Refresh for public Crypto/FX or import an encrypted desktop bundle in Settings.",
-                                modifier = Modifier.padding(16.dp)
+                                text = "No price history saved yet. Tap Refresh to load crypto or FX prices, or import a backup in Settings.",
+                                modifier = Modifier.padding(16.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
@@ -205,29 +279,46 @@ fun MarketPlusMobileApp(
                 }
 
                 MobileNavTab.Research -> {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorder
+                    ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Deterministic Signal", fontWeight = FontWeight.Bold)
+                            Text("Signal Summary", fontWeight = FontWeight.Bold)
                             val sig = state.signal
                             if (sig == null) {
-                                Text("Fetch or load cached bars to compute deterministic factor signal.")
+                                Text(
+                                    "Refresh prices first to view trend score, invalidation price, and supporting factors.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             } else {
-                                Text("${sig.direction.uppercase()} (${sig.score}) · ${sig.strategyVersion}", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${sig.direction.uppercase()} · Score ${sig.score}",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                                 Text(sig.reason, style = MaterialTheme.typography.bodySmall)
                                 sig.invalidationPrice?.let {
-                                    Text("Invalidation: $it", color = MarketPlusPalette.LightDown, style = MaterialTheme.typography.bodySmall)
+                                    Text("Invalidation level: $it", color = MarketPlusPalette.LightDown, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
                     }
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorder
+                    ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("On-Device AI Research Assistant (Advisory)", fontWeight = FontWeight.Bold)
+                            Text("Research Assistant", fontWeight = FontWeight.Bold)
                             Text(
-                                "Device RAM: %.1f GB · LiteRT-LM: %s".format(
-                                    state.deviceRamGb,
-                                    if (state.liteRtReady) "Ready" else "Grounded Deterministic Fallback"
-                                ),
+                                if (state.liteRtReady) {
+                                    "On-device assistant ready (%.1f GB device memory)".format(state.deviceRamGb)
+                                } else {
+                                    "Offline summary mode · Explains signals from verified local numbers"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -235,75 +326,115 @@ fun MarketPlusMobileApp(
                                 onClick = onExplainAi,
                                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text("Generate Grounded Explanation")
+                                Text("Explain Signal")
                             }
                             state.explanation?.let { exp ->
                                 if (exp.abstain) {
-                                    Text("ABSTAINED: Insufficient verified evidence.", color = MarketPlusPalette.LightDown, fontWeight = FontWeight.Bold)
+                                    Text("Insufficient verified data to summarize.", color = MarketPlusPalette.LightDown, fontWeight = FontWeight.Bold)
                                 }
                                 Text(exp.thesis, style = MaterialTheme.typography.bodyMedium)
-                                Text("Citations: ${exp.evidenceIds.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                                Text("Sources: ${exp.evidenceIds.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
 
                 MobileNavTab.Portfolio -> {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                        border = cardBorder
+                    ) {
                         Text(
                             text = MobileStrings.simulatedBanner(state.locale),
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val formattedSummary = remember(state.portfolioJson) {
-                                runCatching {
-                                    val obj = org.json.JSONObject(state.portfolioJson)
-                                    val ccy = obj.optString("currency", "IDR")
-                                    "Cash: ${obj.optString("cash", "0")} $ccy  ·  Equity: ${obj.optString("equity", "0")} $ccy  ·  Realized PnL: ${obj.optString("realized_pnl", "0")} $ccy"
-                                }.getOrElse { "Simulated paper ledger ready." }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorder
+                    ) {
+                        val (cashFmt, equityFmt, pnlFmt, ccyLabel) = remember(state.portfolioJson) {
+                            runCatching {
+                                val obj = org.json.JSONObject(state.portfolioJson)
+                                val ccy = obj.optString("currency", "IDR")
+                                listOf(
+                                    formatCurrencyAmount(obj.optString("cash", "100000000")),
+                                    formatCurrencyAmount(obj.optString("equity", "100000000")),
+                                    formatCurrencyAmount(obj.optString("realized_pnl", "0")),
+                                    ccy
+                                )
+                            }.getOrElse { listOf("100,000,000", "100,000,000", "0", "IDR") }
+                        }
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Cash ($ccyLabel)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(cashFmt, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Column {
+                                    Text("Equity ($ccyLabel)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(equityFmt, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Column {
+                                    Text("Realized PnL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(pnlFmt, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
-                            Text(formattedSummary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Button(
                                 onClick = onSubmitPaperBuy,
                                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text("Submit Simulated Paper Order")
+                                Text("Place Paper Order")
                             }
                             OutlinedButton(
                                 onClick = { onToggleKillSwitch(!state.killSwitchActive) },
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text(if (state.killSwitchActive) "Reset SIMULATED Kill Switch" else "Activate SIMULATED Kill Switch")
+                                Text(if (state.killSwitchActive) "Resume Paper Trading" else "Pause Paper Trading")
                             }
                         }
                     }
                 }
 
                 MobileNavTab.Settings -> {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = cardBorder
+                    ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = onToggleTheme, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
                                     Text(if (state.darkTheme) "Light Theme" else "Dark Theme")
                                 }
                                 OutlinedButton(onClick = onToggleLocale, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
-                                    Text("Lang: ${state.locale.name}")
+                                    Text("Language: ${state.locale.name}")
                                 }
                             }
                             OutlinedTextField(
                                 value = passphrase,
                                 onValueChange = { passphrase = it },
-                                label = { Text("Encrypted Sync Passphrase") },
+                                label = { Text("Backup Passphrase") },
                                 modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                "Protects watchlists and chart notes. API keys are never included.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Button(
                                 onClick = { exportedJson = onExportEncrypted(passphrase) },
                                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text("Export Encrypted Bundle (Zero Secrets)")
+                                Text("Export Encrypted Backup")
                             }
                             if (exportedJson.isNotEmpty()) {
                                 Text(exportedJson.take(240) + "...", style = MaterialTheme.typography.bodySmall)
@@ -318,10 +449,10 @@ fun MarketPlusMobileApp(
     if (showChartSheet) {
         ModalBottomSheet(onDismissRequest = { showChartSheet = false }) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Accessible OHLCV Summary (Latest 8 Bars)", fontWeight = FontWeight.Bold)
+                Text("Recent Prices (Latest 8 Bars)", fontWeight = FontWeight.Bold)
                 state.bars.takeLast(8).reversed().forEach { b ->
                     Text(
-                        text = "O %.2f  H %.2f  L %.2f  C %.2f  (%s)".format(b.open, b.high, b.low, b.close, b.volumeKind),
+                        text = "O %.2f  H %.2f  L %.2f  C %.2f".format(b.open, b.high, b.low, b.close),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -347,6 +478,7 @@ fun TouchCandlestickCanvas(
     Surface(
         modifier = modifier.semantics { contentDescription = "Interactive touch candlestick chart with ${bars.size} bars" },
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shape = RoundedCornerShape(12.dp)
     ) {
         Canvas(
@@ -368,7 +500,6 @@ fun TouchCandlestickCanvas(
             val range = (maxHigh - minLow).coerceAtLeast(1e-6)
             val stepX = size.width / slice.size.coerceAtLeast(1)
 
-            // Grid lines
             for (g in 1..3) {
                 val gy = size.height * (g / 4f)
                 drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)

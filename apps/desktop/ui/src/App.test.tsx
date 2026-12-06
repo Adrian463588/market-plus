@@ -4,16 +4,16 @@ import '@testing-library/jest-dom/vitest';
 import App from './App';
 
 describe('Market Plus Desktop UI', () => {
-  it('renders workstation navigation, simulated badge, and i18n/theme toggles', () => {
+  it('renders workstation navigation, paper mode badge, and language/theme toggles', () => {
     render(<App />);
     expect(screen.getByText('Market Plus')).toBeInTheDocument();
-    expect(screen.getByText('SIMULATED ONLY')).toBeInTheDocument();
-    expect(screen.getByText('Evidence & Signal Inspector')).toBeInTheDocument();
+    expect(screen.getByText('Paper Mode')).toBeInTheDocument();
+    expect(screen.getByText('Signal Inspector')).toBeInTheDocument();
 
     const langBtn = screen.getByRole('button', { name: 'EN' });
     fireEvent.click(langBtn);
     expect(screen.getByRole('button', { name: 'ID' })).toBeInTheDocument();
-    expect(screen.getByText('Inspektur Bukti & Sinyal')).toBeInTheDocument();
+    expect(screen.getByText('Inspektur Sinyal')).toBeInTheDocument();
   });
 
   it('opens keyboard shortcuts modal and switches tabs cleanly', () => {
@@ -24,9 +24,9 @@ describe('Market Plus Desktop UI', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
-    expect(screen.getByText(/Alert Rules & Signal Triggers/i)).toBeInTheDocument();
+    expect(screen.getByText(/Price & Signal Alerts/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Paper Portfolio' }));
-    expect(screen.getByText(/SIMULATED RESEARCH & PAPER TRADING ONLY/i)).toBeInTheDocument();
+    expect(screen.getByText(/Paper Trading Only/i)).toBeInTheDocument();
   });
 });
