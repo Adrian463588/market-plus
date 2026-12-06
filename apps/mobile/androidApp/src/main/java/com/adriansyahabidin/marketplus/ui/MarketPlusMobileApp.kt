@@ -569,8 +569,15 @@ fun MarketPlusMobileApp(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text(
-                                                cachedQuote?.let { "%.2f".format(it.price) }
-                                                    ?: inst.assetClass.replaceFirstChar { it.uppercase() },
+                                                cachedQuote?.let { q ->
+                                                    val fmt = when {
+                                                        q.price >= 1000.0 -> "%,.2f"
+                                                        q.price >= 1.0 -> "%.2f"
+                                                        q.price >= 0.01 -> "%.4f"
+                                                        else -> "%.5f"
+                                                    }
+                                                    fmt.format(q.price)
+                                                } ?: inst.assetClass.replaceFirstChar { it.uppercase() },
                                                 style = MarketPlusTokens.tabular(MaterialTheme.typography.labelMedium),
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.primary

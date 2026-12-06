@@ -2,6 +2,20 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [2.2.0] - 2026-12-06 (Harness-v2 Alignment, Analysis Consistency & Cross-Platform UI Polish)
+### Added & Changed
+- **Guardrails & Architecture (`scripts/no-mock-guard.sh`, `.github/workflows/ci.yml`, `docs/audit-results.md`, `docs/adr/ADR-008-chart-engine-and-harness-v2-alignment.md`)**:
+  - Wired `bash scripts/no-mock-guard.sh` into all 3 CI jobs (`rust`, `desktop-ui`, `android`) and recorded the full 30-item audit (`00-AUDIT.md`) + live endpoint probe (`PASS=18 FAIL=0`).
+- **Core Indicators, Causal Pattern Exclusivity & Strategy Consistency (`crates/indicators`, `crates/patterns`, `crates/strategy`, `crates/flow`, `crates/application`, `crates/ffi`)**:
+  - Exported `"macd_line"`, `"stoch_k"`, and `"stoch_d"` (`stochastic(bars, 14, 3)?`) in `compute_bundle`; unified `StrategySpec::default()` (`fast_ma: 20, mid_ma: 30, slow_ma: 45`).
+  - Added forward-only causal pattern-family mutual exclusion within 15-bar rolling windows (`resolve_conflicting_window_patterns`) preserving zero-repaint prefix invariance.
+  - Added `round_for_instrument` tick rounding + `round_dp(4).normalize()` on invalidation levels, explicit `Score ±X/100 (Weak|Moderate|Strong)`, `TP1 < 1.0R` downgrade to `Hold / Watch Levels` (`is_watch_only: true`, `warnings`), Wyckoff vs Spot CVD divergence notes, and bounded-concurrency `fetch_batch_quotes` across Tauri IPC and UniFFI.
+- **Desktop Terminal Polish (`apps/desktop/ui`)**:
+  - Default `MA20 / MA30 / MA45` overlays, optional `Stoch(14,3)` pane, cross-timeframe drawing loading (`listDrawings(instrumentKey)`), single-key shortcuts (`T`, `H`, `F`, `R`), `Show Plan` dashed entry/stop/target overlay, live batch Watchlist & Markets row quotes, single `DataStateChip`, collapsible `More / Labs` nav + Settings feature flags (`labs.backtest`, `labs.sentiment`, `labs.paperTrading: OFF`), and `ANALYSIS-SPEC §6` right Inspector ordering.
+- **Android UI Polish (`apps/mobile`)**:
+  - Deleted hardcoded 7-chip Research symbol picker (`D-02`); added tappable TopBar symbol switcher (`<SYMBOL> ▾ · Switch`) + global `SymbolSearchSheet`, single `DataStateChip`, adaptive-decimal batch row quotes on `Markets`, cross-timeframe `listDrawingsJson(key, null)` + `Plan` toggle on `Chart`, `MA20 / MA30 / MA45` defaults, and `ANALYSIS-SPEC §6` Research cards.
+- **Verification**: `no-mock-guard: PASS`, `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, full `cargo test --workspace`, `LIVE_REALITY_GATE=1` (`20/20`, `0` failures), ESLint/tsc/Vitest (`4/4`)/Playwright E2E (`1440px` & `1024px`), native Windows launch (`1456x939`), Windows NSIS (`4,415,941` bytes), and signed Android `v2.2.0` (`versionCode 220`, `27,561,327` bytes) verified on physical `RRCN3008VYE` (`XRPUSDT 1h -> 4h -> relaunch` trendline persistence `2 -> 2`, `D-02` verified, `AUDJPY` zero bleed, `ADB_FATAL_COUNT=0`).
+
 ## [2.1.0-rc.1] - 2026-12-06 (Daily Driver & Interactive Charting Overhaul)
 ### Added & Improved
 - **Dynamic Global Symbol Search & Authoritative Switching (`crates/market-data`, `crates/application`, `crates/ffi`, `apps/desktop/src-tauri`)**:

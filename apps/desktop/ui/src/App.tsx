@@ -1040,14 +1040,6 @@ export function App() {
               <div className="mp-skeleton" style={{ width: '85%' }} />
             </div>
           )}
-          {cachedStaleMsg && (
-            <div role="status" className="mp-card" style={{ background: 'var(--mp-surface-alt)', borderLeft: '4px solid var(--mp-warning)', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '13px' }}>{cachedStaleMsg}</span>
-              <button className="mp-btn" onClick={handleRefreshFeed} disabled={loading}>
-                {t.fetchLive}
-              </button>
-            </div>
-          )}
           {statusMsg && (
             <div role="status" className="mp-card" style={{ background: 'var(--mp-pastel-blue)', padding: '10px 14px' }}>
               {statusMsg}
@@ -2359,7 +2351,12 @@ export function App() {
                         <div className="mp-label">2. {signal.direction === 'hold' || signal.direction === 'abstain' ? 'Watch Levels' : 'Plan'}</div>
                         <div><strong>Summary:</strong> {signal.reason}</div>
                         {signal.invalidation_price && (
-                          <div className="mp-down">Invalidation: {signal.invalidation_price}</div>
+                          <div className="mp-down">
+                            Invalidation:{' '}
+                            {Number.isFinite(Number(signal.invalidation_price))
+                              ? Number(signal.invalidation_price).toLocaleString(undefined, { maximumFractionDigits: 4 })
+                              : signal.invalidation_price}
+                          </div>
                         )}
                       </div>
                       <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>

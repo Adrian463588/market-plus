@@ -12,14 +12,14 @@
 
 ## Download Market Plus
 
-> **Pre-Release Status (`v2.1.0-rc.1` — GitHub `https://github.com/Adrian463588/market-plus`):**
-> **Daily Driver & Interactive Charting Release**: Transforms Windows Desktop and Android into chart-first research terminals featuring dynamic provider-backed Global Symbol Search (`Binance Spot exchangeInfo`, `Yahoo Finance search`, dynamic FX pairs), `30m` interval & independent historical range (`1D..All`), live quotes (`LIVE`/`DELAYED`), monotonic request-sequence race prevention across rapid symbol switches, and **all 10 interactive TradingView drawing tools** (`Trendline`, `H-Line`, `V-Line`, `Ray`, `Parallel Channel`, `Rectangle`, `Fib Retracement`, `Brush`, `Note`, `Measure`) with world-coordinate `{ts, price}` SQLite persistence across restarts. Verified across 20 live symbols (`BBCA`, `BMRI`, `BBRI`, `BBNI`, `TLKM`, `IHSG`, `XRPUSDT`, `SOLUSDT`, `TRXUSDT`, `DOGEUSDT`, `BTCUSDT`, `ETHUSDT`, `LTCUSDT`, `BNBUSDT`, `AUDJPY`, `USDJPY`, `EURUSD`, `GBPUSD`, `AUDUSD`, `USDIDR`), native Windows executable capture (`windows_native_terminal.png`), and physical Samsung `RRCN3008VYE` device verification (`ADB_FATAL_COUNT=0`).
+> **Release Status (`v2.2.0` — GitHub `https://github.com/Adrian463588/market-plus`):**
+> **Harness-v2 Alignment Release**: Unifies chart overlays on **MA20 / MA30 / MA45** + **Stoch(14,3)** + `macd_line`, enforces causal pattern-family mutual exclusion, adds instrument tick-rounding + `TP1 >= 1.0R` Hold/Watch downgrade (`is_watch_only`) + Wyckoff/CVD divergence context, loads drawings across all timeframes (`1m..1M`), adds `T/H/F/R` drawing shortcuts & `Show Plan` dashed overlay, populates live batch Watchlist/Markets row quotes, compacts status into one `DataStateChip`, organizes secondary tools under `More / Labs` (`labs.paperTrading: OFF`), and removes Android's fixed Research symbol chips in favor of global TopBar symbol search (`SymbolSearchSheet`). Verified across 20 live symbols (`0` failures), Playwright E2E (`1440px`/`1024px`), native Windows executable capture (`windows_native_terminal.png`), and physical Samsung `RRCN3008VYE` (`ADB_FATAL_COUNT=0`).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v2.1.0-rc.1-windows-x64-setup.exe` (NSIS, 4.19 MiB / `4,392,458` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `9f045bc4b431bbd7a884fdb066d01d4e39cd1fba3590c33f893ddd349ec55d8f` |
-| **Android** | `MarketPlus-v2.1.0-rc.1-android-arm64.apk` (26.07 MiB / `27,331,951` bytes, `versionCode 210`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `160e103624767237a8d42b899d24f47922a83bf6eb3bdbb2963b18028592abea` |
-| **Manifests** | `SHA256SUMS.txt` (`302` bytes) · `sbom.spdx.json` (`160,649` bytes) | — | Generated from built binaries & lockfiles (`887` SPDX packages · SHA-256: `6b6aef4704e5a89e09100a096c9c733f9dca19ebfa9625e32c040c4f8b148949`) |
+| **Windows** | `MarketPlus-v2.2.0-windows-x64-setup.exe` (NSIS, 4.21 MiB / `4,415,941` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `c2a909cf02f76255b9fab4a217e8ffab3284e523c4c30d79c40a5f14968c31b3` |
+| **Android** | `MarketPlus-v2.2.0-android-arm64.apk` (26.28 MiB / `27,561,327` bytes, `versionCode 220`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `c8ff314c8aaf73c846eebc3160a951a61b7ea60effee50d6588892abd511e938` |
+| **Manifests** | `SHA256SUMS.txt` (`295` bytes) · `sbom.spdx.json` (`160,639` bytes) | — | Generated from built binaries & lockfiles (`887` SPDX packages · SHA-256: `c443d0d347cc393df5a18788b0b869ae369fe5e46fea711dc4a909eaac533c77`) |
 
 ---
 
@@ -37,10 +37,10 @@ Market Plus unifies IDX equities, global cryptocurrencies, and reference FX rese
 
 Actual runtime captures from the built desktop UI bundle (`tests/e2e/desktop-ui.mjs`) and the signed Android release APK running on physical Android hardware (`RRCN3008VYE`):
 
-| Native Windows Chart-First Terminal | Android Chart (`BMRI` Live/Delayed) | Android Crypto (`SOLUSDT` `30m` + Drawing) | Android FX (`AUDJPY` `30m`) |
+| Native Windows Chart-First Terminal | Android Chart (`BMRI` Live/Delayed) | Android Crypto (`XRPUSDT` `1h` + Drawing) | Android FX (`AUDJPY`) |
 |---|---|---|---|
-| ![Native Windows Terminal](docs/reality/evidence/windows_native_terminal.png) | ![Android BMRI Chart](docs/reality/evidence/dd_android_chart_bmri.png) | ![Android SOLUSDT Drawing](docs/reality/evidence/dd_android_drawing.png) | ![Android AUDJPY Chart](docs/reality/evidence/dd_android_chart_audjpy.png) |
-| **Native Windows Terminal** — Left watchlist + `Ctrl+K` global search, 10-tool drawing rail, Lightweight Charts, collapsible Research Inspector | **IDX (`BMRI`) Interactive Chart** — Visible right price axis, latest price pill, time axis, volume sub-pane, MA7/30/50 & Wolfe markers | **`SOLUSDT 30m` + Persisted Trendline** — Explicit Draw Mode, draggable anchor handles, SQLite restart persistence verified | **FX (`AUDJPY 30m`)** — Zero cross-symbol drawing bleed, Yahoo intraday range clamp, right price pill |
+| ![Native Windows Terminal](docs/reality/evidence/windows_native_terminal.png) | ![Android BMRI Chart](docs/reality/evidence/dd_android_chart_bmri.png) | ![Android XRPUSDT Drawing](docs/reality/evidence/dd_android_drawing.png) | ![Android AUDJPY Chart](docs/reality/evidence/dd_android_chart_audjpy.png) |
+| **Native Windows Terminal** — Batch live Watchlist quotes, `CACHED` DataStateChip, `MA20/30/45`, 10-tool drawing rail (`T/H/F/R`), `ANALYSIS-SPEC §6` Signal Inspector | **IDX (`BMRI`) Interactive Chart** — TopBar symbol switcher, right price axis, latest price pill, `MA20/30/45` & Wolfe markers | **`XRPUSDT 1h` + Cross-Timeframe Trendline** — Visible across `4h` & SQLite restarts (`2 -> 2`), explicit Draw Mode handles | **FX (`AUDJPY`)** — Zero cross-symbol drawing bleed, Yahoo intraday range clamp |
 
 | Desktop Workstation (Light) | Desktop Workstation (Dark) |
 |---|---|

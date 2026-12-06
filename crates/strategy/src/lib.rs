@@ -299,11 +299,11 @@ pub fn evaluate_signal(
     let inv_price = match direction {
         SignalDirection::Buy => {
             let r = round_for_instrument((m * 0.98).max(0.01), &last.instrument_id);
-            Decimal::from_f64_retain(r)
+            Decimal::from_f64_retain(r).map(|d| d.round_dp(4).normalize())
         }
         SignalDirection::Sell => {
             let r = round_for_instrument(m * 1.02, &last.instrument_id);
-            Decimal::from_f64_retain(r)
+            Decimal::from_f64_retain(r).map(|d| d.round_dp(4).normalize())
         }
         _ => None,
     };
