@@ -17,9 +17,9 @@
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.0.0-windows-x64-setup.exe` (NSIS, 4.00 MiB) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `3a3ade069333970cad23fdec58da5589943c5b249d7051a4c09fab1050e5ec48` |
-| **Android** | `MarketPlus-v1.0.0-android-arm64.apk` (23.95 MiB, `versionCode 101`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `fe6cc35ecfbc5347686b86cc8bccf0f96f76c39ee91b15a4c1ab5c763b2886d5` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages) |
+| **Windows** | `MarketPlus-v1.0.0-windows-x64-setup.exe` (NSIS, 4.00 MiB) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `ea3188ee0760529f1d3639e6589e0530a259eb2031115958e0c56beb0512524e` |
+| **Android** | `MarketPlus-v1.0.0-android-arm64.apk` (23.97 MiB, `versionCode 102`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `a0f7ed23abdd5b535cd81dcef5646c2d7aa60c2bfae02d784a697cb1bc12bf6b` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `d9e6fbf5c96365eb8a0c633ab44701b3a5ee5701a7e8ac2443bcf5b364e624fc`) |
 
 ---
 
