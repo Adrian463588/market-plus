@@ -1,7 +1,7 @@
 //! Windows Tauri 2 IPC adapter delegating strictly to `MarketPlusEngine`.
 
 use market_plus_application::{
-    DiagnosticsSnapshot, FundamentalSnapshot, MarketPlusEngine, OrderBookBundle,
+    AlertTriggerEvent, DiagnosticsSnapshot, FundamentalSnapshot, MarketPlusEngine, OrderBookBundle,
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
@@ -15,7 +15,7 @@ use market_plus_ml::ModelCard;
 use market_plus_patterns::{DetectedPattern, ScreenerRow, SupportResistanceCluster};
 use market_plus_retrieval::OllamaHealth;
 use market_plus_risk::PaperPortfolioSnapshot;
-use market_plus_storage::EncryptedExportEnvelope;
+use market_plus_storage::{AlertRule, EncryptedExportEnvelope};
 use market_plus_strategy::StrategySpec;
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -421,6 +421,47 @@ fn diagnostics_snapshot(engine: State<'_, MarketPlusEngine>) -> CmdResult<Diagno
     engine.diagnostics_snapshot().map_err(Into::into)
 }
 
+#[tauri::command]
+fn create_alert_rule(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    condition_type: String,
+    threshold: f64,
+) -> CmdResult<AlertRule> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine
+        .create_alert_rule(&iid, &condition_type, threshold)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn list_alert_rules(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: Option<String>,
+) -> CmdResult<Vec<AlertRule>> {
+    let iid = match instrument_key {
+        Some(k) if !k.is_empty() => Some(InstrumentId::parse_canonical(&k)?),
+        _ => None,
+    };
+    engine.list_alert_rules(iid.as_ref()).map_err(Into::into)
+}
+
+#[tauri::command]
+fn delete_alert_rule(engine: State<'_, MarketPlusEngine>, rule_id: String) -> CmdResult<bool> {
+    engine.delete_alert_rule(&rule_id).map_err(Into::into)
+}
+
+#[tauri::command]
+fn evaluate_alerts(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    interval: String,
+) -> CmdResult<Vec<AlertTriggerEvent>> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let iv = parse_interval(&interval)?;
+    engine.evaluate_alerts(&iid, iv).map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -469,6 +510,10 @@ pub fn run() {
             export_encrypted_bundle,
             import_encrypted_bundle,
             diagnostics_snapshot,
+            create_alert_rule,
+            list_alert_rules,
+            delete_alert_rule,
+            evaluate_alerts,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Market Plus desktop application");

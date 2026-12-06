@@ -740,6 +740,12 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -765,6 +771,10 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_market_plus_ffi_fn_constructor_mobileengine_open(`dbPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_create_alert_rule(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`conditionType`: RustBuffer.ByValue,`threshold`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_evaluate_alerts_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_evaluate_signal(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_explain_grounded(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -775,6 +785,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_import_encrypted_bundle_json(`ptr`: Pointer,`envelopeJson`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_list_alert_rules(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_list_instruments(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_paper_portfolio_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -901,6 +913,10 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_market_plus_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_create_alert_rule(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_evaluate_alerts_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_evaluate_signal(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_explain_grounded(
@@ -910,6 +926,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_get_bars(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_import_encrypted_bundle_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_list_alert_rules(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_list_instruments(
     ): Short
@@ -944,6 +962,12 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_create_alert_rule() != 19885.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_evaluate_alerts_json() != 13346.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_evaluate_signal() != 14111.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -957,6 +981,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_import_encrypted_bundle_json() != 32536.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_list_alert_rules() != 44545.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_list_instruments() != 34091.toShort()) {
@@ -1366,6 +1393,10 @@ private class JavaLangRefCleanable(
 }
 public interface MobileEngineInterface {
     
+    fun `createAlertRule`(`instrumentKey`: kotlin.String, `conditionType`: kotlin.String, `threshold`: kotlin.Double): FfiAlertRule
+    
+    fun `evaluateAlertsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
+    
     fun `evaluateSignal`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): FfiSignalSummary
     
     fun `explainGrounded`(`instrumentKey`: kotlin.String, `interval`: kotlin.String, `query`: kotlin.String, `language`: kotlin.String): FfiExplanation
@@ -1375,6 +1406,8 @@ public interface MobileEngineInterface {
     fun `getBars`(`instrumentKey`: kotlin.String, `interval`: kotlin.String, `limit`: kotlin.UInt): List<FfiBar>
     
     fun `importEncryptedBundleJson`(`envelopeJson`: kotlin.String, `passphrase`: kotlin.String): kotlin.UInt
+    
+    fun `listAlertRules`(`instrumentKey`: kotlin.String): List<FfiAlertRule>
     
     fun `listInstruments`(): List<FfiInstrument>
     
@@ -1475,6 +1508,32 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     }
 
     
+    @Throws(FfiMarketException::class)override fun `createAlertRule`(`instrumentKey`: kotlin.String, `conditionType`: kotlin.String, `threshold`: kotlin.Double): FfiAlertRule {
+            return FfiConverterTypeFfiAlertRule.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_create_alert_rule(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`conditionType`),FfiConverterDouble.lower(`threshold`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `evaluateAlertsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_evaluate_alerts_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`interval`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiMarketException::class)override fun `evaluateSignal`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): FfiSignalSummary {
             return FfiConverterTypeFfiSignalSummary.lift(
     callWithPointer {
@@ -1533,6 +1592,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     uniffiRustCallWithError(FfiMarketException) { _status ->
     UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_import_encrypted_bundle_json(
         it, FfiConverterString.lower(`envelopeJson`),FfiConverterString.lower(`passphrase`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `listAlertRules`(`instrumentKey`: kotlin.String): List<FfiAlertRule> {
+            return FfiConverterSequenceTypeFfiAlertRule.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_list_alert_rules(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
 }
     }
     )
@@ -1673,6 +1745,54 @@ public object FfiConverterTypeMobileEngine: FfiConverter<MobileEngine, Pointer> 
         // The Rust code always expects pointers written as 8 bytes,
         // and will fail to compile if they don't fit.
         buf.putLong(Pointer.nativeValue(lower(value)))
+    }
+}
+
+
+
+data class FfiAlertRule (
+    var `id`: kotlin.String, 
+    var `instrumentKey`: kotlin.String, 
+    var `conditionType`: kotlin.String, 
+    var `threshold`: kotlin.Double, 
+    var `active`: kotlin.Boolean, 
+    var `lastTriggeredTs`: kotlin.Long?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiAlertRule: FfiConverterRustBuffer<FfiAlertRule> {
+    override fun read(buf: ByteBuffer): FfiAlertRule {
+        return FfiAlertRule(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiAlertRule) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`instrumentKey`) +
+            FfiConverterString.allocationSize(value.`conditionType`) +
+            FfiConverterDouble.allocationSize(value.`threshold`) +
+            FfiConverterBoolean.allocationSize(value.`active`) +
+            FfiConverterOptionalLong.allocationSize(value.`lastTriggeredTs`)
+    )
+
+    override fun write(value: FfiAlertRule, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`instrumentKey`, buf)
+            FfiConverterString.write(value.`conditionType`, buf)
+            FfiConverterDouble.write(value.`threshold`, buf)
+            FfiConverterBoolean.write(value.`active`, buf)
+            FfiConverterOptionalLong.write(value.`lastTriggeredTs`, buf)
     }
 }
 
@@ -2037,6 +2157,38 @@ public object FfiConverterTypeFfiMarketError : FfiConverterRustBuffer<FfiMarketE
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -2087,6 +2239,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiAlertRule: FfiConverterRustBuffer<List<FfiAlertRule>> {
+    override fun read(buf: ByteBuffer): List<FfiAlertRule> {
+        val len = buf.getInt()
+        return List<FfiAlertRule>(len) {
+            FfiConverterTypeFfiAlertRule.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiAlertRule>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiAlertRule.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiAlertRule>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiAlertRule.write(it, buf)
         }
     }
 }

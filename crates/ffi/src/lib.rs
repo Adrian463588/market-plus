@@ -89,6 +89,16 @@ pub struct FfiExplanation {
     pub abstain: bool,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiAlertRule {
+    pub id: String,
+    pub instrument_key: String,
+    pub condition_type: String,
+    pub threshold: f64,
+    pub active: bool,
+    pub last_triggered_ts: Option<i64>,
+}
+
 #[derive(Default)]
 struct FfiSecretStore {
     map: Mutex<HashMap<String, String>>,
@@ -314,6 +324,60 @@ impl MobileEngine {
 
     pub fn seed_demo_instrument_check(&self) -> bool {
         InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").is_ok()
+    }
+
+    pub fn create_alert_rule(
+        &self,
+        instrument_key: String,
+        condition_type: String,
+        threshold: f64,
+    ) -> Result<FfiAlertRule, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let rule = self
+            .engine
+            .create_alert_rule(&iid, &condition_type, threshold)?;
+        Ok(FfiAlertRule {
+            id: rule.id,
+            instrument_key: rule.instrument_id.canonical_key(),
+            condition_type: rule.condition_type,
+            threshold: rule.threshold,
+            active: rule.active,
+            last_triggered_ts: rule.last_triggered_ts,
+        })
+    }
+
+    pub fn list_alert_rules(
+        &self,
+        instrument_key: String,
+    ) -> Result<Vec<FfiAlertRule>, FfiMarketError> {
+        let iid = if instrument_key.is_empty() {
+            None
+        } else {
+            Some(InstrumentId::parse_canonical(&instrument_key)?)
+        };
+        let rules = self.engine.list_alert_rules(iid.as_ref())?;
+        Ok(rules
+            .into_iter()
+            .map(|r| FfiAlertRule {
+                id: r.id,
+                instrument_key: r.instrument_id.canonical_key(),
+                condition_type: r.condition_type,
+                threshold: r.threshold,
+                active: r.active,
+                last_triggered_ts: r.last_triggered_ts,
+            })
+            .collect())
+    }
+
+    pub fn evaluate_alerts_json(
+        &self,
+        instrument_key: String,
+        interval: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let iv = parse_interval(&interval)?;
+        let events = self.engine.evaluate_alerts(&iid, iv)?;
+        Ok(serde_json::to_string(&events).unwrap_or_else(|_| "[]".into()))
     }
 }
 

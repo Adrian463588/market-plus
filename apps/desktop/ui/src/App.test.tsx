@@ -23,6 +23,9 @@ describe('Market Plus Desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
+    expect(screen.getByText(/Alert Rules & Signal Triggers/i)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Paper Portfolio' }));
     expect(screen.getByText(/SIMULATED RESEARCH & PAPER TRADING ONLY/i)).toBeInTheDocument();
   });
