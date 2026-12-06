@@ -1,0 +1,778 @@
+[
+  {
+    "command": "page.rename",
+    "params": {
+      "name": "GitHub Social Preview"
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Market Plus Social Preview (1280x640)",
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 640,
+      "props": {
+        "fill": "#F7F8FC",
+        "clip": true
+      },
+      "children": [
+        {
+          "type": "ellipse",
+          "name": "Accent Blue Circle",
+          "x": 920,
+          "y": -140,
+          "width": 480,
+          "height": 480,
+          "props": {
+            "fill": "#E4ECFF"
+          }
+        },
+        {
+          "type": "ellipse",
+          "name": "Accent Mint Circle",
+          "x": 960,
+          "y": 380,
+          "width": 400,
+          "height": 400,
+          "props": {
+            "fill": "#E3F4EE"
+          }
+        },
+        {
+          "type": "frame",
+          "name": "Brand Mark",
+          "x": 72,
+          "y": 72,
+          "width": 48,
+          "height": 48,
+          "props": {
+            "fill": "#3455A4",
+            "cornerRadius": 12
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Monogram",
+              "x": 9,
+              "y": 11,
+              "width": 32,
+              "text": "M+",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 20,
+                "fontWeight": 700,
+                "fill": "#FFFFFF",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "Brand Wordmark",
+          "x": 134,
+          "y": 84,
+          "width": 340,
+          "text": "MARKET PLUS · v1.0.0",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 18,
+            "fontWeight": 700,
+            "fill": "#17243B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "text",
+          "name": "Headline Line 1",
+          "x": 72,
+          "y": 156,
+          "width": 620,
+          "text": "Local-first multi-asset",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 52,
+            "fontWeight": 700,
+            "fill": "#17243B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "text",
+          "name": "Headline Line 2",
+          "x": 72,
+          "y": 218,
+          "width": 620,
+          "text": "market research.",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 52,
+            "fontWeight": 700,
+            "fill": "#17243B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "text",
+          "name": "Subtitle Copy",
+          "x": 72,
+          "y": 302,
+          "width": 590,
+          "text": "Deterministic Rust analytics, IDX Bandarmology, crypto microstructure, walk-forward backtesting, and local Gemma AI.",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 20,
+            "fontWeight": 500,
+            "fill": "#53647A",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "frame",
+          "name": "Badge Simulated",
+          "x": 72,
+          "y": 398,
+          "width": 248,
+          "height": 34,
+          "props": {
+            "fill": "#EEE8FA",
+            "cornerRadius": 10
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Badge Simulated Label",
+              "x": 12,
+              "y": 7,
+              "width": 224,
+              "text": "SIMULATED PAPER TRADING ONLY",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 13,
+                "fontWeight": 600,
+                "fill": "#3B2D70",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Badge Stack",
+          "x": 332,
+          "y": 398,
+          "width": 232,
+          "height": 34,
+          "props": {
+            "fill": "#E4ECFF",
+            "cornerRadius": 10
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Badge Stack Label",
+              "x": 12,
+              "y": 7,
+              "width": 208,
+              "text": "RUST · TAURI 2 · KMP UNIFFI",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 13,
+                "fontWeight": 600,
+                "fill": "#3455A4",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "Platform Footer",
+          "x": 72,
+          "y": 532,
+          "width": 560,
+          "text": "WINDOWS x64 · ANDROID ARM64 · MIT / CLEAN-ROOM",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 15,
+            "fontWeight": 700,
+            "fill": "#17243B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "frame",
+          "name": "Bento Preview Card",
+          "x": 716,
+          "y": 88,
+          "width": 492,
+          "height": 464,
+          "props": {
+            "fill": "#FFFFFF",
+            "stroke": "#DCE3EF",
+            "strokeWeight": 1,
+            "cornerRadius": 18,
+            "clip": true
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "IDX · CRYPTO · FX WORKSTATION",
+              "x": 24,
+              "y": 24,
+              "width": 260,
+              "text": "IDX · CRYPTO · FX WORKSTATION",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 13,
+                "fontWeight": 700,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "frame",
+              "name": "Signal Card Pill",
+              "x": 330,
+              "y": 20,
+              "width": 138,
+              "height": 28,
+              "props": {
+                "fill": "#E3F4EE",
+                "cornerRadius": 10
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Signal Card Pill Label",
+                  "x": 12,
+                  "y": 7,
+                  "width": 114,
+                  "text": "BUY +64 (SIM)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 600,
+                    "fill": "#16734D",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "rectangle",
+              "name": "Grid Line 1",
+              "x": 24,
+              "y": 110,
+              "width": 444,
+              "height": 1,
+              "props": {
+                "fill": "#DCE3EF",
+                "cornerRadius": 0
+              }
+            },
+            {
+              "type": "rectangle",
+              "name": "Grid Line 2",
+              "x": 24,
+              "y": 170,
+              "width": 444,
+              "height": 1,
+              "props": {
+                "fill": "#DCE3EF",
+                "cornerRadius": 0
+              }
+            },
+            {
+              "type": "rectangle",
+              "name": "Grid Line 3",
+              "x": 24,
+              "y": 230,
+              "width": 444,
+              "height": 1,
+              "props": {
+                "fill": "#DCE3EF",
+                "cornerRadius": 0
+              }
+            },
+            {
+              "type": "rectangle",
+              "name": "Grid Line 4",
+              "x": 24,
+              "y": 290,
+              "width": 444,
+              "height": 1,
+              "props": {
+                "fill": "#DCE3EF",
+                "cornerRadius": 0
+              }
+            },
+            {
+              "type": "frame",
+              "name": "Candlestick Canvas",
+              "x": 42,
+              "y": 66,
+              "width": 420,
+              "height": 246,
+              "props": {
+                "fill": "transparent",
+                "clip": false
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 0",
+                  "x": 6,
+                  "y": 180,
+                  "width": 3,
+                  "height": 44,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 0",
+                  "x": 0,
+                  "y": 192,
+                  "width": 15,
+                  "height": 24,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 1",
+                  "x": 42,
+                  "y": 162,
+                  "width": 3,
+                  "height": 50,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 1",
+                  "x": 36,
+                  "y": 174,
+                  "width": 15,
+                  "height": 24,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 2",
+                  "x": 78,
+                  "y": 168,
+                  "width": 3,
+                  "height": 50,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 2",
+                  "x": 72,
+                  "y": 180,
+                  "width": 15,
+                  "height": 22,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 3",
+                  "x": 114,
+                  "y": 140,
+                  "width": 3,
+                  "height": 50,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 3",
+                  "x": 108,
+                  "y": 152,
+                  "width": 15,
+                  "height": 24,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 4",
+                  "x": 150,
+                  "y": 148,
+                  "width": 3,
+                  "height": 48,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 4",
+                  "x": 144,
+                  "y": 158,
+                  "width": 15,
+                  "height": 24,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 5",
+                  "x": 186,
+                  "y": 120,
+                  "width": 3,
+                  "height": 54,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 5",
+                  "x": 180,
+                  "y": 132,
+                  "width": 15,
+                  "height": 26,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 6",
+                  "x": 222,
+                  "y": 134,
+                  "width": 3,
+                  "height": 48,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 6",
+                  "x": 216,
+                  "y": 146,
+                  "width": 15,
+                  "height": 22,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 7",
+                  "x": 258,
+                  "y": 102,
+                  "width": 3,
+                  "height": 56,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 7",
+                  "x": 252,
+                  "y": 116,
+                  "width": 15,
+                  "height": 28,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 8",
+                  "x": 294,
+                  "y": 114,
+                  "width": 3,
+                  "height": 52,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 8",
+                  "x": 288,
+                  "y": 128,
+                  "width": 15,
+                  "height": 24,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 9",
+                  "x": 330,
+                  "y": 86,
+                  "width": 3,
+                  "height": 54,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 9",
+                  "x": 324,
+                  "y": 98,
+                  "width": 15,
+                  "height": 26,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 10",
+                  "x": 366,
+                  "y": 92,
+                  "width": 3,
+                  "height": 52,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 10",
+                  "x": 360,
+                  "y": 106,
+                  "width": 15,
+                  "height": 22,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 3
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Wick 11",
+                  "x": 402,
+                  "y": 68,
+                  "width": 3,
+                  "height": 56,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "SP Body 11",
+                  "x": 396,
+                  "y": 80,
+                  "width": 15,
+                  "height": 28,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 3
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Tile Flow",
+              "x": 24,
+              "y": 332,
+              "width": 214,
+              "height": 82,
+              "props": {
+                "fill": "#F1F4FA",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 10
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Broker Skew (3-Top)",
+                  "x": 12,
+                  "y": 12,
+                  "width": 180,
+                  "text": "Broker Skew (3-Top)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "+68.4 · Accumulation Proxy",
+                  "x": 12,
+                  "y": 36,
+                  "width": 190,
+                  "text": "+68.4 · Accumulation Proxy",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 700,
+                    "fill": "#16734D",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Tile Risk",
+              "x": 254,
+              "y": 332,
+              "width": 214,
+              "height": 82,
+              "props": {
+                "fill": "#F1F4FA",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 10
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Deterministic Backtest",
+                  "x": 12,
+                  "y": 12,
+                  "width": 180,
+                  "text": "Deterministic Backtest",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "OOS + Walk-Forward Seeded",
+                  "x": 12,
+                  "y": 36,
+                  "width": 190,
+                  "text": "OOS + Walk-Forward Seeded",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 700,
+                    "fill": "#3455A4",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "name": "Illustrative chart · Not investm",
+              "x": 24,
+              "y": 428,
+              "width": 444,
+              "text": "Illustrative chart · Not investment advice · Adrian Syah Abidin",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "command": "design.audit",
+    "params": {
+      "preset": "accessibility"
+    }
+  }
+]

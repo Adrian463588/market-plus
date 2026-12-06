@@ -1,0 +1,21 @@
+{
+  "id": "fil-bbca-2026q3-synth",
+  "period_end": "2026-09-30",
+  "published_ts": 1793404800000,
+  "currency": "IDR",
+  "source_url": "https://www.idx.co.id/synthetic-fixture-bbca-2026q3",
+  "facts": [
+    { "concept": "revenue", "period_start": "2026-01-01", "period_end": "2026-09-30", "value": "82000000000000", "unit": "IDR", "scale": 1, "page": 3 },
+    { "concept": "net_income", "period_start": "2026-01-01", "period_end": "2026-09-30", "value": "41500000000000", "unit": "IDR", "scale": 1, "page": 3 },
+    { "concept": "operating_cash_flow", "period_start": "2026-01-01", "period_end": "2026-09-30", "value": "46000000000000", "unit": "IDR", "scale": 1, "page": 5 },
+    { "concept": "total_assets", "period_start": "2026-09-30", "period_end": "2026-09-30", "value": "1480000000000000", "unit": "IDR", "scale": 1, "page": 4 },
+    { "concept": "total_liabilities", "period_start": "2026-09-30", "period_end": "2026-09-30", "value": "1220000000000000", "unit": "IDR", "scale": 1, "page": 4 },
+    { "concept": "total_equity", "period_start": "2026-09-30", "period_end": "2026-09-30", "value": "260000000000000", "unit": "IDR", "scale": 1, "page": 4 },
+    { "concept": "nim_pct", "period_start": "2026-01-01", "period_end": "2026-09-30", "value": "5.7", "unit": "pct", "scale": 1, "page": 8 },
+    { "concept": "npl_pct", "period_start": "2026-09-30", "period_end": "2026-09-30", "value": "1.8", "unit": "pct", "scale": 1, "page": 8 },
+    { "concept": "car_pct", "period_start": "2026-09-30", "period_end": "2026-09-30", "value": "28.4", "unit": "pct", "scale": 1, "page": 8 },
+    { "concept": "ldr_pct", "period_start": "2026-09-30", "period_end": "2026-09-30", "value": "74.5", "unit": "pct", "scale": 1, "page": 8 },
+    { "concept": "casa_pct", "period_start": "2026-09-30", "period_end": "2026-09-30", "value": "81.2", "unit": "pct", "scale": 1, "page": 8 },
+    { "concept": "cost_to_income_pct", "period_start": "2026-01-01", "period_end": "2026-09-30", "value": "31.5", "unit": "pct", "scale": 1, "page": 8 }
+  ]
+}

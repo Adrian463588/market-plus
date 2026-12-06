@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChartWorkspace } from './components/ChartWorkspace';
 import { Locale, STRINGS } from './i18n';
 import {
+  AlertRule,
+  AlertTriggerEvent,
   api,
   BacktestReport,
   Bar,
@@ -84,6 +86,10 @@ export function App() {
   const [dcfBaseFcf, setDcfBaseFcf] = useState('50000000000000');
   const [dcfGrowth, setDcfGrowth] = useState('0.08');
   const [dcfWacc, setDcfWacc] = useState('0.105');
+  const [alertRules, setAlertRules] = useState<AlertRule[]>([]);
+  const [alertTriggers, setAlertTriggers] = useState<AlertTriggerEvent[]>([]);
+  const [alertCond, setAlertCond] = useState('price_above');
+  const [alertThreshold, setAlertThreshold] = useState('10000');
 
   const t = STRINGS[locale];
 
@@ -517,43 +523,153 @@ export function App() {
           )}
 
           {tab === 'screener' && (
-            <div className="mp-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <strong>Multi-Timeframe Screener & Causal Signals ({interval})</strong>
-                <button className="mp-btn mp-btn-primary" onClick={handleRunScreener}>Run Screener</button>
-              </div>
-              {screenerRows.length === 0 ? (
-                <p className="mp-muted">Run screener after fetching/importing bars for one or more instruments.</p>
-              ) : (
-                <table className="mp-table">
-                  <thead>
-                    <tr>
-                      <th>Symbol</th>
-                      <th>Last Close</th>
-                      <th>Change %</th>
-                      <th>RSI(14)</th>
-                      <th>SMA20</th>
-                      <th>MA Alignment</th>
-                      <th>Latest Pattern</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {screenerRows.map((r) => (
-                      <tr key={canonicalKey(r.instrument_id)}>
-                        <td><strong>{r.instrument_id.symbol}</strong></td>
-                        <td>{r.last_close.toFixed(2)}</td>
-                        <td className={r.change_pct >= 0 ? 'mp-up' : 'mp-down'}>
-                          {r.change_pct >= 0 ? '+' : ''}{r.change_pct.toFixed(2)}%
-                        </td>
-                        <td>{r.rsi14?.toFixed(1) ?? '—'}</td>
-                        <td>{r.sma20?.toFixed(2) ?? '—'}</td>
-                        <td>{r.bullish_alignment ? 'Bullish' : 'Neutral'}</td>
-                        <td>{r.latest_pattern ?? '—'}</td>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <strong>Multi-Timeframe Screener & Causal Signals ({interval})</strong>
+                  <button className="mp-btn mp-btn-primary" onClick={handleRunScreener}>Run Screener</button>
+                </div>
+                {screenerRows.length === 0 ? (
+                  <p className="mp-muted">Run screener after fetching/importing bars for one or more instruments.</p>
+                ) : (
+                  <table className="mp-table">
+                    <thead>
+                      <tr>
+                        <th>Symbol</th>
+                        <th>Last Close</th>
+                        <th>Change %</th>
+                        <th>RSI(14)</th>
+                        <th>SMA20</th>
+                        <th>MA Alignment</th>
+                        <th>Latest Pattern</th>
                       </tr>
+                    </thead>
+                    <tbody>
+                      {screenerRows.map((r) => (
+                        <tr key={canonicalKey(r.instrument_id)}>
+                          <td><strong>{r.instrument_id.symbol}</strong></td>
+                          <td>{r.last_close.toFixed(2)}</td>
+                          <td className={r.change_pct >= 0 ? 'mp-up' : 'mp-down'}>
+                            {r.change_pct >= 0 ? '+' : ''}{r.change_pct.toFixed(2)}%
+                          </td>
+                          <td>{r.rsi14?.toFixed(1) ?? '—'}</td>
+                          <td>{r.sma20?.toFixed(2) ?? '—'}</td>
+                          <td>{r.bullish_alignment ? 'Bullish' : 'Neutral'}</td>
+                          <td>{r.latest_pattern ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                  <strong>{t.alertRulesTitle} ({selectedInstrument.id.symbol})</strong>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      className="mp-btn"
+                      onClick={async () => {
+                        try {
+                          setAlertRules(await api.listAlertRules(selectedKey));
+                        } catch (err) {
+                          setErrorMsg(String(err));
+                        }
+                      }}
+                    >
+                      Load Rules
+                    </button>
+                    <button
+                      className="mp-btn mp-btn-primary"
+                      onClick={async () => {
+                        try {
+                          const evs = await api.evaluateAlerts(selectedKey, interval);
+                          setAlertTriggers(evs);
+                          setAlertRules(await api.listAlertRules(selectedKey));
+                          setStatusMsg(`Evaluated alerts: ${evs.length} triggered.`);
+                        } catch (err) {
+                          setErrorMsg(String(err));
+                        }
+                      }}
+                    >
+                      Evaluate Alerts
+                    </button>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                  <select className="mp-input" value={alertCond} onChange={(e) => setAlertCond(e.target.value)} aria-label="Alert condition type">
+                    <option value="price_above">Price &gt;= Threshold</option>
+                    <option value="price_below">Price &lt;= Threshold</option>
+                    <option value="rsi_above">RSI(14) &gt;= Threshold</option>
+                    <option value="rsi_below">RSI(14) &lt;= Threshold</option>
+                    <option value="signal_flip">Signal Score |S| &gt;= Threshold</option>
+                  </select>
+                  <input
+                    className="mp-input"
+                    value={alertThreshold}
+                    onChange={(e) => setAlertThreshold(e.target.value)}
+                    aria-label="Alert threshold value"
+                    placeholder="Threshold"
+                  />
+                  <button
+                    className="mp-btn mp-btn-primary"
+                    onClick={async () => {
+                      try {
+                        const created = await api.createAlertRule(selectedKey, alertCond, Number(alertThreshold));
+                        setAlertRules((prev) => [created, ...prev]);
+                        setStatusMsg(`Created alert rule ${created.id}`);
+                      } catch (err) {
+                        setErrorMsg(String(err));
+                      }
+                    }}
+                  >
+                    Add Alert Rule
+                  </button>
+                </div>
+                {alertRules.length === 0 ? (
+                  <p className="mp-muted">No alert rules defined for {selectedInstrument.id.symbol} yet.</p>
+                ) : (
+                  <table className="mp-table">
+                    <thead>
+                      <tr><th>Rule ID</th><th>Condition</th><th>Threshold</th><th>Last Triggered</th><th>Action</th></tr>
+                    </thead>
+                    <tbody>
+                      {alertRules.map((r) => (
+                        <tr key={r.id}>
+                          <td><code>{r.id}</code></td>
+                          <td>{r.condition_type}</td>
+                          <td>{r.threshold}</td>
+                          <td>{r.last_triggered_ts ? new Date(r.last_triggered_ts).toISOString() : 'Never'}</td>
+                          <td>
+                            <button
+                              className="mp-btn"
+                              onClick={async () => {
+                                try {
+                                  await api.deleteAlertRule(r.id);
+                                  setAlertRules((prev) => prev.filter((x) => x.id !== r.id));
+                                } catch (err) {
+                                  setErrorMsg(String(err));
+                                }
+                              }}
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {alertTriggers.length > 0 && (
+                  <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    {alertTriggers.map((ev) => (
+                      <div key={ev.rule_id} className="mp-badge mp-badge-amber">
+                        Triggered: {ev.message}
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -579,7 +695,10 @@ export function App() {
                         ROE: {f.ratios.roe_pct?.toFixed(1) ?? 'N/A'}% ·
                         NIM: {f.ratios.nim_pct?.toFixed(2) ?? 'N/A'}% ·
                         NPL: {f.ratios.npl_pct?.toFixed(2) ?? 'N/A'}% ·
-                        CAR: {f.ratios.car_pct?.toFixed(2) ?? 'N/A'}%
+                        CAR: {f.ratios.car_pct?.toFixed(2) ?? 'N/A'}% ·
+                        LDR: {f.ratios.ldr_pct?.toFixed(1) ?? 'N/A'}% ·
+                        CASA: {f.ratios.casa_pct?.toFixed(1) ?? 'N/A'}% ·
+                        OCF/NI: {f.ratios.cash_flow_quality?.toFixed(2) ?? 'N/A'}
                       </p>
                       <div className="mp-muted" style={{ fontSize: '12px' }}>
                         Drivers: {f.rating.drivers.join(' · ')} | Source: {f.source_url}
@@ -645,7 +764,7 @@ export function App() {
                     {brokerFlow.disclaimer}
                   </div>
                   <p>
-                    <strong>Phase:</strong> {brokerFlow.phase_label} (Proxy {brokerFlow.accumulation_proxy.toFixed(3)}) ·
+                    <strong>Phase:</strong> {brokerFlow.phase_label} (Score {brokerFlow.bandarmology_score.toFixed(1)} · Skew3 {brokerFlow.skew_top3.toFixed(3)} · Skew5 {brokerFlow.skew_top5.toFixed(3)}) ·
                     <strong> HHI:</strong> {brokerFlow.hhi_concentration.toFixed(3)} ·
                     <strong> Foreign Net:</strong> {brokerFlow.foreign_net_value.toLocaleString()}
                   </p>

@@ -1,3 +1,5 @@
+![Market Plus — Research with clarity: pastel multi-asset financial research workstation for Windows and Android](assets/github-banner.png)
+
 # Market Plus
 
 **Local-first multi-asset market intelligence and quantitative research workstation for Windows and Android.**
@@ -6,16 +8,18 @@
 ![Stack](https://img.shields.io/badge/core-Rust%20%7C%20Tauri%202%20%7C%20KMP%20Compose-16734D)
 ![Mode](https://img.shields.io/badge/execution-Research%20%26%20SIMULATED%20Only-53647A)
 
+> Brand & repository preview assets: vector banner [`assets/github-banner.svg`](assets/github-banner.svg) · social preview card [`assets/github-social-preview.png`](assets/github-social-preview.png) (illustrative chart, not live market data).
+
 ## Download Market Plus
 
 > **Release Status (`v1.0.0` Local Verified Candidate — Not Yet Published on GitHub Releases):**
-> Verified installers have been built and checksummed locally under `dist/release/`, awaiting owner GitHub authentication (`gh auth refresh`), repository visibility/license confirmation, and optional Windows Authenticode signing before publishing remote GitHub Release URLs.
+> Verified installers have been built and checksummed locally under `dist/release/`, awaiting owner GitHub authentication (`gh auth refresh -h github.com`), repository visibility/license confirmation, and optional Windows Authenticode signing before publishing remote GitHub Release URLs.
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.0.0-windows-x64-setup.exe` (NSIS, 3.98 MiB) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `b29c04582e7209e5dd8b25c385915cd4ad0c59cb6e69c76c55c044d982e96b1c` |
-| **Android** | `MarketPlus-v1.0.0-android-arm64.apk` | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `dcbee2448cebd191fc304a52bd8e49cf291e2d95b7f92e4f84346e6a82355fe9` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (886 SPDX packages) |
+| **Windows** | `MarketPlus-v1.0.0-windows-x64-setup.exe` (NSIS, 4.00 MiB) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `3a3ade069333970cad23fdec58da5589943c5b249d7051a4c09fab1050e5ec48` |
+| **Android** | `MarketPlus-v1.0.0-android-arm64.apk` (23.95 MiB, `versionCode 101`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `fe6cc35ecfbc5347686b86cc8bccf0f96f76c39ee91b15a4c1ab5c763b2886d5` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages) |
 
 ---
 
@@ -24,7 +28,7 @@
 Market Plus unifies IDX equities, global cryptocurrencies, and reference FX research in a single deterministic Rust core shared across a **Windows Tauri 2 workstation** and an **Android Kotlin Multiplatform + Jetpack Compose** app via **UniFFI**.
 
 - **Audiences**: Equity analysts, quantitative researchers, and independent developers.
-- **Core Capabilities**: Multi-pane charting with TradingView Lightweight Charts, persistent time/price drawings, 15+ technical indicators + safe custom expression evaluator, zero-repainting causal chart patterns, IDX financial statements/ratios/DCF/broker-flow proxies, live public crypto order-book depth/imbalance, walk-forward backtesting with IDX lot/tick rules, `SIMULATED` paper portfolio with kill switch, L2 logistic regression calibration, and grounded local AI explanations via Ollama (`gemma4:e2b`).
+- **Core Capabilities**: Multi-pane charting with TradingView Lightweight Charts, persistent time/price drawings, 20+ technical indicators (including ALMA, KAMA, LSMA, Supertrend, Bollinger `%B`/squeeze, and Classic/Fibonacci/Camarilla/Woodie pivots) + safe custom expression evaluator, zero-repainting causal chart patterns, IDX financial statements/ratios/banking LDR & CASA/winsorized peer ranking/DCF/Comps/Bandarmology skew + 5/10/20-day event studies, live public crypto order-book depth/imbalance, immutable append-only SQLite signal audit triggers, configurable alert rules, walk-forward backtesting with IDX lot/tick rules, `SIMULATED` paper portfolio with kill switch, L2 logistic regression calibration, and grounded local AI explanations via Ollama (`gemma4:e2b`).
 - **Disclaimer & Limitations**: Strictly **research and paper trading (`SIMULATED`) only**—zero real-money execution, custody, or live order endpoints exist. Paid IDX Broker Summary / OANDA live APIs are entitlement-gated on user-owned OS vault credentials or authorized CSV/JSON imports. In the local test environment, `api.exchange.coinbase.com` and `fapi.binance.com` are filtered at the ISP TLS layer, so public crypto history/depth uses `data-api.binance.vision`.
 
 ---
@@ -156,11 +160,11 @@ cd apps/mobile
 
 ## Testing & Reproducibility
 
-- **Rust Workspace**: 26 unit/property/golden/security tests passing (`cargo test --workspace`), 0 clippy warnings.
+- **Rust Workspace**: 33 unit, E2E journey, and Desktop-vs-Android UniFFI parity tests passing (`cargo test --workspace`), 0 clippy warnings (`-D warnings`).
 - **Desktop UI**: ESLint, `tsc --noEmit`, Vitest (2/2 tests passing), Vite production bundle, and Playwright E2E (`tests/e2e/desktop-ui.mjs`) passing.
-- **Android KMP**: `:shared:testDebugUnitTest`, `:androidApp:testDebugUnitTest`, `:androidApp:lintDebug`, `assembleDebug`, signed `assembleRelease` (`apksigner` v2 verified), and physical device smoke verification on `RRCN3008VYE` passing.
-- **Benchmarks & Security**: See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (10k-bar indicator bundle p95 = `14.583 ms`; 10k-bar SQLite query p95 = `41.831 ms`; 5y backtest p95 = `81.874 ms`) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
-- **Attribution & License**: Study references tracked in [referencesRepo.md](referencesRepo.md). Code license pending owner final selection (Apache-2.0 candidate); third-party data and model terms remain separate.
+- **Android KMP**: `:shared:testDebugUnitTest`, `:androidApp:testDebugUnitTest`, `:androidApp:lintDebug`, `assembleRelease` (`apksigner` v2 verified), and physical device upgrade verification on `RRCN3008VYE` (`ADB_FATAL_COUNT=0`) passing.
+- **Benchmarks & Security**: See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (10k-bar enriched indicator bundle p95 = `23.191 ms`; 10k-bar SQLite query p95 = `33.149 ms`; 5y backtest p95 = `77.322 ms`) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
+- **Checklists & Attribution**: Feature verification ledger in [docs/FEATURE_CHECKLIST.md](docs/FEATURE_CHECKLIST.md), release gates in [docs/SKILLS_AND_RELEASE.md](docs/SKILLS_AND_RELEASE.md), and Clean-Room Architecture Study & Adoption Ledger in [referencesRepo.md](referencesRepo.md). Code license pending owner final selection (Apache-2.0 candidate); third-party data and model terms remain separate.
 - **Execution Ledger**: Full Sprint 0–9 traceability, commits, and external blockers in [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
 
 ---

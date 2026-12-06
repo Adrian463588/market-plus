@@ -194,6 +194,10 @@ export interface BrokerFlowSummary {
   top_sellers: Array<{ broker_code: string; investor_type: string; buy_value: number; sell_value: number; net_value: number; avg_buy_price: number | null }>;
   hhi_concentration: number;
   accumulation_proxy: number;
+  skew_top3: number;
+  skew_top5: number;
+  foreign_flow_norm: number;
+  bandarmology_score: number;
   phase_label: string;
   disclaimer: string;
 }
@@ -209,9 +213,12 @@ export interface FundamentalSnapshot {
     roe_pct: number | null;
     roa_pct: number | null;
     net_margin_pct: number | null;
+    cash_flow_quality: number | null;
     nim_pct: number | null;
     npl_pct: number | null;
     car_pct: number | null;
+    ldr_pct: number | null;
+    casa_pct: number | null;
     balance_sheet_reconciled: boolean;
   };
   rating: {
@@ -222,6 +229,26 @@ export interface FundamentalSnapshot {
   };
   source_url: string;
   content_hash: string;
+}
+
+export interface AlertRule {
+  id: string;
+  instrument_id: InstrumentId;
+  condition_type: string;
+  threshold: number;
+  active: boolean;
+  last_triggered_ts: number | null;
+  created_ts: number;
+}
+
+export interface AlertTriggerEvent {
+  rule_id: string;
+  instrument_key: string;
+  condition_type: string;
+  threshold: number;
+  observed_value: number;
+  message: string;
+  triggered_ts: number;
 }
 
 export interface DcfValuation {
@@ -336,4 +363,10 @@ export const api = {
     call<void>('set_provider_credential', { keyName, value }),
   diagnosticsSnapshot: () => call<DiagnosticsSnapshot>('diagnostics_snapshot'),
   exportEncryptedBundle: (passphrase: string) => call<unknown>('export_encrypted_bundle', { passphrase }),
+  createAlertRule: (instrumentKey: string, conditionType: string, threshold: number) =>
+    call<AlertRule>('create_alert_rule', { instrumentKey, conditionType, threshold }),
+  listAlertRules: (instrumentKey?: string) => call<AlertRule[]>('list_alert_rules', { instrumentKey }),
+  deleteAlertRule: (ruleId: string) => call<boolean>('delete_alert_rule', { ruleId }),
+  evaluateAlerts: (instrumentKey: string, interval: string) =>
+    call<AlertTriggerEvent[]>('evaluate_alerts', { instrumentKey, interval }),
 };

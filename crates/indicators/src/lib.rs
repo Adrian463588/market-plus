@@ -46,6 +46,24 @@ pub enum PivotKind {
     Classic,
     Fibonacci,
     Camarilla,
+    Woodie,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SupertrendResult {
+    pub line: Vec<Option<f64>>,
+    /// `+1` for bullish uptrend, `-1` for bearish downtrend.
+    pub direction: Vec<Option<i8>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BollingerAnalytics {
+    pub upper: Vec<Option<f64>>,
+    pub middle: Vec<Option<f64>>,
+    pub lower: Vec<Option<f64>>,
+    pub percent_b: Vec<Option<f64>>,
+    pub bandwidth: Vec<Option<f64>>,
+    pub squeeze: Vec<Option<bool>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -126,6 +144,109 @@ pub fn wma(series: &[f64], period: usize) -> Result<Vec<Option<f64>>, MarketErro
             weighted += series[i + 1 - period + j] * (j + 1) as f64;
         }
         out[i] = Some(weighted / denom);
+    }
+    Ok(out)
+}
+
+/// Arnaud Legoux Moving Average (ALMA): Gaussian-weighted window shifted by `offset` with spread `sigma`.
+pub fn alma(
+    series: &[f64],
+    period: usize,
+    offset: f64,
+    sigma: f64,
+) -> Result<Vec<Option<f64>>, MarketError> {
+    if period == 0 || sigma <= 0.0 || !(0.0..=1.0).contains(&offset) {
+        return Err(MarketError::InvalidInput(
+            "Invalid ALMA parameters: require period > 0, sigma > 0, 0 <= offset <= 1".into(),
+        ));
+    }
+    let mut out = vec![None; series.len()];
+    if series.len() < period {
+        return Ok(out);
+    }
+    let m = offset * (period as f64 - 1.0);
+    let s = period as f64 / sigma;
+    let mut weights = Vec::with_capacity(period);
+    let mut w_sum = 0.0;
+    for k in 0..period {
+        let diff = k as f64 - m;
+        let w = (-(diff * diff) / (2.0 * s * s)).exp();
+        weights.push(w);
+        w_sum += w;
+    }
+    for i in (period - 1)..series.len() {
+        let win = &series[(i + 1 - period)..=i];
+        let val: f64 = win
+            .iter()
+            .zip(weights.iter())
+            .map(|(x, w)| x * w)
+            .sum::<f64>()
+            / w_sum;
+        out[i] = Some(val);
+    }
+    Ok(out)
+}
+
+/// Kaufman's Adaptive Moving Average (KAMA).
+pub fn kama(
+    series: &[f64],
+    period: usize,
+    fast_period: usize,
+    slow_period: usize,
+) -> Result<Vec<Option<f64>>, MarketError> {
+    if period == 0 || fast_period == 0 || slow_period == 0 || fast_period >= slow_period {
+        return Err(MarketError::InvalidInput(
+            "Invalid KAMA parameters: require period > 0 and 0 < fast < slow".into(),
+        ));
+    }
+    let n = series.len();
+    let mut out = vec![None; n];
+    if n <= period {
+        return Ok(out);
+    }
+    let fast_sc = 2.0 / (fast_period as f64 + 1.0);
+    let slow_sc = 2.0 / (slow_period as f64 + 1.0);
+    let mut prev = series[period - 1];
+    out[period - 1] = Some(prev);
+    for i in period..n {
+        let change = (series[i] - series[i - period]).abs();
+        let mut volatility = 0.0;
+        for j in (i + 1 - period)..=i {
+            volatility += (series[j] - series[j - 1]).abs();
+        }
+        let er = if volatility > 1e-12 {
+            (change / volatility).min(1.0)
+        } else {
+            0.0
+        };
+        let sc = (er * (fast_sc - slow_sc) + slow_sc).powi(2);
+        prev = prev + sc * (series[i] - prev);
+        out[i] = Some(prev);
+    }
+    Ok(out)
+}
+
+/// Least Squares Moving Average (LSMA / endpoint of rolling OLS linear regression).
+pub fn lsma(series: &[f64], period: usize) -> Result<Vec<Option<f64>>, MarketError> {
+    if period < 2 {
+        return Err(MarketError::InvalidInput("LSMA period must be >= 2".into()));
+    }
+    let n = series.len();
+    let mut out = vec![None; n];
+    if n < period {
+        return Ok(out);
+    }
+    let p_f = period as f64;
+    let sum_x = (period * (period - 1)) as f64 / 2.0;
+    let sum_x2: f64 = (0..period).map(|k| (k * k) as f64).sum();
+    let denom = p_f * sum_x2 - sum_x * sum_x;
+    for i in (period - 1)..n {
+        let win = &series[(i + 1 - period)..=i];
+        let sum_y: f64 = win.iter().sum();
+        let sum_xy: f64 = win.iter().enumerate().map(|(x, y)| (x as f64) * y).sum();
+        let slope = (p_f * sum_xy - sum_x * sum_y) / denom;
+        let intercept = (sum_y - slope * sum_x) / p_f;
+        out[i] = Some(intercept + slope * (p_f - 1.0));
     }
     Ok(out)
 }
@@ -308,6 +429,53 @@ pub fn bollinger_bands(
         upper,
         middle: mid,
         lower,
+    })
+}
+
+/// Bollinger Bands plus `%B`, normalized bandwidth, and squeeze detection (`bandwidth < rolling 20-bar median * 0.75`).
+pub fn bollinger_analytics(
+    series: &[f64],
+    period: usize,
+    std_mult: f64,
+) -> Result<BollingerAnalytics, MarketError> {
+    let bb = bollinger_bands(series, period, std_mult)?;
+    let n = series.len();
+    let mut percent_b = vec![None; n];
+    let mut bandwidth = vec![None; n];
+    for i in 0..n {
+        if let (Some(u), Some(m), Some(l)) = (bb.upper[i], bb.middle[i], bb.lower[i]) {
+            let span = u - l;
+            percent_b[i] = Some(if span.abs() <= 1e-12 {
+                0.5
+            } else {
+                (series[i] - l) / span
+            });
+            bandwidth[i] = if m.abs() > 1e-12 {
+                Some(span / m)
+            } else {
+                None
+            };
+        }
+    }
+    let mut squeeze = vec![None; n];
+    for i in 0..n {
+        if let Some(bw) = bandwidth[i] {
+            let start = i.saturating_sub(period.saturating_sub(1));
+            let mut win: Vec<f64> = bandwidth[start..=i].iter().filter_map(|v| *v).collect();
+            if win.len() >= 3 {
+                win.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let med = win[win.len() / 2];
+                squeeze[i] = Some(bw <= med * 0.75);
+            }
+        }
+    }
+    Ok(BollingerAnalytics {
+        upper: bb.upper,
+        middle: bb.middle,
+        lower: bb.lower,
+        percent_b,
+        bandwidth,
+        squeeze,
     })
 }
 
@@ -515,6 +683,76 @@ pub fn ichimoku(bars: &[Bar]) -> IchimokuResult {
     }
 }
 
+/// Supertrend trend-following trailing stop based on ATR(period) * multiplier.
+pub fn supertrend(
+    bars: &[Bar],
+    period: usize,
+    multiplier: f64,
+) -> Result<SupertrendResult, MarketError> {
+    if period == 0 || multiplier <= 0.0 {
+        return Err(MarketError::InvalidInput(
+            "Supertrend requires period > 0 and multiplier > 0".into(),
+        ));
+    }
+    let atr_vals = atr(bars, period)?;
+    let n = bars.len();
+    let mut line = vec![None; n];
+    let mut direction = vec![None; n];
+    let mut final_upper = vec![0.0; n];
+    let mut final_lower = vec![0.0; n];
+    let mut first_valid: Option<usize> = None;
+
+    for i in 0..n {
+        let Some(a) = atr_vals[i] else {
+            continue;
+        };
+        let hl2 =
+            (bars[i].high.to_f64().unwrap_or(0.0) + bars[i].low.to_f64().unwrap_or(0.0)) / 2.0;
+        let basic_upper = hl2 + multiplier * a;
+        let basic_lower = hl2 - multiplier * a;
+        let close_i = bars[i].close.to_f64().unwrap_or(0.0);
+
+        if first_valid.is_none() {
+            first_valid = Some(i);
+            final_upper[i] = basic_upper;
+            final_lower[i] = basic_lower;
+            let bull = close_i >= basic_lower;
+            direction[i] = Some(if bull { 1 } else { -1 });
+            line[i] = Some(if bull { basic_lower } else { basic_upper });
+            continue;
+        }
+
+        let prev_close = bars[i - 1].close.to_f64().unwrap_or(0.0);
+        final_upper[i] = if basic_upper < final_upper[i - 1] || prev_close > final_upper[i - 1] {
+            basic_upper
+        } else {
+            final_upper[i - 1]
+        };
+        final_lower[i] = if basic_lower > final_lower[i - 1] || prev_close < final_lower[i - 1] {
+            basic_lower
+        } else {
+            final_lower[i - 1]
+        };
+
+        let prev_dir = direction[i - 1].unwrap_or(1);
+        let dir = if prev_dir == 1 && close_i < final_lower[i] {
+            -1
+        } else if prev_dir == -1 && close_i > final_upper[i] {
+            1
+        } else {
+            prev_dir
+        };
+        direction[i] = Some(dir);
+        line[i] = Some(if dir == 1 {
+            final_lower[i]
+        } else {
+            final_upper[i]
+        });
+    }
+
+    Ok(SupertrendResult { line, direction })
+}
+
 pub fn pivot_points(
     prior_high: f64,
     prior_low: f64,
@@ -551,6 +789,18 @@ pub fn pivot_points(
             s2: prior_close - range * 1.1 / 6.0,
             s3: prior_close - range * 1.1 / 4.0,
         },
+        PivotKind::Woodie => {
+            let wp = (prior_high + prior_low + 2.0 * prior_close) / 4.0;
+            PivotLevels {
+                pivot: wp,
+                r1: 2.0 * wp - prior_low,
+                s1: 2.0 * wp - prior_high,
+                r2: wp + range,
+                s2: wp - range,
+                r3: prior_high + 2.0 * (wp - prior_low),
+                s3: prior_low - 2.0 * (prior_high - wp),
+            }
+        }
     }
 }
 
@@ -814,6 +1064,9 @@ fn parse_primary(
                     "sma" => sma(&dense, period),
                     "ema" => ema(&dense, period),
                     "wma" => wma(&dense, period),
+                    "alma" => alma(&dense, period, 0.85, 6.0),
+                    "kama" => kama(&dense, period, 2, 30),
+                    "lsma" => lsma(&dense, period),
                     "rsi" => rsi(&dense, period),
                     other => Err(MarketError::InvalidInput(format!(
                         "Unknown indicator function '{other}'"
@@ -861,15 +1114,21 @@ pub fn compute_bundle(bars: &[Bar]) -> Result<BTreeMap<String, Vec<Option<f64>>>
     map.insert("sma50".into(), sma(&cs, 50)?);
     map.insert("sma200".into(), sma(&cs, 200)?);
     map.insert("ema20".into(), ema(&cs, 20)?);
+    map.insert("alma20".into(), alma(&cs, 20, 0.85, 6.0)?);
+    map.insert("kama10".into(), kama(&cs, 10, 2, 30)?);
+    map.insert("lsma20".into(), lsma(&cs, 20)?);
     map.insert("rsi14".into(), rsi(&cs, 14)?);
     let m = macd(&cs, 12, 26, 9)?;
     map.insert("macd".into(), m.macd_line);
     map.insert("macd_signal".into(), m.signal_line);
     map.insert("macd_hist".into(), m.histogram);
-    let bb = bollinger_bands(&cs, 20, 2.0)?;
+    let bb = bollinger_analytics(&cs, 20, 2.0)?;
     map.insert("bb_upper".into(), bb.upper);
     map.insert("bb_mid".into(), bb.middle);
     map.insert("bb_lower".into(), bb.lower);
+    map.insert("bb_pct_b".into(), bb.percent_b);
+    let st = supertrend(bars, 10, 3.0)?;
+    map.insert("supertrend".into(), st.line);
     map.insert("atr14".into(), atr(bars, 14)?);
     map.insert("vwap".into(), session_vwap(bars));
     map.insert("obv".into(), obv(bars));
@@ -957,5 +1216,38 @@ mod tests {
         let _ = rsi(&prices, 14).unwrap();
         let elapsed = t0.elapsed();
         assert!(elapsed.as_millis() < 50, "RSI 10k bars took {:?}", elapsed);
+    }
+
+    #[test]
+    fn golden_alma_kama_lsma_supertrend_woodie_and_bb_pctb() {
+        let linear = [10.0, 12.0, 14.0, 16.0, 18.0, 20.0];
+        let l5 = lsma(&linear, 5).unwrap();
+        assert!(l5[3].is_none());
+        // OLS fit on an exact straight line reproduces the endpoint identically
+        assert!((l5[4].unwrap() - 18.0).abs() < 1e-9);
+        assert!((l5[5].unwrap() - 20.0).abs() < 1e-9);
+
+        let a4 = alma(&linear, 4, 0.85, 6.0).unwrap();
+        assert!(a4[2].is_none());
+        assert!(a4[3].unwrap() > 14.0 && a4[3].unwrap() <= 16.0);
+
+        let k3 = kama(&linear, 3, 2, 30).unwrap();
+        assert!(k3[1].is_none());
+        assert!((k3[2].unwrap() - 14.0).abs() < 1e-9);
+        assert!(k3[5].unwrap() > k3[4].unwrap());
+
+        let bb = bollinger_analytics(&linear, 3, 2.0).unwrap();
+        let pct_b = bb.percent_b[4].unwrap();
+        assert!(pct_b > 0.5 && pct_b <= 1.0);
+
+        let bars = mk_bars(&[100.0, 102.0, 105.0, 107.0, 110.0, 112.0, 115.0]);
+        let st = supertrend(&bars, 3, 2.0).unwrap();
+        assert_eq!(st.direction[6], Some(1));
+        assert!(st.line[6].unwrap() < 115.0);
+
+        let wp = pivot_points(110.0, 90.0, 105.0, PivotKind::Woodie);
+        let expected_wp = (110.0 + 90.0 + 2.0 * 105.0) / 4.0;
+        assert!((wp.pivot - expected_wp).abs() < 1e-9);
+        assert!((wp.r1 - (2.0 * expected_wp - 90.0)).abs() < 1e-9);
     }
 }
