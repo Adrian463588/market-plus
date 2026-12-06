@@ -1,14 +1,15 @@
 //! Windows Tauri 2 IPC adapter delegating strictly to `MarketPlusEngine`.
 
 use market_plus_application::{
-    AlertTriggerEvent, DiagnosticsSnapshot, FundamentalSnapshot, MarketPlusEngine, OrderBookBundle,
+    AlertTriggerEvent, DiagnosticsSnapshot, EquityResearchReport, ForexM5Report,
+    FundamentalSnapshot, MarketPlusEngine, OrderBookBundle,
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
     AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval, MarketError,
     OrderSide, PaperOrder, ProviderStatus, Signal,
 };
-use market_plus_flow::BrokerFlowSummary;
+use market_plus_flow::{BrokerFlowSummary, CryptoMicrostructureAnalysis};
 use market_plus_fundamentals::{DcfInputs, DcfValuation};
 use market_plus_market_data::{FearGreedPoint, OsSecretStore};
 use market_plus_ml::ModelCard;
@@ -462,6 +463,36 @@ fn evaluate_alerts(
     engine.evaluate_alerts(&iid, iv).map_err(Into::into)
 }
 
+#[tauri::command]
+async fn analyze_equity_live(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+) -> CmdResult<EquityResearchReport> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine.analyze_equity_live(&iid).await.map_err(Into::into)
+}
+
+#[tauri::command]
+async fn analyze_crypto_microstructure_live(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+) -> CmdResult<CryptoMicrostructureAnalysis> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine
+        .analyze_crypto_microstructure_live(&iid)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+async fn analyze_forex_m5_live(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+) -> CmdResult<ForexM5Report> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine.analyze_forex_m5_live(&iid).await.map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -514,6 +545,9 @@ pub fn run() {
             list_alert_rules,
             delete_alert_rule,
             evaluate_alerts,
+            analyze_equity_live,
+            analyze_crypto_microstructure_live,
+            analyze_forex_m5_live,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Market Plus desktop application");

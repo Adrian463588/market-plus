@@ -330,6 +330,63 @@ impl SecretStore for OsSecretStore {
     }
 }
 
+/// Aggregated executed trade print from spot exchange with buyer-maker aggressor flag.
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
+pub struct AggTrade {
+    pub id: u64,
+    pub price: f64,
+    pub qty: f64,
+    pub ts: i64,
+    pub is_buyer_maker: bool,
+}
+
+/// Perpetual futures positioning & open-interest snapshot.
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
+pub struct DerivativesStatPoint {
+    pub ts_sec: i64,
+    pub open_interest: f64,
+    pub mark_price: f64,
+    pub lsr_account: f64,
+    pub lsr_taker: f64,
+    pub top_lsr_size: f64,
+    pub long_liq_usd: f64,
+    pub short_liq_usd: f64,
+}
+
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
+pub struct DerivativesSnapshot {
+    pub venue: String,
+    pub contract: String,
+    pub latest_oi: f64,
+    pub oi_delta_pct: f64,
+    pub mark_price: f64,
+    pub funding_rate_pct: f64,
+    pub lsr_account: f64,
+    pub lsr_taker: f64,
+    pub top_lsr_size: f64,
+    pub points: Vec<DerivativesStatPoint>,
+}
+
+/// Builds an HTTP client honoring optional custom CA bundle from `SSL_CERT_FILE`
+/// (supports enterprise/sandbox HTTPS proxies cleanly alongside default WebPKI roots).
+fn build_http_client(user_agent: &str, timeout_secs: u64) -> Client {
+    let mut builder = Client::builder()
+        .timeout(Duration::from_secs(timeout_secs))
+        .user_agent(user_agent);
+    if let Ok(ca_path) = std::env::var("SSL_CERT_FILE") {
+        if let Ok(bytes) = std::fs::read(&ca_path) {
+            if let Ok(certs) = reqwest::Certificate::from_pem_bundle(&bytes) {
+                for cert in certs {
+                    builder = builder.add_root_certificate(cert);
+                }
+            } else if let Ok(cert) = reqwest::Certificate::from_pem(&bytes) {
+                builder = builder.add_root_certificate(cert);
+            }
+        }
+    }
+    builder.build().unwrap_or_else(|_| Client::new())
+}
+
 /// Public Binance Spot adapter (uses `data-api.binance.vision` default public endpoint).
 pub struct BinanceProvider {
     client: Client,
@@ -345,11 +402,7 @@ impl Default for BinanceProvider {
 
 impl BinanceProvider {
     pub fn new(base_url: impl Into<String>) -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(12))
-            .user_agent("MarketPlus/0.1.0")
-            .build()
-            .unwrap_or_else(|_| Client::new());
+        let client = build_http_client("MarketPlus/1.1.0", 12);
         Self {
             client,
             base_url: base_url.into().trim_end_matches('/').to_string(),
@@ -449,6 +502,69 @@ impl BinanceProvider {
             bids: to_levels(&parsed.bids)?,
             asks: to_levels(&parsed.asks)?,
         })
+    }
+
+    pub fn parse_agg_trades_json(json_text: &str) -> Result<Vec<AggTrade>, MarketError> {
+        #[derive(Deserialize)]
+        struct RawAgg {
+            a: u64,
+            p: String,
+            q: String,
+            #[serde(rename = "T")]
+            ts: i64,
+            m: bool,
+        }
+        let rows: Vec<RawAgg> = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Binance aggTrades JSON error: {e}")))?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                Some(AggTrade {
+                    id: r.a,
+                    price: r.p.parse().ok()?,
+                    qty: r.q.parse().ok()?,
+                    ts: r.ts,
+                    is_buyer_maker: r.m,
+                })
+            })
+            .collect())
+    }
+
+    pub async fn fetch_agg_trades(
+        &self,
+        instrument: &InstrumentId,
+        limit: usize,
+    ) -> Result<Vec<AggTrade>, MarketError> {
+        if instrument.asset_class != AssetClass::Crypto {
+            return Err(MarketError::InvalidInput(
+                "BinanceProvider aggTrades only supports Crypto".into(),
+            ));
+        }
+        let url = format!(
+            "{}/api/v3/aggTrades?symbol={}&limit={}",
+            self.base_url,
+            instrument.symbol,
+            limit.clamp(10, 1000)
+        );
+        let t0 = std::time::Instant::now();
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| MarketError::Offline(format!("Binance aggTrades error: {e}")))?;
+        let status = resp.status();
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if !status.is_success() {
+            self.record_outcome(false, ms, Some(format!("Binance HTTP {status}")));
+            return Err(MarketError::Internal(format!("Binance HTTP {status}")));
+        }
+        self.record_outcome(true, ms, None);
+        Self::parse_agg_trades_json(&body)
     }
 
     fn record_outcome(&self, ok: bool, latency_ms: u64, err: Option<String>) {
@@ -687,11 +803,7 @@ pub struct FxProvider {
 
 impl FxProvider {
     pub fn new(secrets: Arc<dyn SecretStore>) -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(12))
-            .user_agent("MarketPlus/0.1.0")
-            .build()
-            .unwrap_or_else(|_| Client::new());
+        let client = build_http_client("MarketPlus/1.1.0", 12);
         Self {
             client,
             secrets,
@@ -1180,6 +1292,515 @@ impl IdxAdapter {
     }
 }
 
+/// Public Yahoo Finance chart & fundamentals adapter (real delayed/EOD IDX equities and FX M5/D1).
+pub struct YahooPublicProvider {
+    client: Client,
+    base_url: String,
+    last_status: Mutex<ProviderStatus>,
+}
+
+impl Default for YahooPublicProvider {
+    fn default() -> Self {
+        Self::new("https://query1.finance.yahoo.com")
+    }
+}
+
+impl YahooPublicProvider {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = build_http_client(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MarketPlus/1.1.0",
+            12,
+        );
+        Self {
+            client,
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+            last_status: Mutex::new(ProviderStatus {
+                id: "yahoo_public".into(),
+                name: "Yahoo Finance Public Market Feed (IDX EOD / FX Intraday)".into(),
+                entitlement: ProviderEntitlement::PublicFree,
+                configured: true,
+                healthy: true,
+                delay_label: "Public Market Close / Delayed".into(),
+                terms_url: "https://finance.yahoo.com/".into(),
+                last_sync_ts: None,
+                last_latency_ms: None,
+                last_error: None,
+            }),
+        }
+    }
+
+    pub fn status(&self) -> ProviderStatus {
+        self.last_status
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_else(|_| ProviderStatus {
+                id: "yahoo_public".into(),
+                name: "Yahoo Finance Public".into(),
+                entitlement: ProviderEntitlement::PublicFree,
+                configured: true,
+                healthy: false,
+                delay_label: "Public Market Close".into(),
+                terms_url: "https://finance.yahoo.com/".into(),
+                last_sync_ts: None,
+                last_latency_ms: None,
+                last_error: Some("status lock error".into()),
+            })
+    }
+
+    pub fn parse_chart_json(
+        instrument: &InstrumentId,
+        interval: Interval,
+        json_text: &str,
+        received_ts: i64,
+    ) -> Result<Vec<Bar>, MarketError> {
+        let root: serde_json::Value = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Yahoo chart JSON error: {e}")))?;
+        let res = root
+            .pointer("/chart/result/0")
+            .ok_or_else(|| MarketError::InvalidInput("Missing Yahoo chart result".into()))?;
+        let timestamps = res
+            .get("timestamp")
+            .and_then(|t| t.as_array())
+            .ok_or_else(|| MarketError::InvalidInput("Missing Yahoo timestamps".into()))?;
+        let quote = res
+            .pointer("/indicators/quote/0")
+            .ok_or_else(|| MarketError::InvalidInput("Missing Yahoo quote series".into()))?;
+        let opens = quote.get("open").and_then(|v| v.as_array());
+        let highs = quote.get("high").and_then(|v| v.as_array());
+        let lows = quote.get("low").and_then(|v| v.as_array());
+        let closes = quote.get("close").and_then(|v| v.as_array());
+        let volumes = quote.get("volume").and_then(|v| v.as_array());
+
+        let (Some(o_arr), Some(h_arr), Some(l_arr), Some(c_arr)) = (opens, highs, lows, closes)
+        else {
+            return Err(MarketError::InvalidInput(
+                "Incomplete OHLC arrays in Yahoo response".into(),
+            ));
+        };
+
+        let mut bars = Vec::new();
+        let dur_ms = interval.duration_ms();
+        let vol_kind = if instrument.asset_class == AssetClass::Fx {
+            VolumeKind::TickVolume
+        } else {
+            VolumeKind::ExchangeVolume
+        };
+
+        for (i, ts_val) in timestamps.iter().enumerate() {
+            let Some(sec) = ts_val.as_i64() else {
+                continue;
+            };
+            let (Some(of), Some(hf), Some(lf), Some(cf)) = (
+                o_arr.get(i).and_then(|x| x.as_f64()),
+                h_arr.get(i).and_then(|x| x.as_f64()),
+                l_arr.get(i).and_then(|x| x.as_f64()),
+                c_arr.get(i).and_then(|x| x.as_f64()),
+            ) else {
+                continue;
+            };
+            let vf = volumes
+                .and_then(|a| a.get(i))
+                .and_then(|x| x.as_f64())
+                .unwrap_or(0.0);
+            let open_ts = sec * 1000;
+            let close_ts = open_ts + dur_ms - 1;
+            let to_dec = |v: f64| -> Decimal {
+                let scale = if instrument.asset_class == AssetClass::Fx {
+                    1_000.0
+                } else {
+                    100.0
+                };
+                let rounded = (v * scale).round() / scale;
+                Decimal::from_f64_retain(rounded).unwrap_or(Decimal::ZERO)
+            };
+            let hi = hf.max(of).max(cf);
+            let lo = lf.min(of).min(cf);
+            let bar = Bar {
+                instrument_id: instrument.clone(),
+                interval,
+                open_ts,
+                close_ts,
+                open: to_dec(of),
+                high: to_dec(hi),
+                low: to_dec(lo),
+                close: to_dec(cf),
+                volume: Decimal::from_f64_retain(vf.max(0.0)).unwrap_or(Decimal::ZERO),
+                volume_kind: vol_kind,
+                provider_id: "yahoo_public".into(),
+                revision: 1,
+                is_final: received_ts >= close_ts,
+                received_ts,
+            };
+            if bar.validate().is_ok() {
+                bars.push(bar);
+            }
+        }
+        if bars.is_empty() {
+            return Err(MarketError::InvalidInput(
+                "Yahoo returned 0 valid completed bars".into(),
+            ));
+        }
+        Ok(bars)
+    }
+
+    pub async fn fetch_chart(
+        &self,
+        instrument: &InstrumentId,
+        yahoo_symbol: &str,
+        interval: Interval,
+        range: &str,
+    ) -> Result<Vec<Bar>, MarketError> {
+        let iv_str = match interval {
+            Interval::M1 => "1m",
+            Interval::M5 => "5m",
+            Interval::M15 => "15m",
+            Interval::H1 => "60m",
+            Interval::D1 => "1d",
+            Interval::W1 => "1wk",
+            Interval::Mo1 => "1mo",
+            Interval::H4 => "60m",
+        };
+        let url = format!(
+            "{}/v8/finance/chart/{}?interval={}&range={}",
+            self.base_url, yahoo_symbol, iv_str, range
+        );
+        let t0 = std::time::Instant::now();
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| MarketError::Offline(format!("Yahoo chart error: {e}")))?;
+        let status = resp.status();
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if let Ok(mut st) = self.last_status.lock() {
+            st.healthy = status.is_success();
+            st.last_latency_ms = Some(ms);
+            st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+            st.last_error = if status.is_success() {
+                None
+            } else {
+                Some(format!("HTTP {status}"))
+            };
+        }
+        if !status.is_success() {
+            return Err(MarketError::Internal(format!("Yahoo HTTP {status}")));
+        }
+        Self::parse_chart_json(
+            instrument,
+            interval,
+            &body,
+            chrono::Utc::now().timestamp_millis(),
+        )
+    }
+
+    pub fn parse_fundamentals_timeseries_json(
+        instrument: &InstrumentId,
+        yahoo_symbol: &str,
+        json_text: &str,
+        received_ts: i64,
+    ) -> Result<(Filing, Vec<FinancialFact>, Option<f64>), MarketError> {
+        let root: serde_json::Value = serde_json::from_str(json_text).map_err(|e| {
+            MarketError::InvalidInput(format!("Yahoo fundamentals JSON error: {e}"))
+        })?;
+        let series_list = root
+            .pointer("/timeseries/result")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| MarketError::InvalidInput("Missing timeseries result array".into()))?;
+
+        let mut period_end = String::from("2025-12-31");
+        let mut shares_outstanding: Option<f64> = None;
+        let mut facts = Vec::new();
+        let mut q3_notes = Vec::new();
+
+        for series in series_list {
+            let Some(type_name) = series.pointer("/meta/type/0").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let Some(arr) = series.get(type_name).and_then(|v| v.as_array()) else {
+                continue;
+            };
+            let Some(latest) = arr.last() else {
+                continue;
+            };
+            let as_of = latest
+                .get("asOfDate")
+                .and_then(|v| v.as_str())
+                .unwrap_or("2025-12-31")
+                .to_string();
+            let raw = latest
+                .pointer("/reportedValue/raw")
+                .and_then(|v| v.as_f64());
+
+            if type_name == "annualOrdinarySharesNumber" {
+                shares_outstanding = raw;
+                continue;
+            }
+            if type_name == "quarterlyTotalRevenue" || type_name == "quarterlyNetIncome" {
+                if let Some(rv) = raw {
+                    q3_notes.push((type_name.to_string(), as_of.clone(), rv));
+                }
+                continue;
+            }
+
+            let concept = match type_name {
+                "annualTotalRevenue" => "revenue",
+                "annualNetIncome" => "net_income",
+                "annualTotalAssets" => "total_assets",
+                "annualTotalLiabilitiesNetMinorityInterest" => "total_liabilities",
+                "annualStockholdersEquity" => "total_equity",
+                "annualBasicEPS" => "eps",
+                "annualOperatingCashFlow" => "operating_cash_flow",
+                _ => continue,
+            };
+            period_end = as_of.clone();
+            facts.push(FinancialFact {
+                filing_id: format!("yf-{}-{}", instrument.symbol.to_lowercase(), period_end),
+                concept: concept.into(),
+                dimension: "default".into(),
+                period_start: if concept.contains("total_") {
+                    as_of.clone()
+                } else {
+                    format!("{}-01-01", &as_of[..4])
+                },
+                period_end: as_of,
+                value: raw.and_then(Decimal::from_f64_retain),
+                unit: instrument.quote_currency.clone(),
+                scale: 1,
+                page: Some(1),
+                confidence: 1.0,
+            });
+        }
+
+        for (qtype, qdate, qval) in q3_notes {
+            let concept = if qtype == "quarterlyTotalRevenue" {
+                "quarterly_revenue"
+            } else {
+                "quarterly_net_income"
+            };
+            facts.push(FinancialFact {
+                filing_id: format!("yf-{}-{}", instrument.symbol.to_lowercase(), period_end),
+                concept: concept.into(),
+                dimension: "quarterly".into(),
+                period_start: qdate.clone(),
+                period_end: qdate,
+                value: Decimal::from_f64_retain(qval),
+                unit: instrument.quote_currency.clone(),
+                scale: 1,
+                page: Some(1),
+                confidence: 1.0,
+            });
+        }
+
+        if facts.is_empty() {
+            return Err(MarketError::InvalidInput(
+                "No fundamental facts returned by Yahoo timeseries".into(),
+            ));
+        }
+
+        let published_ts = chrono::NaiveDate::parse_from_str(&period_end, "%Y-%m-%d")
+            .map(|d| {
+                (d + chrono::Duration::days(60))
+                    .and_hms_opt(9, 0, 0)
+                    .unwrap()
+                    .and_utc()
+                    .timestamp_millis()
+            })
+            .unwrap_or(received_ts)
+            .min(received_ts);
+
+        let filing = Filing {
+            id: format!("yf-{}-{}", instrument.symbol.to_lowercase(), period_end),
+            instrument_id: instrument.clone(),
+            period_end,
+            published_ts,
+            received_ts,
+            revision: 1,
+            currency: instrument.quote_currency.clone(),
+            source_url: format!("https://finance.yahoo.com/quote/{yahoo_symbol}/financials"),
+            content_hash: sha256_hex(json_text.as_bytes()),
+        };
+        for f in &mut facts {
+            f.filing_id = filing.id.clone();
+        }
+
+        Ok((filing, facts, shares_outstanding))
+    }
+
+    pub async fn fetch_fundamentals_timeseries(
+        &self,
+        instrument: &InstrumentId,
+        yahoo_symbol: &str,
+    ) -> Result<(Filing, Vec<FinancialFact>, Option<f64>), MarketError> {
+        let now_sec = chrono::Utc::now().timestamp();
+        let url = format!(
+            "{}/ws/fundamentals-timeseries/v1/finance/timeseries/{}?type=annualTotalRevenue,annualNetIncome,annualTotalAssets,annualTotalLiabilitiesNetMinorityInterest,annualStockholdersEquity,annualBasicEPS,annualOrdinarySharesNumber,annualOperatingCashFlow,quarterlyNetIncome,quarterlyTotalRevenue&period1=1640995200&period2={}",
+            self.base_url, yahoo_symbol, now_sec
+        );
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| MarketError::Offline(format!("Yahoo fundamentals error: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(MarketError::Internal(format!(
+                "Yahoo fundamentals HTTP {}",
+                resp.status()
+            )));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        Self::parse_fundamentals_timeseries_json(
+            instrument,
+            yahoo_symbol,
+            &body,
+            chrono::Utc::now().timestamp_millis(),
+        )
+    }
+}
+
+/// Public Gate.io USDT-M Perpetual Futures adapter (Open Interest, Funding Rate, LSR, Liquidations).
+pub struct GateDerivativesProvider {
+    client: Client,
+    base_url: String,
+}
+
+impl Default for GateDerivativesProvider {
+    fn default() -> Self {
+        Self::new("https://api.gateio.ws")
+    }
+}
+
+impl GateDerivativesProvider {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        Self {
+            client: build_http_client("MarketPlus/1.1.0", 12),
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+        }
+    }
+
+    pub fn parse_derivatives_json(
+        contract: &str,
+        stats_json: &str,
+        funding_json: &str,
+    ) -> Result<DerivativesSnapshot, MarketError> {
+        #[derive(Deserialize)]
+        struct StatRow {
+            time: i64,
+            open_interest: Option<f64>,
+            mark_price: Option<f64>,
+            lsr_account: Option<f64>,
+            lsr_taker: Option<f64>,
+            top_lsr_size: Option<f64>,
+            long_liq_usd: Option<f64>,
+            short_liq_usd: Option<f64>,
+        }
+        #[derive(Deserialize)]
+        struct FundingRow {
+            r: String,
+        }
+        let stats: Vec<StatRow> = serde_json::from_str(stats_json).map_err(|e| {
+            MarketError::InvalidInput(format!("Gate contract_stats JSON error: {e}"))
+        })?;
+        let fundings: Vec<FundingRow> = serde_json::from_str(funding_json).unwrap_or_default();
+
+        let points: Vec<DerivativesStatPoint> = stats
+            .into_iter()
+            .map(|s| DerivativesStatPoint {
+                ts_sec: s.time,
+                open_interest: s.open_interest.unwrap_or(0.0),
+                mark_price: s.mark_price.unwrap_or(0.0),
+                lsr_account: s.lsr_account.unwrap_or(1.0),
+                lsr_taker: s.lsr_taker.unwrap_or(0.5),
+                top_lsr_size: s.top_lsr_size.unwrap_or(1.0),
+                long_liq_usd: s.long_liq_usd.unwrap_or(0.0),
+                short_liq_usd: s.short_liq_usd.unwrap_or(0.0),
+            })
+            .collect();
+
+        let first = points
+            .first()
+            .ok_or_else(|| MarketError::InvalidInput("Gate returned 0 contract stats".into()))?;
+        let last = points.last().unwrap_or(first);
+        // Gate.io returns stats most-recent-first (`time` descending)
+        let (newest, oldest) = if first.ts_sec >= last.ts_sec {
+            (first, last)
+        } else {
+            (last, first)
+        };
+        let oi_delta_pct = if oldest.open_interest > 1e-9 {
+            ((newest.open_interest - oldest.open_interest) / oldest.open_interest) * 100.0
+        } else {
+            0.0
+        };
+        let funding_rate_pct = fundings
+            .first()
+            .and_then(|f| f.r.parse::<f64>().ok())
+            .map(|v| v * 100.0)
+            .unwrap_or(0.0);
+
+        Ok(DerivativesSnapshot {
+            venue: "gate_futures_usdt".into(),
+            contract: contract.into(),
+            latest_oi: newest.open_interest,
+            oi_delta_pct,
+            mark_price: newest.mark_price,
+            funding_rate_pct,
+            lsr_account: newest.lsr_account,
+            lsr_taker: newest.lsr_taker,
+            top_lsr_size: newest.top_lsr_size,
+            points,
+        })
+    }
+
+    pub async fn fetch_derivatives_snapshot(
+        &self,
+        contract: &str,
+        limit: usize,
+    ) -> Result<DerivativesSnapshot, MarketError> {
+        let stats_url = format!(
+            "{}/api/v4/futures/usdt/contract_stats?contract={}&limit={}",
+            self.base_url,
+            contract,
+            limit.clamp(2, 50)
+        );
+        let fund_url = format!(
+            "{}/api/v4/futures/usdt/funding_rate?contract={}&limit=3",
+            self.base_url, contract
+        );
+        let stats_resp = self
+            .client
+            .get(&stats_url)
+            .send()
+            .await
+            .map_err(|e| MarketError::Offline(format!("Gate contract_stats error: {e}")))?;
+        if !stats_resp.status().is_success() {
+            return Err(MarketError::Internal(format!(
+                "Gate contract_stats HTTP {}",
+                stats_resp.status()
+            )));
+        }
+        let stats_text = stats_resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+
+        let fund_text = match self.client.get(&fund_url).send().await {
+            Ok(r) if r.status().is_success() => r.text().await.unwrap_or_else(|_| "[]".into()),
+            _ => "[]".into(),
+        };
+
+        Self::parse_derivatives_json(contract, &stats_text, &fund_text)
+    }
+}
+
 /// Public Fear & Greed + RSS/Atom news parser with deduplication.
 pub struct NewsSentimentFeed {
     client: Client,
@@ -1188,11 +1809,7 @@ pub struct NewsSentimentFeed {
 impl Default for NewsSentimentFeed {
     fn default() -> Self {
         Self {
-            client: Client::builder()
-                .timeout(Duration::from_secs(10))
-                .user_agent("MarketPlus/0.1.0")
-                .build()
-                .unwrap_or_else(|_| Client::new()),
+            client: build_http_client("MarketPlus/1.1.0", 10),
         }
     }
 }
@@ -1437,5 +2054,41 @@ mod tests {
         assert!((500..1000).contains(&d0));
         assert!(d5 <= 30_000);
         assert_eq!(d20, 30_000);
+    }
+
+    #[test]
+    fn parses_yahoo_chart_fundamentals_agg_trades_and_gate_stats() {
+        let y_chart = r#"{"chart":{"result":[{"timestamp":[1796346000,1796432400],"indicators":{"quote":[{"open":[6000.0,5975.0],"high":[6150.0,6100.0],"low":[5950.0,5950.0],"close":[5950.0,6100.0],"volume":[1200000,1477573]}]}}]}}"#;
+        let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
+        let bars =
+            YahooPublicProvider::parse_chart_json(&bbca, Interval::D1, y_chart, 1_796_600_000_000)
+                .unwrap();
+        assert_eq!(bars.len(), 2);
+        assert_eq!(bars[1].close, Decimal::from(6100));
+
+        let y_fund = r#"{"timeseries":{"result":[{"meta":{"type":["annualTotalRevenue"]},"annualTotalRevenue":[{"asOfDate":"2025-12-31","reportedValue":{"raw":114319648000000.0}}]},{"meta":{"type":["annualOrdinarySharesNumber"]},"annualOrdinarySharesNumber":[{"asOfDate":"2025-12-31","reportedValue":{"raw":123013033200.0}}]}]}}"#;
+        let (filing, facts, shares) = YahooPublicProvider::parse_fundamentals_timeseries_json(
+            &bbca,
+            "BBCA.JK",
+            y_fund,
+            1_796_600_000_000,
+        )
+        .unwrap();
+        assert_eq!(filing.period_end, "2025-12-31");
+        assert_eq!(facts.len(), 1);
+        assert!(shares.unwrap() > 1e11);
+
+        let trades_json = r#"[{"a":1,"p":"436.24","q":"1.5","T":1796540267528,"m":false},{"a":2,"p":"436.20","q":"0.5","T":1796540267529,"m":true}]"#;
+        let trades = BinanceProvider::parse_agg_trades_json(trades_json).unwrap();
+        assert_eq!(trades.len(), 2);
+        assert!(!trades[0].is_buyer_maker);
+
+        let gate_stats = r#"[{"time":1796538900,"open_interest":14000000.0,"mark_price":33.0,"lsr_account":2.04,"lsr_taker":0.52,"top_lsr_size":1.15},{"time":1796535300,"open_interest":13800000.0,"mark_price":32.5}]"#;
+        let gate_fund = r#"[{"r":"0.0000531"}]"#;
+        let snap =
+            GateDerivativesProvider::parse_derivatives_json("LTC_USDT", gate_stats, gate_fund)
+                .unwrap();
+        assert!(snap.oi_delta_pct > 1.0);
+        assert!((snap.funding_rate_pct - 0.00531).abs() < 1e-6);
     }
 }

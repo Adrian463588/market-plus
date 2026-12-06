@@ -34,8 +34,8 @@ const sbom = {
   spdxVersion: 'SPDX-2.3',
   dataLicense: 'CC0-1.0',
   SPDXID: 'SPDXRef-DOCUMENT',
-  name: 'MarketPlus-v1.0.0',
-  documentNamespace: 'https://adriansyahabidin.vercel.app/spdx/market-plus-1.0.0',
+  name: 'MarketPlus-v1.1.0',
+  documentNamespace: 'https://adriansyahabidin.vercel.app/spdx/market-plus-1.1.0',
   creationInfo: { created: new Date().toISOString(), creators: ['Person: Adrian Syah Abidin'] },
   packages: pkgs,
 };

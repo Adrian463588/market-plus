@@ -379,6 +379,39 @@ impl MobileEngine {
         let events = self.engine.evaluate_alerts(&iid, iv)?;
         Ok(serde_json::to_string(&events).unwrap_or_else(|_| "[]".into()))
     }
+
+    pub fn analyze_equity_live_json(
+        &self,
+        instrument_key: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let report = self
+            .runtime
+            .block_on(self.engine.analyze_equity_live(&iid))?;
+        Ok(serde_json::to_string(&report).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn analyze_crypto_live_json(
+        &self,
+        instrument_key: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let report = self
+            .runtime
+            .block_on(self.engine.analyze_crypto_microstructure_live(&iid))?;
+        Ok(serde_json::to_string(&report).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn analyze_forex_m5_live_json(
+        &self,
+        instrument_key: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let report = self
+            .runtime
+            .block_on(self.engine.analyze_forex_m5_live(&iid))?;
+        Ok(serde_json::to_string(&report).unwrap_or_else(|_| "{}".into()))
+    }
 }
 
 fn to_ffi_bar(b: market_plus_domain::Bar) -> FfiBar {

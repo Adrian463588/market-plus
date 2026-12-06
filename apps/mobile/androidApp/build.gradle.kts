@@ -12,8 +12,8 @@ android {
         applicationId = "com.adriansyahabidin.marketplus"
         minSdk = 29
         targetSdk = 35
-        versionCode = 102
-        versionName = "1.0.0"
+        versionCode = 110
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

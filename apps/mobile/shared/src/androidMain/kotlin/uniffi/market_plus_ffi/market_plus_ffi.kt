@@ -746,6 +746,12 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -771,6 +777,12 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_market_plus_ffi_fn_constructor_mobileengine_open(`dbPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_analyze_crypto_live_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_analyze_equity_live_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_analyze_forex_m5_live_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_create_alert_rule(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`conditionType`: RustBuffer.ByValue,`threshold`: Double,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_evaluate_alerts_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -913,6 +925,12 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_market_plus_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_crypto_live_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_equity_live_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_forex_m5_live_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_create_alert_rule(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_evaluate_alerts_json(
@@ -962,6 +980,15 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_crypto_live_json() != 4347.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_equity_live_json() != 13976.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_forex_m5_live_json() != 28928.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_create_alert_rule() != 19885.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1393,6 +1420,12 @@ private class JavaLangRefCleanable(
 }
 public interface MobileEngineInterface {
     
+    fun `analyzeCryptoLiveJson`(`instrumentKey`: kotlin.String): kotlin.String
+    
+    fun `analyzeEquityLiveJson`(`instrumentKey`: kotlin.String): kotlin.String
+    
+    fun `analyzeForexM5LiveJson`(`instrumentKey`: kotlin.String): kotlin.String
+    
     fun `createAlertRule`(`instrumentKey`: kotlin.String, `conditionType`: kotlin.String, `threshold`: kotlin.Double): FfiAlertRule
     
     fun `evaluateAlertsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
@@ -1506,6 +1539,45 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
             UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_clone_mobileengine(pointer!!, status)
         }
     }
+
+    
+    @Throws(FfiMarketException::class)override fun `analyzeCryptoLiveJson`(`instrumentKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_analyze_crypto_live_json(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `analyzeEquityLiveJson`(`instrumentKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_analyze_equity_live_json(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `analyzeForexM5LiveJson`(`instrumentKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_analyze_forex_m5_live_json(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
+}
+    }
+    )
+    }
+    
 
     
     @Throws(FfiMarketException::class)override fun `createAlertRule`(`instrumentKey`: kotlin.String, `conditionType`: kotlin.String, `threshold`: kotlin.Double): FfiAlertRule {

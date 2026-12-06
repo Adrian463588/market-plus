@@ -1,13 +1,13 @@
 # Market Plus — Feature Inventory and Acceptance Checklist
 
-**Audit Date:** 2026-12-06 (Post-Enrichment `v1.0.0` Local Release Candidate on branch `feat/continue-enrich-v1`).  
+**Audit Date:** 2026-12-06 (Live Multi-Asset Market Intelligence `v1.1.0` on branch `feat/live-market-intelligence`).  
 **Honesty Rule:** Only items backed by verified code and passing tests/builds are marked `[x]`. Items that are partially implemented, blocked by missing external credentials/hardware/ISP filters, or deferred stretch targets remain unchecked `[ ]` with explicit status notes.
 
 ## Summary Verification Matrix
-- **Rust Workspace (`cargo test --workspace`)**: **33 / 33 passed** (unit, integration `e2e_journeys.rs`, desktop-vs-Android `parity.rs`), `0` clippy warnings (`-D warnings`).
-- **Desktop Workstation (`apps/desktop`)**: ESLint, `tsc --noEmit`, Vitest (`2/2`), Vite build, Playwright UI/a11y/responsive (`tests/e2e/desktop-ui.mjs`), NSIS installer `MarketPlus-v1.0.0-windows-x64-setup.exe` (`4,191,004` bytes, unsigned).
-- **Android KMP (`apps/mobile`)**: UniFFI `arm64-v8a` `.so`, `:shared:testDebugUnitTest`, `:androidApp:testDebugUnitTest`, `:androidApp:lintDebug`, signed `:androidApp:assembleRelease` (`versionCode = 101`, `apksigner` v2 verified), upgrade smoke verified on `RRCN3008VYE` (`ADB_FATAL_COUNT=0`).
-- **External Blockers**: Paid IDX / OANDA API keys absent (`MarketError::Entitlement` + authorized CSV/JSON works); Coinbase / Binance Futures blocked by ISP TLS interception; Windows Authenticode cert absent; `gh auth refresh -h github.com` required for remote GitHub publication.
+- **Rust Workspace (`cargo test --workspace`)**: **36 / 36 passed** (unit, integration `e2e_journeys.rs`, desktop-vs-Android `parity.rs`, plus `live_acceptance_tests` example), `0` clippy warnings (`-D warnings`), `cargo fmt --check` clean.
+- **Desktop Workstation (`apps/desktop`)**: ESLint (`0` warnings), `tsc -b`, Vitest (`2/2`), Vite build, Playwright UI/a11y/responsive (`tests/e2e/desktop-ui.mjs`), NSIS installer `MarketPlus-v1.1.0-windows-x64-setup.exe` (`4,257,940` bytes, unsigned).
+- **Android KMP (`apps/mobile`)**: UniFFI `arm64-v8a` `.so`, Compose Research live suite (`BBCA`, `LTCUSDT`, `BNBUSDT`, `USDJPY` M5), signed `:androidApp:assembleRelease` (`versionCode = 110`, `apksigner` v2 verified -> `MarketPlus-v1.1.0-android-arm64.apk`), live on-device verification on `RRCN3008VYE` (`ADB_FATAL_COUNT=0`, screenshots `docs/screenshots/android/live-*.png`).
+- **Live Public Market Feeds Verified**: Yahoo Finance public `.JK` daily charts & `fundamentals-timeseries` (`BBCA.JK`), Yahoo Finance `M5` FX charts (`USDJPY=X`), Binance Vision (`data-api.binance.vision`) spot/`aggTrades`/L2 (`LTCUSDT`, `BNBUSDT`), Gate.io USDT-M Perpetual `contract_stats`/`funding_rate` (`LTC_USDT`, `BNB_USDT`). Paid private IDX Broker Summary / OANDA v20 keys remain entitlement-gated; Windows Authenticode cert absent; `gh auth refresh -h github.com` required for remote GitHub publication.
 
 ## How to use
 For each checkbox record platform, requirement ID, status (verified / partial / missing / blocked / deferred), source path, test ID and evidence. A screen alone is not completion. Verify real data → core → UI → persistence → failure recovery. Preserve existing user changes.

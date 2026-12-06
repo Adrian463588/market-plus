@@ -42,10 +42,11 @@ Author: Adrian Syah Abidin.
 | R20 | P1 | 8 | VERIFIED | `crates/ffi`, `apps/mobile` | `apksigner verify`, physical device `RRCN3008VYE` | `dist/release/MarketPlus-v1.0.0-android-arm64.apk` |
 | R21 | P1 | 9 | PARTIAL (Local artifacts verified; GitHub release BLOCKED) | `README.md`, `dist/release/` | `SHA256SUMS.txt`, `sbom.spdx.json` | `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md` |
 
-## Release Candidate Artifacts (`dist/release/`)
-- `MarketPlus-v1.0.0-windows-x64-setup.exe` (`4,190,063` bytes): SHA-256 `ea3188ee0760529f1d3639e6589e0530a259eb2031115958e0c56beb0512524e` (unsigned NSIS installer)
-- `MarketPlus-v1.0.0-android-arm64.apk` (`25,133,224` bytes, `versionCode 102`): SHA-256 `a0f7ed23abdd5b535cd81dcef5646c2d7aa60c2bfae02d784a697cb1bc12bf6b` (v2-signed arm64-v8a APK)
-- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `d9e6fbf5c96365eb8a0c633ab44701b3a5ee5701a7e8ac2443bcf5b364e624fc`)
+## Release Candidate Artifacts (`dist/release/` — v1.1.0)
+- `MarketPlus-v1.1.0-windows-x64-setup.exe` (`4,257,940` bytes / `4.06 MiB`): SHA-256 `3ae8a2e9fd86ad2c41ee5f2fbcc758edb241349d010677d99b021d1b40c4160f` (unsigned NSIS installer)
+- `MarketPlus-v1.1.0-android-arm64.apk` (`25,477,288` bytes, `versionCode 110`): SHA-256 `b6f90fb936d277fa15a8082f12d3ff69d1067e91d7b1100afd15cbd034d8f14c` (v2-signed arm64-v8a APK; live verified on `RRCN3008VYE`)
+- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `a7f679afa65d79ad1749302ade124de70d98028f2355046ea62effc9992bb85f`)
+- Live Market Acceptance Report (`docs/LIVE_ACCEPTANCE_REPORT.md`): Verified IDX `BBCA` (`476` bars through `2026-12-04`, FY2025/Q3-2026 fundamentals), `LTCUSDT` & `BNBUSDT` (Binance Vision spot/`aggTrades` CVD/L2 + Gate.io Perpetual OI/Funding/LSR + Accumulation/Distribution zones), and `USDJPY` M5 (`1,416` bars + non-leaky replay). Rust workspace `36/36` tests passed; clippy `-D warnings` & `cargo fmt --check` clean.
 
 ## Active External Blockers (Recorded Truthfully)
 1. **GitHub CLI authentication (`gh auth status`)**: Stored token for `Adrian463588` in keyring is invalid. User must run `gh auth refresh -h github.com`, confirm repository visibility (`private` vs `public`), confirm code license (Apache-2.0 candidate), and authorize `gh repo create` / `gh release create v1.0.0`.

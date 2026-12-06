@@ -1,7 +1,7 @@
 //! IDX broker-flow accumulation/distribution proxies (without beneficial-owner claims)
 //! and crypto order-book microstructure metrics (R07, R08, FL-01..FL-04).
 
-use market_plus_domain::{BrokerFlowRecord, InvestorType, OrderBookSnapshot};
+use market_plus_domain::{Bar, BrokerFlowRecord, InvestorType, OrderBookSnapshot};
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -310,6 +310,506 @@ pub fn compute_order_book_metrics(snap: &OrderBookSnapshot) -> Option<OrderBookM
     })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TradePrint {
+    pub price: f64,
+    pub qty: f64,
+    pub is_buyer_maker: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DerivInput {
+    pub venue: String,
+    pub contract: String,
+    pub open_interest: f64,
+    pub oi_delta_pct: f64,
+    pub funding_rate_pct: f64,
+    pub lsr_account: f64,
+    pub lsr_taker: f64,
+    pub top_lsr_size: f64,
+    pub mark_price: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ZoneRange {
+    pub low: f64,
+    pub high: f64,
+    pub midpoint: f64,
+    pub volume_share_pct: f64,
+    pub rationale: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CryptoTradeSetup {
+    pub direction: String,
+    pub confidence: f64,
+    pub entry_zone_low: f64,
+    pub entry_zone_high: f64,
+    pub stop_loss: f64,
+    pub take_profit_1: f64,
+    pub take_profit_2: f64,
+    pub risk_reward_1: f64,
+    pub risk_reward_2: f64,
+    pub reasoning: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CryptoMicrostructureAnalysis {
+    pub symbol: String,
+    pub as_of: String,
+    pub spot_price: f64,
+    pub mark_price: Option<f64>,
+    pub trade_count: usize,
+    pub buy_aggressor_volume: f64,
+    pub sell_aggressor_volume: f64,
+    pub cvd_net: f64,
+    pub cvd_notional_usdt: f64,
+    pub cvd_bias: String,
+    pub best_bid: f64,
+    pub best_ask: f64,
+    pub spread_bps: f64,
+    pub bid_depth_total: f64,
+    pub ask_depth_total: f64,
+    pub orderbook_imbalance: f64,
+    pub bid_wall_price: Option<f64>,
+    pub ask_wall_price: Option<f64>,
+    pub poc_price: f64,
+    pub vah_price: f64,
+    pub val_price: f64,
+    pub derivatives_venue: Option<String>,
+    pub derivatives_contract: Option<String>,
+    pub open_interest: Option<f64>,
+    pub oi_delta_pct: Option<f64>,
+    pub funding_rate_pct: Option<f64>,
+    pub lsr_account: Option<f64>,
+    pub lsr_taker: Option<f64>,
+    pub top_lsr_size: Option<f64>,
+    pub wyckoff_phase: String,
+    pub market_maker_regime: String,
+    pub accumulation_zone: ZoneRange,
+    pub distribution_zone: ZoneRange,
+    pub setup: CryptoTradeSetup,
+    pub disclaimer: String,
+}
+
+fn round_price(v: f64, spot: f64) -> f64 {
+    let scale = if spot >= 10.0 { 100.0 } else { 1000.0 };
+    (v * scale).round() / scale
+}
+
+/// Computes live spot order flow (aggressor CVD, L2 imbalance, Volume Profile POC/VAH/VAL),
+/// perpetual futures positioning (OI, OI Delta, funding, LSR), explicit Wyckoff
+/// Accumulation & Distribution price zones, and a directional setup without entity attribution.
+pub fn analyze_crypto_microstructure(
+    symbol: &str,
+    as_of_iso: &str,
+    bars: &[Bar],
+    order_book: &OrderBookSnapshot,
+    trades: &[TradePrint],
+    deriv: Option<&DerivInput>,
+) -> Result<CryptoMicrostructureAnalysis, String> {
+    if bars.is_empty() {
+        return Err("bars cannot be empty for crypto microstructure analysis".into());
+    }
+    let ob = compute_order_book_metrics(order_book)
+        .ok_or_else(|| "order book snapshot lacks valid best bid/ask".to_string())?;
+
+    let spot_price = bars
+        .last()
+        .and_then(|b| b.close.to_f64())
+        .filter(|&p| p > 0.0)
+        .unwrap_or((ob.best_bid + ob.best_ask) / 2.0);
+
+    // Bid/ask liquidity walls
+    let bid_wall_price = order_book
+        .bids
+        .iter()
+        .filter_map(|lvl| Some((lvl.price.to_f64()?, lvl.quantity.to_f64()?)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(p, _)| p);
+    let ask_wall_price = order_book
+        .asks
+        .iter()
+        .filter_map(|lvl| Some((lvl.price.to_f64()?, lvl.quantity.to_f64()?)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(p, _)| p);
+
+    // Real aggressor CVD from executed trades (`is_buyer_maker == false` => buyer lifted ask)
+    let mut buy_vol = 0.0;
+    let mut sell_vol = 0.0;
+    let mut cvd_notional = 0.0;
+    for t in trades {
+        if t.is_buyer_maker {
+            sell_vol += t.qty;
+            cvd_notional -= t.price * t.qty;
+        } else {
+            buy_vol += t.qty;
+            cvd_notional += t.price * t.qty;
+        }
+    }
+    let cvd_net = buy_vol - sell_vol;
+    let total_trade_vol = buy_vol + sell_vol;
+    let cvd_ratio = if total_trade_vol > 0.0 {
+        cvd_net / total_trade_vol
+    } else {
+        0.0
+    };
+    let cvd_bias = if cvd_ratio > 0.06 {
+        "Buy Aggressor Dominance".to_string()
+    } else if cvd_ratio < -0.06 {
+        "Sell Aggressor Dominance".to_string()
+    } else {
+        "Balanced Two-Way Flow".to_string()
+    };
+
+    // Volume Profile across up to 120 most recent bars
+    let start_idx = bars.len().saturating_sub(120);
+    let window = &bars[start_idx..];
+    let mut min_low = f64::INFINITY;
+    let mut max_high = f64::NEG_INFINITY;
+    let mut tr_sum = 0.0;
+    let mut tr_count = 0usize;
+    for (idx, b) in window.iter().enumerate() {
+        let lo = b.low.to_f64().unwrap_or(spot_price);
+        let hi = b.high.to_f64().unwrap_or(spot_price);
+        let cl = b.close.to_f64().unwrap_or(spot_price);
+        if lo < min_low {
+            min_low = lo;
+        }
+        if hi > max_high {
+            max_high = hi;
+        }
+        if idx + 14 >= window.len() {
+            let prev_close = if idx > 0 {
+                window[idx - 1].close.to_f64().unwrap_or(cl)
+            } else {
+                cl
+            };
+            let tr = (hi - lo)
+                .max((hi - prev_close).abs())
+                .max((lo - prev_close).abs());
+            tr_sum += tr;
+            tr_count += 1;
+        }
+    }
+    let atr = if tr_count > 0 {
+        (tr_sum / tr_count as f64).max(spot_price * 0.005)
+    } else {
+        spot_price * 0.015
+    };
+    if !min_low.is_finite() || !max_high.is_finite() || max_high <= min_low {
+        min_low = spot_price * 0.96;
+        max_high = spot_price * 1.04;
+    }
+
+    const BUCKETS: usize = 24;
+    let step = (max_high - min_low) / BUCKETS as f64;
+    let mut profile = [0.0f64; BUCKETS];
+    let mut total_bar_vol = 0.0;
+    for b in window {
+        let lo = b.low.to_f64().unwrap_or(spot_price);
+        let hi = b.high.to_f64().unwrap_or(spot_price);
+        let vol = b.volume.to_f64().unwrap_or(0.0).max(0.0);
+        if vol <= 0.0 {
+            continue;
+        }
+        total_bar_vol += vol;
+        let b0 =
+            (((lo - min_low) / step).floor() as isize).clamp(0, (BUCKETS - 1) as isize) as usize;
+        let b1 =
+            (((hi - min_low) / step).floor() as isize).clamp(0, (BUCKETS - 1) as isize) as usize;
+        let span = (b1 - b0 + 1) as f64;
+        for slot in &mut profile[b0..=b1] {
+            *slot += vol / span;
+        }
+    }
+
+    let (poc_idx, _) = profile
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .unwrap_or((BUCKETS / 2, &0.0));
+    let mut left = poc_idx;
+    let mut right = poc_idx;
+    let mut va_vol = profile[poc_idx];
+    let target_va = total_bar_vol * 0.70;
+    while va_vol < target_va && (left > 0 || right + 1 < BUCKETS) {
+        let left_v = if left > 0 { profile[left - 1] } else { -1.0 };
+        let right_v = if right + 1 < BUCKETS {
+            profile[right + 1]
+        } else {
+            -1.0
+        };
+        if right_v > left_v && right + 1 < BUCKETS {
+            right += 1;
+            va_vol += profile[right];
+        } else if left > 0 {
+            left -= 1;
+            va_vol += profile[left];
+        } else {
+            break;
+        }
+    }
+
+    let poc_price = round_price(min_low + (poc_idx as f64 + 0.5) * step, spot_price);
+    let val_price = round_price(min_low + left as f64 * step, spot_price);
+    let vah_price = round_price(min_low + (right as f64 + 1.0) * step, spot_price);
+
+    let lower_vol: f64 = profile[..=poc_idx].iter().sum();
+    let upper_vol: f64 = profile[poc_idx..].iter().sum();
+    let lower_share = if total_bar_vol > 0.0 {
+        (lower_vol / total_bar_vol) * 100.0
+    } else {
+        50.0
+    };
+    let upper_share = if total_bar_vol > 0.0 {
+        (upper_vol / total_bar_vol) * 100.0
+    } else {
+        50.0
+    };
+
+    // Accumulation & Distribution Zones anchored around VAL / VAH and bid/ask clusters
+    let acc_low = round_price((val_price - 0.55 * atr).max(min_low), spot_price);
+    let acc_high = round_price(
+        bid_wall_price
+            .filter(|&w| w > acc_low && w < poc_price)
+            .unwrap_or((val_price + 0.45 * atr).min(poc_price * 0.996))
+            .max(acc_low + step * 0.5),
+        spot_price,
+    );
+    let dist_high = round_price((vah_price + 0.55 * atr).min(max_high * 1.01), spot_price);
+    let dist_low = round_price(
+        ask_wall_price
+            .filter(|&w| w < dist_high && w > poc_price)
+            .unwrap_or((vah_price - 0.45 * atr).max(poc_price * 1.004))
+            .min(dist_high - step * 0.5),
+        spot_price,
+    );
+
+    let accumulation_zone = ZoneRange {
+        low: acc_low,
+        high: acc_high,
+        midpoint: round_price((acc_low + acc_high) / 2.0, spot_price),
+        volume_share_pct: (lower_share * 10.0).round() / 10.0,
+        rationale: format!(
+            "Anchored around 70% Value Area Low ({val_price:.2}) and lower-shelf demand ({lower_share:.1}% of window volume)."
+        ),
+    };
+    let distribution_zone = ZoneRange {
+        low: dist_low,
+        high: dist_high,
+        midpoint: round_price((dist_low + dist_high) / 2.0, spot_price),
+        volume_share_pct: (upper_share * 10.0).round() / 10.0,
+        rationale: format!(
+            "Anchored around 70% Value Area High ({vah_price:.2}) and upper-shelf supply ({upper_share:.1}% of window volume)."
+        ),
+    };
+
+    // Composite microstructure score (-1.0 .. +1.0)
+    let mut score = 0.0;
+    score += (cvd_ratio * 1.8).clamp(-0.35, 0.35);
+    score += (ob.imbalance * 0.9).clamp(-0.25, 0.25);
+
+    if spot_price <= accumulation_zone.high * 1.005 {
+        score += 0.20;
+    } else if spot_price >= distribution_zone.low * 0.995 {
+        score -= 0.20;
+    } else if spot_price > poc_price {
+        score += 0.08;
+    } else {
+        score -= 0.08;
+    }
+
+    let mut reasoning = Vec::new();
+    reasoning.push(format!(
+        "Spot CVD: {cvd_net:+.2} base units ({cvd_bias}; buys {buy_vol:.2} vs sells {sell_vol:.2} across {} trades).",
+        trades.len()
+    ));
+    reasoning.push(format!(
+        "L2 Order Book: imbalance {imbalance:+.1}% (spread {spread:.2} bps; bid depth {bd:.2} vs ask depth {ad:.2}).",
+        imbalance = ob.imbalance * 100.0,
+        spread = ob.spread_bps,
+        bd = ob.bid_depth_total,
+        ad = ob.ask_depth_total,
+    ));
+    reasoning.push(format!(
+        "Volume Profile: VAL {val_price:.2} | POC {poc_price:.2} | VAH {vah_price:.2}."
+    ));
+
+    if let Some(d) = deriv {
+        if d.oi_delta_pct > 0.3 && spot_price >= poc_price {
+            score += 0.15;
+        } else if d.oi_delta_pct > 0.3 && spot_price < poc_price {
+            score -= 0.15;
+        }
+        if d.funding_rate_pct > 0.03 {
+            score -= 0.10; // crowded longs
+        } else if d.funding_rate_pct < -0.02 {
+            score += 0.10; // short squeeze fuel
+        }
+        if d.lsr_taker > 1.1 {
+            score += 0.08;
+        } else if d.lsr_taker > 0.0 && d.lsr_taker < 0.9 {
+            score -= 0.08;
+        }
+        reasoning.push(format!(
+            "{} ({}) OI {:.0} (Δ {:+.2}%), Funding {:+.4}%, Account LSR {:.2}, Taker LSR {:.2}.",
+            d.venue,
+            d.contract,
+            d.open_interest,
+            d.oi_delta_pct,
+            d.funding_rate_pct,
+            d.lsr_account,
+            d.lsr_taker
+        ));
+    }
+
+    let oi_delta = deriv.map(|d| d.oi_delta_pct).unwrap_or(0.0);
+    let wyckoff_phase =
+        if spot_price <= accumulation_zone.high && (cvd_ratio > 0.0 || ob.imbalance > 0.05) {
+            "Wyckoff Accumulation / Spring Demand"
+        } else if spot_price >= distribution_zone.low && (cvd_ratio < 0.0 || ob.imbalance < -0.05) {
+            "Wyckoff Distribution / Supply Overhang"
+        } else if spot_price > poc_price && oi_delta > 0.25 && cvd_ratio >= 0.0 {
+            "Wyckoff Markup / Long Expansion"
+        } else if spot_price < poc_price && oi_delta > 0.25 && cvd_ratio <= 0.0 {
+            "Wyckoff Markdown / Short Expansion"
+        } else {
+            "Wyckoff Equilibrium / Two-Way Rotation"
+        }
+        .to_string();
+
+    let market_maker_regime = if ob.imbalance > 0.15 && cvd_ratio < -0.05 {
+        "Passive Bid Absorption (Bids Absorbing Market Sells)"
+    } else if ob.imbalance < -0.15 && cvd_ratio > 0.05 {
+        "Passive Ask Absorption (Asks Absorbing Market Buys)"
+    } else if ob.imbalance > 0.15 && cvd_ratio >= 0.05 {
+        "Bid-Side Support & Aggressive Lifting"
+    } else if ob.imbalance < -0.15 && cvd_ratio <= -0.05 {
+        "Ask-Side Pressure & Aggressive Hitting"
+    } else {
+        "Balanced Liquidity Provision Around POC"
+    }
+    .to_string();
+
+    let direction = if score >= 0.14 {
+        "Long"
+    } else if score <= -0.14 {
+        "Short"
+    } else {
+        "Neutral"
+    }
+    .to_string();
+    let confidence = (score.abs() * 1.4).clamp(0.25, 0.92);
+
+    let (entry_low, entry_high, stop_loss, tp1, tp2) = if direction == "Long" {
+        let e_low = round_price(
+            (spot_price - 0.55 * atr).max(min_low - 0.25 * atr),
+            spot_price,
+        );
+        let e_high = round_price((spot_price + 0.15 * atr).max(e_low), spot_price);
+        let sl = round_price((e_low - 1.35 * atr).min(spot_price - 1.5 * atr), spot_price);
+        let t1 = round_price(
+            (e_high + 1.5 * atr).max(val_price.min(e_high + 2.5 * atr)),
+            spot_price,
+        );
+        let t2 = round_price(
+            (t1 + 1.5 * atr).max(poc_price.min(t1 + 3.0 * atr)),
+            spot_price,
+        );
+        (e_low, e_high, sl, t1, t2)
+    } else if direction == "Short" {
+        let e_high = round_price(
+            (spot_price + 0.55 * atr).min(max_high + 0.25 * atr),
+            spot_price,
+        );
+        let e_low = round_price((spot_price - 0.15 * atr).min(e_high), spot_price);
+        let sl = round_price(
+            (e_high + 1.35 * atr).max(spot_price + 1.5 * atr),
+            spot_price,
+        );
+        let t1 = round_price(
+            (e_low - 1.5 * atr).min(vah_price.max(e_low - 2.5 * atr)),
+            spot_price,
+        );
+        let t2 = round_price(
+            (t1 - 1.5 * atr).min(poc_price.max(t1 - 3.0 * atr)),
+            spot_price,
+        );
+        (e_low, e_high, sl, t1, t2)
+    } else {
+        let e_low = round_price(
+            (spot_price - 0.45 * atr).min(accumulation_zone.low),
+            spot_price,
+        );
+        let e_high = round_price((spot_price + 0.35 * atr).max(e_low), spot_price);
+        let sl = round_price(e_low - 1.25 * atr, spot_price);
+        let t1 = round_price(
+            (e_high + 1.5 * atr).max(val_price.min(e_high + 2.5 * atr)),
+            spot_price,
+        );
+        let t2 = round_price(
+            (t1 + 1.5 * atr).max(poc_price.min(t1 + 3.0 * atr)),
+            spot_price,
+        );
+        (e_low, e_high, sl, t1, t2)
+    };
+
+    let entry_mid = (entry_low + entry_high) / 2.0;
+    let risk = (entry_mid - stop_loss).abs().max(spot_price * 0.002);
+    let rr1 = (((tp1 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
+    let rr2 = (((tp2 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
+
+    Ok(CryptoMicrostructureAnalysis {
+        symbol: symbol.to_string(),
+        as_of: as_of_iso.to_string(),
+        spot_price: round_price(spot_price, spot_price),
+        mark_price: deriv.map(|d| round_price(d.mark_price, spot_price)),
+        trade_count: trades.len(),
+        buy_aggressor_volume: (buy_vol * 1000.0).round() / 1000.0,
+        sell_aggressor_volume: (sell_vol * 1000.0).round() / 1000.0,
+        cvd_net: (cvd_net * 1000.0).round() / 1000.0,
+        cvd_notional_usdt: (cvd_notional * 100.0).round() / 100.0,
+        cvd_bias,
+        best_bid: ob.best_bid,
+        best_ask: ob.best_ask,
+        spread_bps: (ob.spread_bps * 100.0).round() / 100.0,
+        bid_depth_total: (ob.bid_depth_total * 1000.0).round() / 1000.0,
+        ask_depth_total: (ob.ask_depth_total * 1000.0).round() / 1000.0,
+        orderbook_imbalance: (ob.imbalance * 10_000.0).round() / 10_000.0,
+        bid_wall_price,
+        ask_wall_price,
+        poc_price,
+        vah_price,
+        val_price,
+        derivatives_venue: deriv.map(|d| d.venue.clone()),
+        derivatives_contract: deriv.map(|d| d.contract.clone()),
+        open_interest: deriv.map(|d| d.open_interest),
+        oi_delta_pct: deriv.map(|d| (d.oi_delta_pct * 100.0).round() / 100.0),
+        funding_rate_pct: deriv.map(|d| (d.funding_rate_pct * 10_000.0).round() / 10_000.0),
+        lsr_account: deriv.map(|d| d.lsr_account),
+        lsr_taker: deriv.map(|d| d.lsr_taker),
+        top_lsr_size: deriv.map(|d| d.top_lsr_size),
+        wyckoff_phase,
+        market_maker_regime,
+        accumulation_zone,
+        distribution_zone,
+        setup: CryptoTradeSetup {
+            direction,
+            confidence: (confidence * 100.0).round() / 100.0,
+            entry_zone_low: entry_low,
+            entry_zone_high: entry_high,
+            stop_loss,
+            take_profit_1: tp1,
+            take_profit_2: tp2,
+            risk_reward_1: rr1,
+            risk_reward_2: rr2,
+            reasoning,
+        },
+        disclaimer: "Microstructure flow metrics (aggressor CVD, L2 depth imbalance, Volume Profile VAH/POC/VAL, OI delta, funding) describe public exchange liquidity and order flow without attributing identity to specific market makers.".into(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,5 +940,105 @@ mod tests {
         let m = compute_order_book_metrics(&snap).unwrap();
         assert!((m.imbalance - 0.2).abs() < 1e-9);
         assert!(m.spread_bps > 9.0 && m.spread_bps < 11.0);
+    }
+
+    #[test]
+    fn crypto_microstructure_computes_cvd_profile_zones_and_setup() {
+        let iid = InstrumentId::new("BINANCE", "LTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let bars: Vec<Bar> = (0..30)
+            .map(|i| {
+                let p = 80.0 + (i as f64) * 0.2;
+                Bar {
+                    instrument_id: iid.clone(),
+                    interval: market_plus_domain::Interval::H4,
+                    open_ts: i as i64 * 14_400_000,
+                    close_ts: (i as i64 + 1) * 14_400_000,
+                    open: Decimal::from_f64_retain(p).unwrap(),
+                    high: Decimal::from_f64_retain(p + 0.8).unwrap(),
+                    low: Decimal::from_f64_retain(p - 0.6).unwrap(),
+                    close: Decimal::from_f64_retain(p + 0.3).unwrap(),
+                    volume: Decimal::from(1000 + i as i64 * 25),
+                    volume_kind: market_plus_domain::VolumeKind::ExchangeVolume,
+                    provider_id: "binance".into(),
+                    revision: 0,
+                    is_final: true,
+                    received_ts: (i as i64 + 1) * 14_400_000,
+                }
+            })
+            .collect();
+        let snap = OrderBookSnapshot {
+            instrument_id: iid,
+            provider_id: "binance".into(),
+            sequence: 10,
+            event_ts: 1,
+            received_ts: 2,
+            bids: vec![
+                BookLevel {
+                    price: Decimal::from_f64_retain(86.0).unwrap(),
+                    quantity: Decimal::from(120),
+                },
+                BookLevel {
+                    price: Decimal::from_f64_retain(82.5).unwrap(),
+                    quantity: Decimal::from(500),
+                },
+            ],
+            asks: vec![
+                BookLevel {
+                    price: Decimal::from_f64_retain(86.05).unwrap(),
+                    quantity: Decimal::from(60),
+                },
+                BookLevel {
+                    price: Decimal::from_f64_retain(88.0).unwrap(),
+                    quantity: Decimal::from(350),
+                },
+            ],
+        };
+        let trades = vec![
+            TradePrint {
+                price: 86.05,
+                qty: 40.0,
+                is_buyer_maker: false,
+            },
+            TradePrint {
+                price: 86.06,
+                qty: 25.0,
+                is_buyer_maker: false,
+            },
+            TradePrint {
+                price: 86.00,
+                qty: 15.0,
+                is_buyer_maker: true,
+            },
+        ];
+        let deriv = DerivInput {
+            venue: "Gate.io".into(),
+            contract: "LTC_USDT".into(),
+            open_interest: 420_000.0,
+            oi_delta_pct: 1.85,
+            funding_rate_pct: 0.0085,
+            lsr_account: 1.42,
+            lsr_taker: 1.25,
+            top_lsr_size: 1.38,
+            mark_price: 86.04,
+        };
+        let out = analyze_crypto_microstructure(
+            "LTCUSDT",
+            "2026-12-06T00:00:00Z",
+            &bars,
+            &snap,
+            &trades,
+            Some(&deriv),
+        )
+        .unwrap();
+        assert_eq!(out.buy_aggressor_volume, 65.0);
+        assert_eq!(out.sell_aggressor_volume, 15.0);
+        assert_eq!(out.cvd_net, 50.0);
+        assert!(out.val_price <= out.poc_price && out.poc_price <= out.vah_price);
+        assert!(out.accumulation_zone.low < out.accumulation_zone.high);
+        assert!(out.distribution_zone.low < out.distribution_zone.high);
+        assert!(out.accumulation_zone.high <= out.distribution_zone.low);
+        assert_eq!(out.setup.direction, "Long");
+        assert!(out.setup.take_profit_1 > out.setup.entry_zone_high);
+        assert!(out.setup.stop_loss < out.setup.entry_zone_low);
     }
 }
