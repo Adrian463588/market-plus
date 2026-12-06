@@ -19,6 +19,47 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private var rustEngine: MobileEngine? = null
 
+    private fun parseDoubleArray(obj: JSONObject, key: String): List<Double?> {
+        val arr = obj.optJSONArray(key) ?: return emptyList()
+        return List(arr.length()) { idx -> if (arr.isNull(idx)) null else arr.optDouble(idx) }
+    }
+
+    private data class ChartOverlayBundle(
+        val ma7: List<Double?>,
+        val ma30: List<Double?>,
+        val ma50: List<Double?>,
+        val patterns: List<MobilePatternMarker>,
+    )
+
+    private fun loadChartOverlays(eng: MobileEngine, key: String, interval: String): ChartOverlayBundle {
+        val indJson = runCatching { JSONObject(eng.calculateIndicatorsJson(key, interval)) }.getOrNull()
+        val ma7 = indJson?.let { parseDoubleArray(it, "sma7") } ?: emptyList()
+        val ma30 = indJson?.let { parseDoubleArray(it, "sma30") } ?: emptyList()
+        val ma50 = indJson?.let { parseDoubleArray(it, "sma50") } ?: emptyList()
+
+        val patsArr = runCatching {
+            org.json.JSONArray(eng.detectPatternsJson(key, interval)).optJSONArray(0)
+        }.getOrNull()
+        val patterns = buildList {
+            if (patsArr != null) {
+                for (i in 0 until patsArr.length()) {
+                    val o = patsArr.optJSONObject(i) ?: continue
+                    val sig = if (o.isNull("signal_marker")) null else o.optString("signal_marker")
+                    val idx = if (o.isNull("marker_index")) o.optInt("detected_at_index") else o.optInt("marker_index")
+                    add(
+                        MobilePatternMarker(
+                            barIndex = idx,
+                            name = o.optString("name"),
+                            signal = sig,
+                            category = o.optString("category", ""),
+                        )
+                    )
+                }
+            }
+        }
+        return ChartOverlayBundle(ma7, ma30, ma50, patterns)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -56,11 +97,16 @@ class MainActivity : ComponentActivity() {
                         val cachedBars = eng.getBars(state.selectedKey, state.interval, 200u).map {
                             MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                         }
+                        val overlays = loadChartOverlays(eng, state.selectedKey, state.interval)
                         val port = eng.paperPortfolioJson()
                         withContext(Dispatchers.Main) {
                             state = state.copy(
                                 instruments = insts,
                                 bars = cachedBars,
+                                ma7 = overlays.ma7,
+                                ma30 = overlays.ma30,
+                                ma50 = overlays.ma50,
+                                patterns = overlays.patterns,
                                 portfolioJson = port
                             )
                         }
@@ -83,8 +129,15 @@ class MainActivity : ComponentActivity() {
                             val b = eng.getBars(key, state.interval, 200u).map {
                                 MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                             }
+                            val overlays = loadChartOverlays(eng, key, state.interval)
                             withContext(Dispatchers.Main) {
-                                state = state.copy(bars = b)
+                                state = state.copy(
+                                    bars = b,
+                                    ma7 = overlays.ma7,
+                                    ma30 = overlays.ma30,
+                                    ma50 = overlays.ma50,
+                                    patterns = overlays.patterns,
+                                )
                             }
                         }
                     },
@@ -96,11 +149,16 @@ class MainActivity : ComponentActivity() {
                                 val fetched = eng.refreshBars(state.selectedKey, state.interval, 120u).map {
                                     MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                                 }
+                                val overlays = loadChartOverlays(eng, state.selectedKey, state.interval)
                                 val sig = runCatching { eng.evaluateSignal(state.selectedKey, state.interval) }.getOrNull()
                                 withContext(Dispatchers.Main) {
                                     state = state.copy(
                                         loading = false,
                                         bars = fetched,
+                                        ma7 = overlays.ma7,
+                                        ma30 = overlays.ma30,
+                                        ma50 = overlays.ma50,
+                                        patterns = overlays.patterns,
                                         signal = sig?.let {
                                             MobileSignal(it.instrumentKey, it.direction, it.score, it.strategyVersion, it.invalidationPrice, it.freshness, it.reason)
                                         },

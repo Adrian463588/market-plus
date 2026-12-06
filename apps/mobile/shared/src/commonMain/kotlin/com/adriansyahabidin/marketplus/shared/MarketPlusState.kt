@@ -124,6 +124,13 @@ data class LiveForexCard(
     val replaySummary: String,
 )
 
+data class MobilePatternMarker(
+    val barIndex: Int,
+    val name: String,
+    val signal: String?,
+    val category: String,
+)
+
 data class MobileUiState(
     val tab: MobileNavTab = MobileNavTab.Markets,
     val locale: AppLocale = AppLocale.EN,
@@ -137,6 +144,10 @@ data class MobileUiState(
     val selectedKey: String = "BINANCE:BTCUSDT:crypto:USDT",
     val interval: String = "1d",
     val bars: List<MobileBar> = emptyList(),
+    val ma7: List<Double?> = emptyList(),
+    val ma30: List<Double?> = emptyList(),
+    val ma50: List<Double?> = emptyList(),
+    val patterns: List<MobilePatternMarker> = emptyList(),
     val signal: MobileSignal? = null,
     val explanation: MobileExplanation? = null,
     val liveEquity: LiveEquityCard? = null,

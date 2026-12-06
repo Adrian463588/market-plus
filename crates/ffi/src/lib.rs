@@ -412,6 +412,39 @@ impl MobileEngine {
             .block_on(self.engine.analyze_forex_m5_live(&iid))?;
         Ok(serde_json::to_string(&report).unwrap_or_else(|_| "{}".into()))
     }
+
+    pub fn calculate_indicators_json(
+        &self,
+        instrument_key: String,
+        interval: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let iv = parse_interval(&interval)?;
+        let bundle = self.engine.calculate_indicators(&iid, iv, 200)?;
+        Ok(serde_json::to_string(&bundle).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn detect_patterns_json(
+        &self,
+        instrument_key: String,
+        interval: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let iv = parse_interval(&interval)?;
+        let (patterns, clusters) = self.engine.detect_patterns(&iid, iv, 200)?;
+        Ok(serde_json::to_string(&(patterns, clusters)).unwrap_or_else(|_| "[[],[]]".into()))
+    }
+
+    pub fn fibonacci_levels_json(
+        &self,
+        instrument_key: String,
+        interval: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let iv = parse_interval(&interval)?;
+        let fib = self.engine.fibonacci_levels(&iid, iv, 120)?;
+        Ok(serde_json::to_string(&fib).unwrap_or_else(|_| "null".into()))
+    }
 }
 
 fn to_ffi_bar(b: market_plus_domain::Bar) -> FfiBar {

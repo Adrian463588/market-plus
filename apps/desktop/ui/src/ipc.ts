@@ -112,6 +112,23 @@ export interface DetectedPattern {
   tolerance_pct: number;
   rule_explanation: string;
   causal: boolean;
+  category?: string;
+  marker_index?: number | null;
+  signal_marker?: 'BUY' | 'SELL' | string | null;
+  target_price?: number | null;
+}
+
+export interface FibonacciLevels {
+  swing_high: number;
+  swing_low: number;
+  is_uptrend: boolean;
+  level_0: number;
+  level_236: number;
+  level_382: number;
+  level_500: number;
+  level_618: number;
+  level_786: number;
+  level_1000: number;
 }
 
 export interface SupportResistanceCluster {
@@ -317,6 +334,8 @@ export const api = {
     call<Array<number | null>>('eval_custom_indicator', { instrumentKey, interval, expr }),
   detectPatterns: (instrumentKey: string, interval: string) =>
     call<[DetectedPattern[], SupportResistanceCluster[]]>('detect_patterns', { instrumentKey, interval }),
+  fibonacciLevels: (instrumentKey: string, interval: string, lookback = 120) =>
+    call<FibonacciLevels | null>('fibonacci_levels', { instrumentKey, interval, lookback }),
   screenInstruments: (interval: string) => call<ScreenerRow[]>('screen_instruments', { interval }),
   saveDrawing: (drawing: Drawing) => call<void>('save_drawing', { drawing }),
   listDrawings: (instrumentKey: string, interval?: string) =>

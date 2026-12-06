@@ -18,7 +18,9 @@ use market_plus_fundamentals::{
     winsorize_and_rank_peers, CompsSummary, DcfInputs, DcfValuation, FundamentalRating,
     FundamentalRatios, PeerRankedResult, PeerSnapshot,
 };
-use market_plus_indicators::{closes, compute_bundle, eval_safe_expression, rsi};
+use market_plus_indicators::{
+    closes, compute_bundle, eval_safe_expression, fibonacci_retracements, rsi, FibonacciLevels,
+};
 use market_plus_market_data::{
     BinanceProvider, CancellationRegistry, EventBus, FearGreedPoint, FxProvider,
     GateDerivativesProvider, IdxAdapter, InMemorySecretStore, NewsSentimentFeed,
@@ -99,6 +101,12 @@ pub struct EquityResearchReport {
     pub quarterly_revenue: Option<f64>,
     pub quarterly_net_income: Option<f64>,
     pub setup: EquityTradeSetup,
+    pub ma7: Option<f64>,
+    pub bb_upper: Option<f64>,
+    pub bb_mid: Option<f64>,
+    pub bb_lower: Option<f64>,
+    pub fibonacci: Option<FibonacciLevels>,
+    pub patterns_summary: Vec<DetectedPattern>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -416,6 +424,16 @@ impl MarketPlusEngine {
     ) -> Result<BTreeMap<String, Vec<Option<f64>>>, MarketError> {
         let bars = self.get_bars(instrument_id, interval, None, limit)?;
         compute_bundle(&bars)
+    }
+
+    pub fn fibonacci_levels(
+        &self,
+        instrument_id: &InstrumentId,
+        interval: Interval,
+        lookback: usize,
+    ) -> Result<Option<FibonacciLevels>, MarketError> {
+        let bars = self.get_bars(instrument_id, interval, None, lookback.max(1))?;
+        Ok(fibonacci_retracements(&bars, lookback))
     }
 
     pub fn eval_custom_indicator(
@@ -952,6 +970,27 @@ impl MarketPlusEngine {
             .find(|f| f.concept == "quarterly_net_income")
             .and_then(|f| f.value.and_then(|d| d.to_f64()));
         let market_cap_idr = shares_outstanding.map(|s| s * latest_close);
+        let bundle = compute_bundle(&bars)?;
+        let last_of = |key: &str| {
+            bundle
+                .get(key)
+                .and_then(|v| v.last().copied().flatten())
+                .map(|x| (x * 100.0).round() / 100.0)
+        };
+        let ma7 = last_of("sma7");
+        let bb_upper = last_of("bb_upper");
+        let bb_mid = last_of("bb_mid");
+        let bb_lower = last_of("bb_lower");
+        let fibonacci = fibonacci_retracements(&bars, 120);
+        let all_pats = detect_causal_patterns(&bars);
+        let mut patterns_summary: Vec<DetectedPattern> = all_pats
+            .into_iter()
+            .filter(|p| p.category != "candlestick" || p.signal_marker.is_some())
+            .collect();
+        if patterns_summary.len() > 12 {
+            let start = patterns_summary.len() - 12;
+            patterns_summary = patterns_summary.split_off(start);
+        }
 
         Ok(EquityResearchReport {
             symbol: instrument_id.symbol.clone(),
@@ -973,6 +1012,12 @@ impl MarketPlusEngine {
             quarterly_revenue,
             quarterly_net_income,
             setup,
+            ma7,
+            bb_upper,
+            bb_mid,
+            bb_lower,
+            fibonacci,
+            patterns_summary,
         })
     }
 

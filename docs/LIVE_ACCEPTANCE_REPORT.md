@@ -1,28 +1,28 @@
-# Live Market Acceptance Report — Market Plus v1.1.0
+# Live Market Acceptance Report — Market Plus v1.2.0
 
-Executed cleanly via `cargo run -p market-plus-application --example live_acceptance_tests` against live public market APIs (`query1.finance.yahoo.com`, `data-api.binance.vision`, `api.gateio.ws`) on **2026-12-06T07:10Z** with **Zero-Mock** enforcement.
+Executed cleanly via `cargo run -p market-plus-application --example live_acceptance_tests` against live public market APIs (`query1.finance.yahoo.com`, `data-api.binance.vision`, `api.gateio.ws`) on **2026-12-06T07:41Z** with **Zero-Mock** enforcement.
 
 ## Acceptance Test A — IDX Equity `BBCA` (`IDX:BBCA:equity:IDR`)
 
-- **Price Source**: Yahoo Finance Public Chart (`BBCA.JK`, 476 daily bars through `2026-12-04`)
+- **Price Source**: Yahoo Finance Public Chart (`BBCA.JK`, `476` daily bars through `2026-12-04`)
 - **Latest OHLCV (`2026-12-04`)**: Open `5,975` · High `6,100` · Low `5,950` · Close `6,100` · Volume `147,757,300` IDR
-- **Fundamentals Source**: Yahoo Finance Public Timeseries (`FY2025-12-31` + `Q3 2026` quarterly updates)
+- **Moving Averages, Bands & Fibonacci (`120d` Swing `4,740–6,850`)**:
+  - `MA7`: `6,021.43` · `MA30`: `5,484.50` · `MA50`: `5,604.60` · `MA200`: `6,204.40` · `EMA20`: `5,777.18`
+  - `MACD(12,26,9)`: `166.81` (Signal `114.31`, Hist `+52.50`) · `Bollinger(20,2)`: `5,190.62 – 6,251.88` (Mid `5,721.25`) · `RSI14`: `62.08` · `ADX14`: `32.08`
+  - `Fibonacci Retracements`: `23.6% = 5,237.96` · `38.2% = 5,546.02` · `50.0% = 5,795.00` · `61.8% = 6,043.98` · `78.6% = 6,398.46`
+  - **Live Detected Structural/Harmonic Patterns**: `Head and Shoulders`, `Bullish Pennant`, `Bearish Crab`, `Double Bottom`, `Bull Flag`, `Bear Flag`, `Descending Triangle`
+- **Fundamentals Source**: Yahoo Finance Public Timeseries (`FY2025-12-31` + `Q3 2026`)
   - Shares Outstanding: `123,013,033,200` · Market Cap: `750.38T IDR`
-  - P/E Ratio: `13.04x` · P/B Ratio: `2.67x` · ROE: `20.44%` · ROA: `3.63%` · Net Margin: `50.33%`
-  - Operating Cash Flow / FCF Proxy: `77.51T IDR` · Q3 Revenue: `30.20T IDR` · Q3 Net Income: `15.68T IDR`
+  - P/E Ratio: `13.04x` · P/B Ratio: `2.67x` · ROE: `20.44%` · ROA: `3.63%` · Net Margin: `50.33%` · FCF: `77.51T IDR`
   - Fundamental Rating: **Buy** (`70.0 / 100`)
-- **Technical Indicators**:
-  - `SMA20`: `5,721.25` · `SMA30`: `5,484.50` · `SMA45`: `5,548.44` · `SMA50`: `5,604.60` · `SMA200`: `6,204.40` · `EMA20`: `5,777.18`
-  - `RSI14`: `62.08` · `MACD`: `166.81` (Signal `114.31`, Hist `+52.50`) · `ATR14`: `196.85` · `ADX14`: `32.08`
-  - Supports: `5,600 / 5,250 / 4,740` · Resistances: `6,200 / 6,575`
 - **Actionable Signal & Trade Levels (IDX 25-IDR Tick Aligned)**:
-  - Signal: **Buy** (confidence `0.36`)
-  - Entry Zone: `5,950 – 6,100 IDR` · Stop-Loss: `5,450 IDR`
-  - Target 1: `6,425 IDR` (`0.70R`) · Target 2: `6,775 IDR` (`1.30R`)
+  - Signal: **Buy** (confidence `0.36`) · Entry Zone: `5,950 – 6,100 IDR` · Stop-Loss: `5,450 IDR` · TP1: `6,425 IDR` (`0.70R`) · TP2: `6,775 IDR` (`1.30R`)
 
-## Acceptance Test B — Crypto Market Flow & Microstructure
+## Acceptance Test B — Crypto Market Flow & Patterns
 
 ### B1. `LTCUSDT` (`BINANCE:LTCUSDT:crypto:USDT` + Gate.io `LTC_USDT`)
+- **MAs & Fibonacci (`H4`, 120-bar Swing `31.13–45.68`)**: `MA7 32.72` · `MA30 38.72` · `MA50 40.71` · `Fib 61.8% = 40.12`
+- **Live Detected Patterns**: `Double Top/Bottom`, `Ascending/Descending Triangle`, `Bull Flag`, `Bearish Bat`, `Bullish Gartley`, `Head and Shoulders`, `Elliott Wave Impulse (Bearish)`
 - **Spot & Mark**: Spot `32.76 USDT` · Gate.io Mark `32.79 USDT` · Best Bid/Ask `32.75 / 32.76` (spread `3.05 bps`)
 - **Spot Order Flow (`500 aggTrades`)**: Buy Aggressor `1,833.89 LTC` · Sell Aggressor `2,885.03 LTC` · Net CVD `-1,051.14 LTC` (`-34,455.37 USDT`, `Sell Aggressor Dominance`)
 - **L2 Liquidity**: Bid Depth `8,576.39` vs Ask Depth `8,023.70` (Imbalance `+3.33%`; bid wall `32.67`, ask wall `32.79`)
@@ -34,6 +34,8 @@ Executed cleanly via `cargo run -p market-plus-application --example live_accept
 - **Trade Setup**: **Neutral** · Entry `31.99 – 33.36` · Stop-Loss `29.86` · TP1 `37.62` (`1.76R`) · TP2 `42.74` (`3.58R`)
 
 ### B2. `BNBUSDT` (`BINANCE:BNBUSDT:crypto:USDT` + Gate.io `BNB_USDT`)
+- **MAs & Fibonacci (`H4`, 120-bar Swing `398.65–599.42`)**: `MA7 430.67` · `MA30 505.84` · `MA50 525.00` · `Fib 61.8% = 522.73`
+- **Live Detected Patterns**: `Wolfe Wave (Bullish P5)` [BUY], `Wolfe Wave (Bearish P5)` [SELL], `Head and Shoulders`, `Inverse Head and Shoulders`, `Bullish Pennant`, `Ascending/Descending Triangle`, `Bear Flag`
 - **Spot & Mark**: Spot `434.51 USDT` · Gate.io Mark `435.20 USDT` · Best Bid/Ask `434.51 / 434.52` (spread `0.23 bps`)
 - **Spot Order Flow (`500 aggTrades`)**: Buy Aggressor `92.12 BNB` · Sell Aggressor `393.43 BNB` · Net CVD `-301.31 BNB` (`-130,984.77 USDT`, `Sell Aggressor Dominance`)
 - **L2 Liquidity**: Bid Depth `538.92` vs Ask Depth `409.35` (Imbalance `+13.66%`; bid wall `434.28`, ask wall `434.98`)
@@ -49,7 +51,8 @@ Executed cleanly via `cargo run -p market-plus-application --example live_accept
 ## Acceptance Test C — Forex `USD/JPY` `M5` + Causal Replay
 
 - **Source & Coverage**: Yahoo Finance Public Chart (`USDJPY=X`, `1,416` completed M5 candles through `2026-12-04T21:59:59Z`)
-- **M5 Technicals**: Last Close `160.706` · `EMA9 160.702` > `EMA20 160.683` > `EMA50 160.665` · `RSI14 56.93` · `MACD Hist +0.0052` · `ATR14 4.34 pips` · `ADX14 16.36` · `BB(20,2) 160.580 – 160.752`
+- **M5 Technicals & Fibonacci (`120-bar` Swing `160.367–161.091`)**: Last Close `160.706` · `EMA9 160.702` > `EMA20 160.683` > `EMA50 160.665` · `RSI14 56.93` · `MACD Hist +0.0052` · `ATR14 4.34 pips` · `ADX14 16.36` · `BB(20,2) 160.580 – 160.752` · `Fib 61.8% = 160.814`
+- **Live Detected Patterns (`500 M5 bars`)**: Multiple causal `Wolfe Wave (Bullish P5)` [BUY] and `Wolfe Wave (Bearish P5)` [SELL] Point-5 markers, `Double Top/Bottom`, `Ascending/Descending Triangle`
 - **M5 Trade Setup**: **Long** (confidence `0.61`) · Entry `160.706` · Stop-Loss `160.626` (`8.0 pips`) · TP1 `160.826` (`12.0 pips`, `1.50R`) · TP2 `160.898` (`19.2 pips`, `2.40R`) · Spread `1.5 pips`
 - **Non-Leaky Chronological M5 Replay**:
   - `1,416` closed M5 bars evaluated strictly bar-by-bar with `t+1` open fills and `1.5`-pip spread deduction

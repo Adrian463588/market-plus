@@ -752,6 +752,12 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -783,7 +789,11 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_analyze_forex_m5_live_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_calculate_indicators_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_create_alert_rule(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`conditionType`: RustBuffer.ByValue,`threshold`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_detect_patterns_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_evaluate_alerts_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -792,6 +802,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_fn_method_mobileengine_explain_grounded(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_export_encrypted_bundle_json(`ptr`: Pointer,`passphrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_fibonacci_levels_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_get_bars(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -931,7 +943,11 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_forex_m5_live_json(
     ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_calculate_indicators_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_create_alert_rule(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_detect_patterns_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_evaluate_alerts_json(
     ): Short
@@ -940,6 +956,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_explain_grounded(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_export_encrypted_bundle_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_fibonacci_levels_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_get_bars(
     ): Short
@@ -989,7 +1007,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_analyze_forex_m5_live_json() != 28928.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_calculate_indicators_json() != 18438.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_create_alert_rule() != 19885.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_detect_patterns_json() != 22437.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_evaluate_alerts_json() != 13346.toShort()) {
@@ -1002,6 +1026,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_export_encrypted_bundle_json() != 17572.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_fibonacci_levels_json() != 42465.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_get_bars() != 18775.toShort()) {
@@ -1426,7 +1453,11 @@ public interface MobileEngineInterface {
     
     fun `analyzeForexM5LiveJson`(`instrumentKey`: kotlin.String): kotlin.String
     
+    fun `calculateIndicatorsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
+    
     fun `createAlertRule`(`instrumentKey`: kotlin.String, `conditionType`: kotlin.String, `threshold`: kotlin.Double): FfiAlertRule
+    
+    fun `detectPatternsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
     
     fun `evaluateAlertsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
     
@@ -1435,6 +1466,8 @@ public interface MobileEngineInterface {
     fun `explainGrounded`(`instrumentKey`: kotlin.String, `interval`: kotlin.String, `query`: kotlin.String, `language`: kotlin.String): FfiExplanation
     
     fun `exportEncryptedBundleJson`(`passphrase`: kotlin.String): kotlin.String
+    
+    fun `fibonacciLevelsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
     
     fun `getBars`(`instrumentKey`: kotlin.String, `interval`: kotlin.String, `limit`: kotlin.UInt): List<FfiBar>
     
@@ -1580,12 +1613,38 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     
 
     
+    @Throws(FfiMarketException::class)override fun `calculateIndicatorsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_calculate_indicators_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`interval`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiMarketException::class)override fun `createAlertRule`(`instrumentKey`: kotlin.String, `conditionType`: kotlin.String, `threshold`: kotlin.Double): FfiAlertRule {
             return FfiConverterTypeFfiAlertRule.lift(
     callWithPointer {
     uniffiRustCallWithError(FfiMarketException) { _status ->
     UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_create_alert_rule(
         it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`conditionType`),FfiConverterDouble.lower(`threshold`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `detectPatternsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_detect_patterns_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`interval`),_status)
 }
     }
     )
@@ -1638,6 +1697,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     uniffiRustCallWithError(FfiMarketException) { _status ->
     UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_export_encrypted_bundle_json(
         it, FfiConverterString.lower(`passphrase`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `fibonacciLevelsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_fibonacci_levels_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`interval`),_status)
 }
     }
     )

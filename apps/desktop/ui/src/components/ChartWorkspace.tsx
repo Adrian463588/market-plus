@@ -2,11 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CandlestickSeries,
   createChart,
+  createSeriesMarkers,
   HistogramSeries,
   IChartApi,
   ISeriesApi,
   LineSeries,
+  LineStyle,
   PriceScaleMode,
+  SeriesMarker,
+  Time,
   UTCTimestamp,
 } from 'lightweight-charts';
 import {
@@ -16,6 +20,7 @@ import {
   DetectedPattern,
   Drawing,
   DrawingAnchor,
+  FibonacciLevels,
   Instrument,
   SupportResistanceCluster,
 } from '../ipc';
@@ -80,9 +85,15 @@ export const ChartWorkspace: React.FC<Props> = ({
 
   const [style, setStyle] = useState<ChartStyle>('candlestick');
   const [logScale, setLogScale] = useState(false);
-  const [showSma20, setShowSma20] = useState(true);
+  const [showSma7, setShowSma7] = useState(true);
+  const [showSma30, setShowSma30] = useState(true);
+  const [showSma20, setShowSma20] = useState(false);
   const [showSma50, setShowSma50] = useState(true);
+  const [showBollinger, setShowBollinger] = useState(true);
+  const [showFibonacci, setShowFibonacci] = useState(true);
+  const [showWaveSignals, setShowWaveSignals] = useState(true);
   const [showRsiPane, setShowRsiPane] = useState(true);
+  const [fibLevels, setFibLevels] = useState<FibonacciLevels | null>(null);
   const [showTable, setShowTable] = useState(false);
   const [tool, setTool] = useState<DrawingTool>('none');
   const [magnetSnap, setMagnetSnap] = useState(true);
@@ -108,7 +119,11 @@ export const ChartWorkspace: React.FC<Props> = ({
       .listDrawings(key, interval)
       .then(setDrawings)
       .catch(() => setDrawings([]));
-  }, [instrument, interval]);
+    api
+      .fibonacciLevels(key, interval, 120)
+      .then(setFibLevels)
+      .catch(() => setFibLevels(null));
+  }, [instrument, interval, bars.length]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -201,8 +216,59 @@ export const ChartWorkspace: React.FC<Props> = ({
       line.setData(pts);
     };
 
-    if (showSma20) addOverlay('sma20', '#3455A4');
-    if (showSma50) addOverlay('sma50', '#9A6200');
+    if (showSma7) addOverlay('sma7', '#0D9488');
+    if (showSma20) addOverlay('sma20', '#6366F1');
+    if (showSma30) addOverlay('sma30', '#3455A4');
+    if (showSma50) addOverlay('sma50', '#D97706');
+    if (showBollinger) {
+      addOverlay('bb_upper', '#64748B');
+      addOverlay('bb_lower', '#64748B');
+    }
+
+    if (showFibonacci && fibLevels && mainSeriesRef.current) {
+      const ratios: Array<[string, number, string]> = [
+        ['Fib 23.6%', fibLevels.level_236, '#64748B'],
+        ['Fib 38.2%', fibLevels.level_382, '#3B82F6'],
+        ['Fib 50.0%', fibLevels.level_500, '#8B5CF6'],
+        ['Fib 61.8%', fibLevels.level_618, '#D97706'],
+        ['Fib 78.6%', fibLevels.level_786, '#94A3B8'],
+      ];
+      ratios.forEach(([title, price, color]) => {
+        mainSeriesRef.current?.createPriceLine({
+          price,
+          color,
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title,
+        });
+      });
+    }
+
+    let markerPlugin: ReturnType<typeof createSeriesMarkers<Time>> | null = null;
+    if (showWaveSignals && mainSeriesRef.current) {
+      const offset = bars.length - visibleBars.length;
+      const wolfeMarkers: Array<SeriesMarker<Time>> = patterns
+        .filter((p) => p.signal_marker === 'BUY' || p.signal_marker === 'SELL')
+        .map((p): SeriesMarker<Time> | null => {
+          const barIdx = (p.marker_index ?? p.detected_at_index) - offset;
+          const b = visibleBars[barIdx];
+          if (!b) return null;
+          const isBuy = p.signal_marker === 'BUY';
+          return {
+            time: Math.floor(b.open_ts / 1000) as UTCTimestamp,
+            position: isBuy ? 'belowBar' : 'aboveBar',
+            color: isBuy ? '#16A34A' : '#DC2626',
+            shape: isBuy ? 'arrowUp' : 'arrowDown',
+            text: isBuy ? 'BUY W5' : 'SELL W5',
+          };
+        })
+        .filter((m): m is SeriesMarker<Time> => m !== null)
+        .sort((a, b) => Number(a.time) - Number(b.time));
+      if (wolfeMarkers.length > 0) {
+        markerPlugin = createSeriesMarkers(mainSeriesRef.current, wolfeMarkers);
+      }
+    }
 
     if (showRsiPane && indicators.rsi14) {
       const rsiLine = chart.addSeries(
@@ -338,12 +404,13 @@ export const ChartWorkspace: React.FC<Props> = ({
 
     return () => {
       window.removeEventListener('resize', onResize);
+      markerPlugin?.detach();
       chart.remove();
       chartRef.current = null;
       mainSeriesRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleBars, theme, style, logScale, showSma20, showSma50, showRsiPane, drawings, customSeries, tool, magnetSnap, pendingAnchor]);
+  }, [visibleBars, theme, style, logScale, showSma7, showSma20, showSma30, showSma50, showBollinger, showFibonacci, showWaveSignals, showRsiPane, fibLevels, patterns, drawings, customSeries, tool, magnetSnap, pendingAnchor]);
 
   const persistDrawing = async (d: Drawing) => {
     setUndoStack((prev) => [...prev, drawings]);
@@ -425,11 +492,26 @@ export const ChartWorkspace: React.FC<Props> = ({
         <button className={`mp-btn ${logScale ? 'mp-btn-primary' : ''}`} onClick={() => setLogScale((v) => !v)}>
           Log Scale
         </button>
+        <button className={`mp-btn ${showSma7 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma7((v) => !v)}>
+          MA7
+        </button>
         <button className={`mp-btn ${showSma20 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma20((v) => !v)}>
-          SMA20
+          MA20
+        </button>
+        <button className={`mp-btn ${showSma30 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma30((v) => !v)}>
+          MA30
         </button>
         <button className={`mp-btn ${showSma50 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma50((v) => !v)}>
-          SMA50
+          MA50
+        </button>
+        <button className={`mp-btn ${showBollinger ? 'mp-btn-primary' : ''}`} onClick={() => setShowBollinger((v) => !v)}>
+          Bollinger
+        </button>
+        <button className={`mp-btn ${showFibonacci ? 'mp-btn-primary' : ''}`} onClick={() => setShowFibonacci((v) => !v)}>
+          Fibonacci
+        </button>
+        <button className={`mp-btn ${showWaveSignals ? 'mp-btn-primary' : ''}`} onClick={() => setShowWaveSignals((v) => !v)}>
+          Wolfe Signals
         </button>
         <button className={`mp-btn ${showRsiPane ? 'mp-btn-primary' : ''}`} onClick={() => setShowRsiPane((v) => !v)}>
           RSI(14)
