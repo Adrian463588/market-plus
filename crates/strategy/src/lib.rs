@@ -598,6 +598,8 @@ pub struct M5ReplaySummary {
 pub struct ForexM5Setup {
     pub pair: String,
     pub timeframe: String,
+    pub pip_size: f64,
+    pub volume_kind: String,
     pub last_close: f64,
     pub direction: String,
     pub confidence: f64,
@@ -610,7 +612,8 @@ pub struct ForexM5Setup {
     pub tp2_pips: f64,
     pub risk_reward_1: f64,
     pub risk_reward_2: f64,
-    pub estimated_spread_pips: f64,
+    pub observed_spread_pips: Option<f64>,
+    pub historical_test_spread_assumption_pips: f64,
     pub ema9: Option<f64>,
     pub ema20: Option<f64>,
     pub ema50: Option<f64>,
@@ -835,9 +838,21 @@ pub fn compute_forex_m5_setup(
         0.0
     };
 
+    let vol_kind_str = bars
+        .last()
+        .map(|b| match b.volume_kind {
+            market_plus_domain::VolumeKind::ExchangeVolume => "exchange_volume",
+            market_plus_domain::VolumeKind::TickVolume => "tick_volume",
+            market_plus_domain::VolumeKind::Unavailable => "unavailable",
+        })
+        .unwrap_or("unavailable")
+        .to_string();
+
     Ok(ForexM5Setup {
         pair: pair.to_string(),
         timeframe: "M5".into(),
+        pip_size,
+        volume_kind: vol_kind_str,
         last_close: round_fx(last_close, is_jpy),
         direction,
         confidence: (confidence * 100.0).round() / 100.0,
@@ -850,7 +865,8 @@ pub fn compute_forex_m5_setup(
         tp2_pips,
         risk_reward_1: 1.5,
         risk_reward_2: 2.4,
-        estimated_spread_pips: spread_pips,
+        observed_spread_pips: None,
+        historical_test_spread_assumption_pips: spread_pips,
         ema9,
         ema20,
         ema50,
@@ -962,5 +978,33 @@ mod tests {
         assert!(fx.ema9.unwrap() > fx.ema20.unwrap());
         assert!(fx.replay.candles_evaluated == 120);
         assert!(fx.stop_pips >= 8.0);
+        assert_eq!(fx.pip_size, 0.01);
+        assert!(fx.observed_spread_pips.is_none());
+        assert_eq!(fx.volume_kind, "unavailable");
+
+        let eurusd_id = InstrumentId::new("FX_REF", "EURUSD", AssetClass::Fx, "USD").unwrap();
+        let eur_bars: Vec<Bar> = (0..60)
+            .map(|i| {
+                let c = 1.05000 + i as f64 * 0.00012;
+                Bar {
+                    instrument_id: eurusd_id.clone(),
+                    interval: Interval::M5,
+                    open_ts: 1_764_800_000_000 + i as i64 * 300_000,
+                    close_ts: 1_764_800_000_000 + (i as i64 + 1) * 300_000 - 1,
+                    open: Decimal::from_f64_retain(c - 0.00005).unwrap(),
+                    high: Decimal::from_f64_retain(c + 0.00010).unwrap(),
+                    low: Decimal::from_f64_retain(c - 0.00008).unwrap(),
+                    close: Decimal::from_f64_retain(c).unwrap(),
+                    volume: Decimal::from(0),
+                    volume_kind: VolumeKind::Unavailable,
+                    provider_id: "yahoo_public".into(),
+                    revision: 1,
+                    is_final: true,
+                    received_ts: 1_764_800_000_000 + (i as i64 + 1) * 300_000,
+                }
+            })
+            .collect();
+        let eur_fx = compute_forex_m5_setup("EUR/USD", &eur_bars, 1.5).unwrap();
+        assert_eq!(eur_fx.pip_size, 0.0001);
     }
 }

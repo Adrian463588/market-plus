@@ -25,7 +25,7 @@ use market_plus_indicators::{
 use market_plus_market_data::{
     validate_readonly_provider_key, BinanceProvider, CancellationRegistry, EventBus,
     FearGreedPoint, FxProvider, GateDerivativesProvider, GateSpotProvider, IdxAdapter,
-    InMemorySecretStore, NewsSentimentFeed, YahooPublicProvider,
+    InMemorySecretStore, NewsSentimentFeed, TwelveDataFxProvider, YahooPublicProvider,
 };
 use market_plus_ml::{train_and_evaluate_baseline, ModelCard};
 use market_plus_patterns::{
@@ -117,6 +117,7 @@ pub struct EquityResearchReport {
 pub struct ForexM5Report {
     pub instrument_key: String,
     pub as_of: String,
+    pub retrieved_ts: i64,
     pub bars_count: usize,
     pub source: String,
     pub setup: ForexM5Setup,
@@ -131,6 +132,7 @@ pub struct MarketPlusEngine {
     pub binance: Arc<BinanceProvider>,
     pub gate_spot: Arc<GateSpotProvider>,
     pub fx: Arc<FxProvider>,
+    pub twelvedata: Arc<TwelveDataFxProvider>,
     pub idx: Arc<IdxAdapter>,
     pub yahoo: Arc<YahooPublicProvider>,
     pub gate: Arc<GateDerivativesProvider>,
@@ -151,6 +153,7 @@ impl MarketPlusEngine {
         let binance = Arc::new(BinanceProvider::default());
         let gate_spot = Arc::new(GateSpotProvider::default());
         let fx = Arc::new(FxProvider::new(secrets.clone()));
+        let twelvedata = Arc::new(TwelveDataFxProvider::new(secrets.clone()));
         let idx = Arc::new(IdxAdapter::new(secrets.clone()));
         let yahoo = Arc::new(YahooPublicProvider::default());
         let gate = Arc::new(GateDerivativesProvider::default());
@@ -169,6 +172,7 @@ impl MarketPlusEngine {
             binance,
             gate_spot,
             fx,
+            twelvedata,
             idx,
             yahoo,
             gate,
@@ -344,20 +348,24 @@ impl MarketPlusEngine {
                 }
             },
             AssetClass::Fx => {
-                let y_sym = format!("{}=X", instrument_id.symbol);
-                let range = if interval == Interval::D1 { "2y" } else { "5d" };
-                match self
-                    .yahoo
-                    .fetch_chart(instrument_id, &y_sym, interval, range)
-                    .await
-                {
-                    Ok(v) => v,
-                    Err(e) if interval == Interval::D1 => self
-                        .fx
-                        .fetch_history(instrument_id, interval, limit)
+                if let Ok(td_bars) = self.twelvedata.fetch_history(instrument_id, interval, limit).await {
+                    td_bars
+                } else {
+                    let y_sym = format!("{}=X", instrument_id.symbol);
+                    let range = if interval == Interval::D1 { "2y" } else { "5d" };
+                    match self
+                        .yahoo
+                        .fetch_chart(instrument_id, &y_sym, interval, range)
                         .await
-                        .map_err(|_| e)?,
-                    Err(e) => return Err(e),
+                    {
+                        Ok(v) => v,
+                        Err(e) if interval == Interval::D1 => self
+                            .fx
+                            .fetch_history(instrument_id, interval, limit)
+                            .await
+                            .map_err(|_| e)?,
+                        Err(e) => return Err(e),
+                    }
                 }
             }
             AssetClass::Equity | AssetClass::Index => {
@@ -752,6 +760,7 @@ impl MarketPlusEngine {
             self.gate.status(),
             self.yahoo.status(),
             self.fx.status(),
+            self.twelvedata.status(),
             self.idx.status(),
         ]
     }
@@ -834,6 +843,11 @@ impl MarketPlusEngine {
                 }
             }
             "idx_authorized" => Ok(self.idx.status()),
+            "twelvedata_fx" => {
+                let usdjpy = InstrumentId::new("FX_REF", "USDJPY", AssetClass::Fx, "JPY")?;
+                let _ = self.twelvedata.fetch_history(&usdjpy, Interval::M5, 5).await;
+                Ok(self.twelvedata.status())
+            }
             other => Err(MarketError::InvalidInput(format!(
                 "Unknown provider_id '{other}'"
             ))),
@@ -1255,10 +1269,20 @@ impl MarketPlusEngine {
         instrument_id: &InstrumentId,
     ) -> Result<ForexM5Report, MarketError> {
         let y_sym = format!("{}=X", instrument_id.symbol);
-        let bars = self
-            .yahoo
-            .fetch_chart(instrument_id, &y_sym, Interval::M5, "5d")
-            .await?;
+        let (bars, source_label) = match self
+            .twelvedata
+            .fetch_history(instrument_id, Interval::M5, 300)
+            .await
+        {
+            Ok(b) if !b.is_empty() => (b, format!("Twelve Data FX M5 ({})", instrument_id.symbol)),
+            _ => {
+                let yb = self
+                    .yahoo
+                    .fetch_chart(instrument_id, &y_sym, Interval::M5, "5d")
+                    .await?;
+                (yb, format!("Yahoo Finance Public Chart M5 ({y_sym})"))
+            }
+        };
         self.store.upsert_bars(&bars)?;
 
         let pair = if instrument_id.symbol.len() == 6 {
@@ -1280,8 +1304,9 @@ impl MarketPlusEngine {
         Ok(ForexM5Report {
             instrument_key: instrument_id.canonical_key(),
             as_of,
+            retrieved_ts: chrono::Utc::now().timestamp_millis(),
             bars_count: bars.len(),
-            source: format!("Yahoo Finance Public Chart M5 ({y_sym})"),
+            source: source_label,
             setup,
         })
     }
