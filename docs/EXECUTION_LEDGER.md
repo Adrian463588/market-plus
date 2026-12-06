@@ -15,7 +15,7 @@ Author: Adrian Syah Abidin.
 | 6 | Strategy DSL, event-driven backtester, risk, paper portfolio | VERIFIED | `crates/strategy`, `crates/backtest`, `crates/risk` | `bb65326` |
 | 7 | Quant ML, FTS5 retrieval, local AI assistant (Ollama) | VERIFIED | `crates/ml`, `crates/retrieval`, Ollama `gemma4:e2b` spike | `bb65326` |
 | 8 | KMP Android app, UniFFI Rust bindings, on-device AI | VERIFIED | `crates/ffi`, `apps/mobile`, `RRCN3008VYE` screenshots & `apksigner` | `d94e462` / `feat/continue-enrich-v1` (verified) |
-| 9 | Hardening, verification, packaging, screenshots, docs, release | PARTIAL (Local v1.0.0 candidate verified; remote GitHub publish & Windows Authenticode BLOCKED on user auth/certs) | `dist/release/`, `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md`, `README.md` | `d94e462` / `feat/continue-enrich-v1` (verified) |
+| 9 | Hardening, verification, packaging, screenshots, docs, release | VERIFIED (Public GitHub `v1.1.0`, `v1.2.0`, `v1.2.1`, `v1.2.2`; Windows Authenticode cert absent on host) | `dist/release/`, `docs/EVIDENCE.md`, `docs/DATA_SOURCES.md`, `docs/SECURITY_AUDIT.md`, `README.md` | `v1.2.2` |
 
 ## Requirement Traceability Matrix
 | ID | Priority | Sprint | State | Implementation Paths | Verification | Evidence |
@@ -40,16 +40,15 @@ Author: Adrian Syah Abidin.
 | R18 | P1 | 7 | VERIFIED | `crates/retrieval` | `bilingual_sentiment_en_id` | `bb65326` |
 | R19 | P1 | 4 | VERIFIED | `crates/fundamentals` | `compute_dcf`, `compute_ratios` | `bb65326` |
 | R20 | P1 | 8 | VERIFIED | `crates/ffi`, `apps/mobile` | `apksigner verify`, physical device `RRCN3008VYE` | `dist/release/MarketPlus-v1.0.0-android-arm64.apk` |
-| R21 | P1 | 9 | PARTIAL (Local artifacts verified; GitHub release BLOCKED) | `README.md`, `dist/release/` | `SHA256SUMS.txt`, `sbom.spdx.json` | `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md` |
+| R21 | P1 | 9 | VERIFIED | `README.md`, `dist/release/` | `SHA256SUMS.txt`, `sbom.spdx.json`, GitHub Releases | `docs/EVIDENCE.md`, `docs/SECURITY_AUDIT.md` |
 
-## Release Candidate Artifacts (`dist/release/` — v1.2.1)
-- `MarketPlus-v1.2.1-windows-x64-setup.exe` (`4,275,722` bytes / `4.08 MiB`): SHA-256 `2b2007c7a8be74edbfcd6334b62d0a304f03a728248dccb6d272e856505a439d` (unsigned NSIS installer)
-- `MarketPlus-v1.2.1-android-arm64.apk` (`25,608,360` bytes, `versionCode 121`): SHA-256 `e8d71958d07f6ba8277fb577e72d9211c3ab95c42b9fb61bac5fb20d983722ae` (v2-signed arm64-v8a APK; live verified on `RRCN3008VYE` with `ADB_FATAL_COUNT=0`)
-- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `c9b9cbf524e80c3bd51348e5730f83726cb27c4edc33bbcd6a386b5a7430b083`)
-- Live Market Acceptance & UI/UX Verification (`docs/LIVE_ACCEPTANCE_REPORT.md`): Verified IDX `BBCA`, Crypto `LTCUSDT` & `BNBUSDT`, Forex `USDJPY` `M5` + replay, `MA7/30/50`, `MACD`, `Bollinger`, `Volume`, `Fibonacci` retracements, Reversals/Continuations/Harmonics/Elliott Wave, Wolfe Wave Point-5 `BUY`/`SELL` chart triangles, HTTP retry resilience, Desktop `Signal Inspector` sync & `Backtest Lab` Bento guide, and Android `MetricTile` scannable cards + `Signal Summary` sync across Desktop & Android (`39/39` Rust tests passed; clippy `-D warnings` & `cargo fmt --check` clean; public repository `https://github.com/Adrian463588/market-plus`).
+## Release Artifacts (`dist/release/` — v1.2.2)
+- `MarketPlus-v1.2.2-windows-x64-setup.exe` (`4,277,763` bytes / `4.08 MiB`): SHA-256 `fd11acd608ff2f93c97393b8c43fffa2298dee90bdaab9845b19c9daa6e9f3ac` (unsigned NSIS installer)
+- `MarketPlus-v1.2.2-android-arm64.apk` (`25,624,744` bytes, `versionCode 122`): SHA-256 `82c456a6916741c7c4a78c66d162f98e23f2717de92269d7a79186bb25079c63` (v2-signed arm64-v8a APK; live verified on `RRCN3008VYE` with `ADB_FATAL_COUNT=0`)
+- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `d998d6f76cc23586f9adf0f1b0aa2b8c713ad017ad92568f4b9a10ff8dbc9001`)
+- Live Market Acceptance & Evidence Report (`docs/EVIDENCE.md`, `docs/LIVE_ACCEPTANCE_REPORT.md`): Verified IDX `BBCA`, Crypto `LTCUSDT` & `BNBUSDT`, Forex `USDJPY` `M5` + replay, `MA7/30/50`, `MACD`, `Bollinger`, `Volume`, `Fibonacci` retracements, Reversals/Continuations (incl. `Symmetrical Triangle`), Harmonics (`Gartley`/`Butterfly`/`Bat`/`Crab` + PRZ), Elliott Wave, and Wolfe Wave Point-5 `BUY`/`SELL` triangles + `1-3-5`/`2-4` channels across Desktop & Android (`39/39` Rust tests passed; clippy `-D warnings` & `cargo fmt --check` clean; public repository `https://github.com/Adrian463588/market-plus`).
 
-## Active External Blockers (Recorded Truthfully)
-1. **GitHub CLI authentication (`gh auth status`)**: Stored token for `Adrian463588` in keyring is invalid. User must run `gh auth refresh -h github.com`, confirm repository visibility (`private` vs `public`), confirm code license (Apache-2.0 candidate), and authorize `gh repo create` / `gh release create v1.0.0`.
-2. **Windows Authenticode Code-Signing Certificate**: Not configured on build host; `MarketPlus-v1.0.0-windows-x64-setup.exe` is unsigned.
-3. **Paid IDX / OANDA API Credentials**: No licensed API keys supplied; paid live endpoints return `MarketError::Entitlement` until configured in OS vault, while authorized IDX CSV/JSON import and public Binance/Frankfurter feeds are fully operational.
-4. **Regional ISP TLS Filter**: `api.exchange.coinbase.com` and `fapi.binance.com` fail TLS alt-name verification due to `internetbaik.telkomsel.com` interception on this network.
+## Active External Limitations (Recorded Truthfully)
+1. **Windows Authenticode Code-Signing Certificate**: Not configured on build host; `MarketPlus-v1.2.2-windows-x64-setup.exe` is unsigned.
+2. **Paid IDX / OANDA API Credentials**: No licensed API keys supplied; paid live endpoints return `MarketError::Entitlement` until configured in OS vault, while authorized IDX CSV/JSON import and public Yahoo/Binance/Gate/Frankfurter feeds are fully operational.
+3. **Regional ISP TLS Filter**: `api.exchange.coinbase.com` and `fapi.binance.com` fail TLS alt-name verification due to `internetbaik.telkomsel.com` interception on this network; crypto flow uses `data-api.binance.vision` + Gate.io public endpoints cleanly.

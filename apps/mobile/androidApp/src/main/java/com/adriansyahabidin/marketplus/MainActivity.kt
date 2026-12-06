@@ -65,12 +65,24 @@ class MainActivity : ComponentActivity() {
                     val o = patsArr.optJSONObject(i) ?: continue
                     val sig = if (o.isNull("signal_marker")) null else o.optString("signal_marker")
                     val idx = if (o.isNull("marker_index")) o.optInt("detected_at_index") else o.optInt("marker_index")
+                    val chArr = o.optJSONArray("channel_points")
+                    val chPts = buildList {
+                        if (chArr != null) {
+                            for (k in 0 until chArr.length()) {
+                                val pair = chArr.optJSONArray(k) ?: continue
+                                if (pair.length() >= 2) {
+                                    add(pair.optInt(0) to pair.optDouble(1))
+                                }
+                            }
+                        }
+                    }
                     add(
                         MobilePatternMarker(
                             barIndex = idx,
                             name = o.optString("name"),
                             signal = sig,
                             category = o.optString("category", ""),
+                            channelPoints = chPts,
                         )
                     )
                 }

@@ -113,9 +113,14 @@ export interface DetectedPattern {
   rule_explanation: string;
   causal: boolean;
   category?: string;
+  pattern_id?: string;
+  confidence?: number;
   marker_index?: number | null;
   signal_marker?: 'BUY' | 'SELL' | string | null;
   target_price?: number | null;
+  prz_low?: number | null;
+  prz_high?: number | null;
+  channel_points?: Array<[number, number]>;
 }
 
 export interface FibonacciLevels {

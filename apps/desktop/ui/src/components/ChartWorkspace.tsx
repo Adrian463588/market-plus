@@ -268,6 +268,40 @@ export const ChartWorkspace: React.FC<Props> = ({
       if (wolfeMarkers.length > 0) {
         markerPlugin = createSeriesMarkers(mainSeriesRef.current, wolfeMarkers);
       }
+      // Plot 1-3-5 and 2-4 converging channel lines for latest Wolfe Wave in visible window
+      const wolfeWithChannels = [...patterns]
+        .reverse()
+        .find((p) => p.category === 'wolfe_wave' && (p.channel_points?.length ?? 0) === 5);
+      if (wolfeWithChannels?.channel_points) {
+        const pts = wolfeWithChannels.channel_points;
+        const mapPt = ([barIdx, price]: [number, number]) => {
+          const b = visibleBars[barIdx - offset];
+          return b ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: price } : null;
+        };
+        const line135 = [pts[0], pts[2], pts[4]]
+          .map(mapPt)
+          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null);
+        const line24 = [pts[1], pts[3]]
+          .map(mapPt)
+          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null);
+        const isBuy = wolfeWithChannels.signal_marker === 'BUY';
+        if (line135.length >= 2) {
+          const ch135 = chart.addSeries(LineSeries, {
+            color: isBuy ? '#16A34A' : '#DC2626',
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+          });
+          ch135.setData(line135);
+        }
+        if (line24.length >= 2) {
+          const ch24 = chart.addSeries(LineSeries, {
+            color: '#64748B',
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+          });
+          ch24.setData(line24);
+        }
+      }
     }
 
     if (showRsiPane && indicators.rsi14) {

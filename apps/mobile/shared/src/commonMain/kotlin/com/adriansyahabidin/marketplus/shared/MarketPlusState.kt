@@ -129,6 +129,7 @@ data class MobilePatternMarker(
     val name: String,
     val signal: String?,
     val category: String,
+    val channelPoints: List<Pair<Int, Double>> = emptyList(),
 )
 
 data class MobileUiState(
