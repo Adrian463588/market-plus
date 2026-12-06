@@ -40,6 +40,13 @@ try {
   await page.goto('http://localhost:4173', { waitUntil: 'networkidle' });
   await page.getByText('Market Plus', { exact: true }).waitFor();
   await page.getByText('Analysis Only', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '30m' }).waitFor();
+  await page.getByRole('button', { name: 'Parallel Channel' }).waitFor();
+  await page.screenshot({ path: path.join(outDir, 'desktop-chart-terminal.png') });
+
+  // Switch to Markets overview tab & capture screenshot
+  await page.getByRole('button', { name: 'Markets' }).click();
+  await page.getByText(/Data Sources & Market Connections/i).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-markets.png') });
 
   // Keyboard shortcuts modal test

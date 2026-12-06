@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarSeries,
   CandlestickSeries,
   createChart,
   createSeriesMarkers,
@@ -22,24 +23,49 @@ import {
   DrawingAnchor,
   FibonacciLevels,
   Instrument,
+  LiveQuote,
   SupportResistanceCluster,
 } from '../ipc';
+import { ChartDrawingOverlay, DrawingTool } from './ChartDrawingOverlay';
 
-interface Props {
+export interface ChartWorkspaceProps {
   instrument: Instrument;
   interval: string;
+  rangeCode: string;
   bars: Bar[];
+  quote: LiveQuote | null;
   indicators: Record<string, Array<number | null>>;
   patterns: DetectedPattern[];
   clusters: SupportResistanceCluster[];
   theme: 'light' | 'dark';
   loading: boolean;
+  staleLabel?: string | null;
+  onIntervalChange: (iv: string) => void;
+  onRangeChange: (range: string) => void;
   onRefresh: () => void;
   onStatusMessage: (msg: string) => void;
 }
 
-type ChartStyle = 'candlestick' | 'line' | 'heikin_ashi';
-type DrawingTool = 'none' | 'trendline' | 'hline' | 'fib' | 'measure' | 'note';
+type ChartStyle = 'candlestick' | 'ohlc' | 'heikin_ashi' | 'line';
+
+const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'] as const;
+const RANGES = ['1D', '5D', '1M', '3M', '6M', '1Y', 'All'] as const;
+
+const TOOL_ITEMS: Array<{ id: DrawingTool; label: string; short: string }> = [
+  { id: 'none', label: 'Cursor / Pan', short: '+' },
+  { id: 'trendline', label: 'Trendline', short: '╱' },
+  { id: 'hline', label: 'Horizontal Line', short: '—' },
+  { id: 'vline', label: 'Vertical Line', short: '│' },
+  { id: 'ray', label: 'Ray', short: '↗' },
+  { id: 'channel', label: 'Parallel Channel', short: '∥' },
+  { id: 'rect', label: 'Rectangle', short: '▭' },
+  { id: 'fib', label: 'Fib Retracement', short: 'Fib' },
+  { id: 'brush', label: 'Freehand Brush', short: '~' },
+  { id: 'note', label: 'Text Note', short: 'T' },
+  { id: 'measure', label: 'Price Measure', short: 'Δ' },
+];
+
+const DRAWING_COLORS = ['#38BDF8', '#3455A4', '#F59E0B', '#10B981', '#EF4444', '#A855F7'];
 
 function toHeikinAshi(bars: Bar[]) {
   const out: Array<{ time: UTCTimestamp; open: number; high: number; low: number; close: number }> = [];
@@ -67,44 +93,63 @@ function toHeikinAshi(bars: Bar[]) {
   return out;
 }
 
-export const ChartWorkspace: React.FC<Props> = ({
+export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
   instrument,
   interval,
+  rangeCode,
   bars,
+  quote,
   indicators,
   patterns,
   clusters,
   theme,
   loading,
+  staleLabel,
+  onIntervalChange,
+  onRangeChange,
   onRefresh,
   onStatusMessage,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const mainSeriesRef = useRef<ISeriesApi<'Candlestick'> | ISeriesApi<'Line'> | null>(null);
+  const [chartObj, setChartObj] = useState<IChartApi | null>(null);
+  const [seriesObj, setSeriesObj] = useState<
+    ISeriesApi<'Candlestick'> | ISeriesApi<'Bar'> | ISeriesApi<'Line'> | null
+  >(null);
 
   const [style, setStyle] = useState<ChartStyle>('candlestick');
   const [logScale, setLogScale] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [showIndicatorsMenu, setShowIndicatorsMenu] = useState(false);
+  const [showDrawingsList, setShowDrawingsList] = useState(false);
+
   const [showSma7, setShowSma7] = useState(true);
-  const [showSma30, setShowSma30] = useState(true);
   const [showSma20, setShowSma20] = useState(false);
+  const [showSma30, setShowSma30] = useState(true);
   const [showSma50, setShowSma50] = useState(true);
   const [showBollinger, setShowBollinger] = useState(true);
-  const [showFibonacci, setShowFibonacci] = useState(true);
+  const [showFibonacci, setShowFibonacci] = useState(false);
   const [showWaveSignals, setShowWaveSignals] = useState(true);
   const [showRsiPane, setShowRsiPane] = useState(true);
+  const [showMacdPane, setShowMacdPane] = useState(false);
+
   const [fibLevels, setFibLevels] = useState<FibonacciLevels | null>(null);
   const [showTable, setShowTable] = useState(false);
+
   const [tool, setTool] = useState<DrawingTool>('none');
+  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
   const [magnetSnap, setMagnetSnap] = useState(true);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [undoStack, setUndoStack] = useState<Drawing[][]>([]);
   const [redoStack, setRedoStack] = useState<Drawing[][]>([]);
-  const [pendingAnchor, setPendingAnchor] = useState<DrawingAnchor | null>(null);
+
   const [replayCount, setReplayCount] = useState<number | null>(null);
   const [customExpr, setCustomExpr] = useState('close - sma(close, 20)');
   const [customSeries, setCustomSeries] = useState<Array<number | null> | null>(null);
   const [crosshairBar, setCrosshairBar] = useState<Bar | null>(null);
+
+  const instrumentKey = canonicalKey(instrument.id);
+  const reqKeyRef = useRef<string>('');
 
   const visibleBars = useMemo(() => {
     if (replayCount !== null && replayCount > 0 && replayCount <= bars.length) {
@@ -114,55 +159,243 @@ export const ChartWorkspace: React.FC<Props> = ({
   }, [bars, replayCount]);
 
   useEffect(() => {
-    const key = canonicalKey(instrument.id);
-    api
-      .listDrawings(key, interval)
-      .then(setDrawings)
-      .catch(() => setDrawings([]));
-    api
-      .fibonacciLevels(key, interval, 120)
-      .then(setFibLevels)
-      .catch(() => setFibLevels(null));
-  }, [instrument, interval, bars.length]);
+    setReplayCount(null);
+    setCrosshairBar(null);
+    setSelectedDrawingId(null);
+    setUndoStack([]);
+    setRedoStack([]);
+  }, [instrumentKey, interval]);
 
+  // Isolate drawings & auto-fibonacci strictly per active instrumentKey + interval
+  useEffect(() => {
+    const scope = `${instrumentKey}:${interval}`;
+    reqKeyRef.current = scope;
+    api
+      .listDrawings(instrumentKey, interval)
+      .then((list) => {
+        if (reqKeyRef.current === scope) setDrawings(list);
+      })
+      .catch(() => {
+        if (reqKeyRef.current === scope) setDrawings([]);
+      });
+    api
+      .fibonacciLevels(instrumentKey, interval, 120)
+      .then((fib) => {
+        if (reqKeyRef.current === scope) setFibLevels(fib);
+      })
+      .catch(() => {
+        if (reqKeyRef.current === scope) setFibLevels(null);
+      });
+  }, [instrumentKey, interval, bars.length]);
+
+  const handleCommitNewDrawing = useCallback(
+    async (
+      drawingType: Exclude<DrawingTool, 'none'>,
+      anchors: DrawingAnchor[],
+      note?: string | null
+    ) => {
+      const nextDrawing: Drawing = {
+        id: `dr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        instrument_id: instrument.id,
+        interval,
+        workspace_id: 'main',
+        drawing_type: drawingType,
+        anchors,
+        style_json: { color: '#38BDF8', width: 2 },
+        note: note ?? null,
+        locked: false,
+        hidden: false,
+        z_order: drawings.length + 1,
+        revision: 1,
+        updated_ts: Date.now(),
+      };
+      setUndoStack((prev) => [...prev, drawings]);
+      setRedoStack([]);
+      setDrawings((prev) => [...prev, nextDrawing]);
+      setSelectedDrawingId(nextDrawing.id);
+      try {
+        await api.saveDrawing(nextDrawing);
+        onStatusMessage(`Saved ${drawingType} on ${instrument.id.symbol}.`);
+      } catch (err) {
+        onStatusMessage(String(err));
+      }
+    },
+    [drawings, instrument.id, interval, onStatusMessage]
+  );
+
+  const handleUpdateDrawing = useCallback(
+    async (updated: Drawing, persist: boolean) => {
+      setDrawings((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      if (persist) {
+        try {
+          await api.saveDrawing(updated);
+        } catch (err) {
+          onStatusMessage(String(err));
+        }
+      }
+    },
+    [onStatusMessage]
+  );
+
+  const handleDeleteDrawing = useCallback(
+    async (id: string) => {
+      const target = drawings.find((d) => d.id === id);
+      if (target?.locked) {
+        onStatusMessage('Unlock drawing before deleting.');
+        return;
+      }
+      setUndoStack((prev) => [...prev, drawings]);
+      setRedoStack([]);
+      setDrawings((prev) => prev.filter((d) => d.id !== id));
+      if (selectedDrawingId === id) setSelectedDrawingId(null);
+      try {
+        await api.deleteDrawing(id);
+      } catch {
+        // ignore if preview
+      }
+    },
+    [drawings, onStatusMessage, selectedDrawingId]
+  );
+
+  const syncDrawingListToDisk = useCallback(async (previous: Drawing[], target: Drawing[]) => {
+    try {
+      const prevIds = new Set(previous.map((d) => d.id));
+      const nextIds = new Set(target.map((d) => d.id));
+      for (const oldId of prevIds) {
+        if (!nextIds.has(oldId)) await api.deleteDrawing(oldId);
+      }
+      for (const d of target) {
+        await api.saveDrawing(d);
+      }
+    } catch {
+      // ignore in preview
+    }
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const prev = undoStack[undoStack.length - 1];
+    if (!prev) return;
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((r) => [...r, drawings]);
+    setDrawings(prev);
+    void syncDrawingListToDisk(drawings, prev);
+  }, [drawings, syncDrawingListToDisk, undoStack]);
+
+  const handleRedo = useCallback(() => {
+    const next = redoStack[redoStack.length - 1];
+    if (!next) return;
+    setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((u) => [...u, drawings]);
+    setDrawings(next);
+    void syncDrawingListToDisk(drawings, next);
+  }, [drawings, redoStack, syncDrawingListToDisk]);
+
+  // Global keyboard shortcuts for chart annotations (Esc, Delete, Ctrl+Z, Ctrl+Y)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        if (tool !== 'none') {
+          setTool('none');
+        } else if (fullscreen) {
+          setFullscreen(false);
+        } else {
+          setSelectedDrawingId(null);
+        }
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedDrawingId) {
+        e.preventDefault();
+        void handleDeleteDrawing(selectedDrawingId);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')
+      ) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen, handleDeleteDrawing, handleRedo, handleUndo, selectedDrawingId, tool]);
+
+  // Main Lightweight Charts lifecycle — decoupled from drawing edits to eliminate flicker
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || visibleBars.length === 0) return;
+    if (!el || visibleBars.length === 0) {
+      setChartObj(null);
+      setSeriesObj(null);
+      return;
+    }
 
     const isDark = theme === 'dark';
+    const chartHeight = fullscreen ? Math.max(480, window.innerHeight - 200) : 480;
     const chart = createChart(el, {
-      width: el.clientWidth || 720,
-      height: 410,
+      width: el.clientWidth || 760,
+      height: chartHeight,
       layout: {
-        background: { color: isDark ? '#1B2535' : '#FFFFFF' },
+        background: { color: isDark ? '#151E2E' : '#FFFFFF' },
         textColor: isDark ? '#E7EDF7' : '#17243B',
       },
       grid: {
-        vertLines: { color: isDark ? '#2E3C54' : '#DCE3EF' },
-        horzLines: { color: isDark ? '#2E3C54' : '#DCE3EF' },
+        vertLines: { color: isDark ? '#243147' : '#E7EDF6' },
+        horzLines: { color: isDark ? '#243147' : '#E7EDF6' },
       },
       rightPriceScale: {
+        visible: true,
+        borderColor: isDark ? '#2E3C54' : '#DCE3EF',
         mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
       },
       timeScale: {
+        visible: true,
+        borderColor: isDark ? '#2E3C54' : '#DCE3EF',
         timeVisible: true,
         secondsVisible: false,
       },
+      crosshair: {
+        mode: 1,
+      },
     });
     chartRef.current = chart;
+    setChartObj(chart);
 
     const upColor = isDark ? '#34C38F' : '#16734D';
     const downColor = isDark ? '#F06A78' : '#B13A48';
 
+    let mainSeries: ISeriesApi<'Candlestick'> | ISeriesApi<'Bar'> | ISeriesApi<'Line'>;
     if (style === 'line') {
-      const s = chart.addSeries(LineSeries, { color: isDark ? '#6E95F5' : '#3455A4', lineWidth: 2 });
+      const s = chart.addSeries(LineSeries, {
+        color: isDark ? '#6E95F5' : '#3455A4',
+        lineWidth: 2,
+        lastValueVisible: true,
+        priceLineVisible: true,
+      });
       s.setData(
         visibleBars.map((b) => ({
           time: Math.floor(b.open_ts / 1000) as UTCTimestamp,
           value: Number(b.close),
         }))
       );
-      mainSeriesRef.current = s;
+      mainSeries = s;
+    } else if (style === 'ohlc') {
+      const s = chart.addSeries(BarSeries, {
+        upColor,
+        downColor,
+        lastValueVisible: true,
+        priceLineVisible: true,
+      });
+      s.setData(
+        visibleBars.map((b) => ({
+          time: Math.floor(b.open_ts / 1000) as UTCTimestamp,
+          open: Number(b.open),
+          high: Number(b.high),
+          low: Number(b.low),
+          close: Number(b.close),
+        }))
+      );
+      mainSeries = s;
     } else {
       const s = chart.addSeries(CandlestickSeries, {
         upColor,
@@ -171,6 +404,8 @@ export const ChartWorkspace: React.FC<Props> = ({
         borderDownColor: downColor,
         wickUpColor: upColor,
         wickDownColor: downColor,
+        lastValueVisible: true,
+        priceLineVisible: true,
       });
       const data =
         style === 'heikin_ashi'
@@ -183,16 +418,16 @@ export const ChartWorkspace: React.FC<Props> = ({
               close: Number(b.close),
             }));
       s.setData(data);
-      mainSeriesRef.current = s;
+      mainSeries = s;
     }
+    setSeriesObj(mainSeries);
 
-    // Volume histogram
     const vol = chart.addSeries(HistogramSeries, {
       color: isDark ? '#3A4D6D' : '#CBD7EE',
       priceFormat: { type: 'volume' },
       priceScaleId: '',
     });
-    vol.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    vol.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
     vol.setData(
       visibleBars.map((b) => ({
         time: Math.floor(b.open_ts / 1000) as UTCTimestamp,
@@ -204,7 +439,7 @@ export const ChartWorkspace: React.FC<Props> = ({
     const addOverlay = (key: string, color: string) => {
       const arr = indicators[key];
       if (!arr || arr.length === 0) return;
-      const line = chart.addSeries(LineSeries, { color, lineWidth: 1 });
+      const line = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false });
       const pts = visibleBars
         .map((b, i) => {
           const val = arr[i];
@@ -225,7 +460,7 @@ export const ChartWorkspace: React.FC<Props> = ({
       addOverlay('bb_lower', '#64748B');
     }
 
-    if (showFibonacci && fibLevels && mainSeriesRef.current) {
+    if (showFibonacci && fibLevels) {
       const ratios: Array<[string, number, string]> = [
         ['Fib 23.6%', fibLevels.level_236, '#64748B'],
         ['Fib 38.2%', fibLevels.level_382, '#3B82F6'],
@@ -234,7 +469,7 @@ export const ChartWorkspace: React.FC<Props> = ({
         ['Fib 78.6%', fibLevels.level_786, '#94A3B8'],
       ];
       ratios.forEach(([title, price, color]) => {
-        mainSeriesRef.current?.createPriceLine({
+        mainSeries.createPriceLine({
           price,
           color,
           lineWidth: 1,
@@ -246,7 +481,7 @@ export const ChartWorkspace: React.FC<Props> = ({
     }
 
     let markerPlugin: ReturnType<typeof createSeriesMarkers<Time>> | null = null;
-    if (showWaveSignals && mainSeriesRef.current) {
+    if (showWaveSignals) {
       const offset = bars.length - visibleBars.length;
       const wolfeMarkers: Array<SeriesMarker<Time>> = patterns
         .filter((p) => p.signal_marker === 'BUY' || p.signal_marker === 'SELL')
@@ -266,9 +501,8 @@ export const ChartWorkspace: React.FC<Props> = ({
         .filter((m): m is SeriesMarker<Time> => m !== null)
         .sort((a, b) => Number(a.time) - Number(b.time));
       if (wolfeMarkers.length > 0) {
-        markerPlugin = createSeriesMarkers(mainSeriesRef.current, wolfeMarkers);
+        markerPlugin = createSeriesMarkers(mainSeries, wolfeMarkers);
       }
-      // Plot 1-3-5 and 2-4 converging channel lines for latest Wolfe Wave in visible window
       const wolfeWithChannels = [...patterns]
         .reverse()
         .find((p) => p.category === 'wolfe_wave' && (p.channel_points?.length ?? 0) === 5);
@@ -290,6 +524,7 @@ export const ChartWorkspace: React.FC<Props> = ({
             color: isBuy ? '#16A34A' : '#DC2626',
             lineWidth: 1,
             lineStyle: LineStyle.Dashed,
+            priceLineVisible: false,
           });
           ch135.setData(line135);
         }
@@ -298,6 +533,7 @@ export const ChartWorkspace: React.FC<Props> = ({
             color: '#64748B',
             lineWidth: 1,
             lineStyle: LineStyle.Dashed,
+            priceLineVisible: false,
           });
           ch24.setData(line24);
         }
@@ -307,7 +543,7 @@ export const ChartWorkspace: React.FC<Props> = ({
     if (showRsiPane && indicators.rsi14) {
       const rsiLine = chart.addSeries(
         LineSeries,
-        { color: '#7C5AC2', lineWidth: 1 },
+        { color: '#7C5AC2', lineWidth: 1, priceLineVisible: false },
         1
       );
       const pts = visibleBars
@@ -321,45 +557,38 @@ export const ChartWorkspace: React.FC<Props> = ({
       rsiLine.setData(pts);
     }
 
-    if (customSeries) {
-      const cLine = chart.addSeries(LineSeries, { color: '#D97706', lineWidth: 1 }, 1);
-      const pts = visibleBars
-        .map((b, i) => {
-          const val = customSeries[i];
-          return val !== null && val !== undefined
-            ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
-            : null;
-        })
-        .filter((x): x is { time: UTCTimestamp; value: number } => x !== null);
-      cLine.setData(pts);
+    if (showMacdPane && indicators.macd_line) {
+      const paneIdx = showRsiPane ? 2 : 1;
+      const macdLine = chart.addSeries(
+        LineSeries,
+        { color: '#38BDF8', lineWidth: 1, priceLineVisible: false },
+        paneIdx
+      );
+      macdLine.setData(
+        visibleBars
+          .map((b, i) => {
+            const val = indicators.macd_line[i];
+            return val !== null && val !== undefined
+              ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
+              : null;
+          })
+          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
+      );
     }
 
-    // Persisted drawings rendered onto chart via price lines & line series
-    drawings
-      .filter((d) => !d.hidden)
-      .forEach((d) => {
-        if (d.drawing_type === 'hline' && d.anchors[0] && mainSeriesRef.current) {
-          mainSeriesRef.current.createPriceLine({
-            price: Number(d.anchors[0].price),
-            color: '#3455A4',
-            lineWidth: 1,
-            axisLabelVisible: true,
-            title: d.note ?? 'H-Line',
-          });
-        } else if (d.anchors.length >= 2) {
-          const seg = chart.addSeries(LineSeries, {
-            color: '#3455A4',
-            lineWidth: 2,
-          });
-          const sorted = [...d.anchors].sort((a, b) => a.ts - b.ts);
-          seg.setData(
-            sorted.map((a) => ({
-              time: Math.floor(a.ts / 1000) as UTCTimestamp,
-              value: Number(a.price),
-            }))
-          );
-        }
-      });
+    if (customSeries) {
+      const cLine = chart.addSeries(LineSeries, { color: '#D97706', lineWidth: 1, priceLineVisible: false }, 1);
+      cLine.setData(
+        visibleBars
+          .map((b, i) => {
+            const val = customSeries[i];
+            return val !== null && val !== undefined
+              ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
+              : null;
+          })
+          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
+      );
+    }
 
     chart.subscribeCrosshairMove((param) => {
       if (!param.time) {
@@ -371,119 +600,49 @@ export const ChartWorkspace: React.FC<Props> = ({
       if (found) setCrosshairBar(found);
     });
 
-    chart.subscribeClick((param) => {
-      if (tool === 'none' || !param.time || !param.point || !mainSeriesRef.current) return;
-      const tsMs = Number(param.time) * 1000;
-      const rawPrice = mainSeriesRef.current.coordinateToPrice(param.point.y);
-      if (rawPrice === null) return;
-      let priceVal = Number(rawPrice);
-      if (magnetSnap) {
-        const bar = visibleBars.find((b) => Math.abs(b.open_ts - tsMs) < 1000);
-        if (bar) {
-          const candidates = [Number(bar.open), Number(bar.high), Number(bar.low), Number(bar.close)];
-          priceVal = candidates.reduce((best, cur) =>
-            Math.abs(cur - priceVal) < Math.abs(best - priceVal) ? cur : best
-          );
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = entry.contentRect.width;
+        if (w > 100) {
+          chart.applyOptions({ width: w });
         }
       }
-      const anchor: DrawingAnchor = { ts: tsMs, price: priceVal.toFixed(4) };
-      if (tool === 'hline' || tool === 'note') {
-        const nextDrawing: Drawing = {
-          id: `dr-${Date.now()}`,
-          instrument_id: instrument.id,
-          interval,
-          workspace_id: 'main',
-          drawing_type: tool,
-          anchors: [anchor],
-          style_json: { color: '#3455A4' },
-          note: tool === 'note' ? 'Analyst note' : null,
-          locked: false,
-          hidden: false,
-          z_order: drawings.length + 1,
-          revision: 1,
-          updated_ts: Date.now(),
-        };
-        persistDrawing(nextDrawing);
-      } else if (!pendingAnchor) {
-        setPendingAnchor(anchor);
-        onStatusMessage(`First anchor set at ${anchor.price}; click second bar to complete ${tool}.`);
-      } else {
-        const nextDrawing: Drawing = {
-          id: `dr-${Date.now()}`,
-          instrument_id: instrument.id,
-          interval,
-          workspace_id: 'main',
-          drawing_type: tool,
-          anchors: [pendingAnchor, anchor],
-          style_json: { color: '#3455A4' },
-          note: null,
-          locked: false,
-          hidden: false,
-          z_order: drawings.length + 1,
-          revision: 1,
-          updated_ts: Date.now(),
-        };
-        setPendingAnchor(null);
-        persistDrawing(nextDrawing);
-      }
     });
-
-    const onResize = () => {
-      if (containerRef.current) {
-        chart.applyOptions({ width: containerRef.current.clientWidth });
-      }
-    };
-    window.addEventListener('resize', onResize);
+    ro.observe(el);
     chart.timeScale().fitContent();
 
     return () => {
-      window.removeEventListener('resize', onResize);
+      ro.disconnect();
       markerPlugin?.detach();
       chart.remove();
       chartRef.current = null;
-      mainSeriesRef.current = null;
+      setChartObj(null);
+      setSeriesObj(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleBars, theme, style, logScale, showSma7, showSma20, showSma30, showSma50, showBollinger, showFibonacci, showWaveSignals, showRsiPane, fibLevels, patterns, drawings, customSeries, tool, magnetSnap, pendingAnchor]);
+  }, [
+    visibleBars,
+    bars.length,
+    theme,
+    style,
+    logScale,
+    fullscreen,
+    showSma7,
+    showSma20,
+    showSma30,
+    showSma50,
+    showBollinger,
+    showFibonacci,
+    showWaveSignals,
+    showRsiPane,
+    showMacdPane,
+    fibLevels,
+    patterns,
+    indicators,
+    customSeries,
+  ]);
 
-  const persistDrawing = async (d: Drawing) => {
-    setUndoStack((prev) => [...prev, drawings]);
-    setRedoStack([]);
-    const next = [...drawings, d];
-    setDrawings(next);
-    setTool('none');
-    try {
-      await api.saveDrawing(d);
-      onStatusMessage(`Saved ${d.drawing_type} annotation.`);
-    } catch (err) {
-      onStatusMessage(String(err));
-    }
-  };
-
-  const handleUndo = () => {
-    const prev = undoStack[undoStack.length - 1];
-    if (!prev) return;
-    setUndoStack((s) => s.slice(0, -1));
-    setRedoStack((r) => [...r, drawings]);
-    setDrawings(prev);
-  };
-
-  const handleRedo = () => {
-    const next = redoStack[redoStack.length - 1];
-    if (!next) return;
-    setRedoStack((r) => r.slice(0, -1));
-    setUndoStack((u) => [...u, drawings]);
-    setDrawings(next);
-  };
-
-  const handleDeleteDrawing = async (id: string) => {
-    setUndoStack((prev) => [...prev, drawings]);
-    setDrawings((prev) => prev.filter((d) => d.id !== id));
-    try {
-      await api.deleteDrawing(id);
-    } catch {
-      // ignore if browser preview
-    }
+  const handleFitChart = () => {
+    chartRef.current?.timeScale().fitContent();
   };
 
   const handleExportPng = () => {
@@ -499,7 +658,7 @@ export const ChartWorkspace: React.FC<Props> = ({
 
   const handleEvalCustom = async () => {
     try {
-      const vals = await api.evalCustomIndicator(canonicalKey(instrument.id), interval, customExpr);
+      const vals = await api.evalCustomIndicator(instrumentKey, interval, customExpr);
       setCustomSeries(vals);
       onStatusMessage(`Evaluated custom expression: ${customExpr}`);
     } catch (err) {
@@ -508,96 +667,330 @@ export const ChartWorkspace: React.FC<Props> = ({
   };
 
   const lastBar = visibleBars[visibleBars.length - 1];
+  const prevBar = visibleBars.length >= 2 ? visibleBars[visibleBars.length - 2] : undefined;
+  const activeBar = crosshairBar ?? lastBar;
+  const selectedDrawing = drawings.find((d) => d.id === selectedDrawingId) ?? null;
+
+  const livePrice = quote?.price ?? (lastBar ? Number(lastBar.close) : null);
+  const pctChange =
+    quote?.change_pct_24h ??
+    (lastBar && prevBar && Number(prevBar.close) !== 0
+      ? ((Number(lastBar.close) - Number(prevBar.close)) / Number(prevBar.close)) * 100
+      : null);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div className="mp-card" style={{ padding: '10px 14px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-        <select
-          aria-label="Chart Style"
-          className="mp-input"
-          value={style}
-          onChange={(e) => setStyle(e.target.value as ChartStyle)}
-        >
-          <option value="candlestick">Candlestick</option>
-          <option value="heikin_ashi">Heikin-Ashi</option>
-          <option value="line">Line</option>
-        </select>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '10px',
+        position: fullscreen ? 'fixed' : 'relative',
+        inset: fullscreen ? '0' : undefined,
+        zIndex: fullscreen ? 45 : undefined,
+        background: fullscreen ? 'var(--mp-bg)' : undefined,
+        padding: fullscreen ? '12px' : undefined,
+      }}
+    >
+      {/* Compact Quote Header + Provenance + Market State */}
+      <div
+        className="mp-card"
+        style={{
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+              <strong style={{ fontSize: '18px' }}>{instrument.id.symbol}</strong>
+              <span className="mp-muted" style={{ fontSize: '13px' }}>{instrument.name}</span>
+            </div>
+            <div className="mp-muted" style={{ fontSize: '11px' }}>
+              {instrument.id.venue} · {instrument.id.quote_currency} · {quote?.provider_id ?? lastBar?.provider_id ?? 'Cached / Pending'}
+              {quote ? ` · Updated ${new Date(quote.as_of_ts).toISOString().slice(11, 19)} UTC` : ''}
+            </div>
+          </div>
 
-        <button className={`mp-btn ${logScale ? 'mp-btn-primary' : ''}`} onClick={() => setLogScale((v) => !v)}>
-          Log Scale
-        </button>
-        <button className={`mp-btn ${showSma7 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma7((v) => !v)}>
-          MA7
-        </button>
-        <button className={`mp-btn ${showSma20 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma20((v) => !v)}>
-          MA20
-        </button>
-        <button className={`mp-btn ${showSma30 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma30((v) => !v)}>
-          MA30
-        </button>
-        <button className={`mp-btn ${showSma50 ? 'mp-btn-primary' : ''}`} onClick={() => setShowSma50((v) => !v)}>
-          MA50
-        </button>
-        <button className={`mp-btn ${showBollinger ? 'mp-btn-primary' : ''}`} onClick={() => setShowBollinger((v) => !v)}>
-          Bollinger
-        </button>
-        <button className={`mp-btn ${showFibonacci ? 'mp-btn-primary' : ''}`} onClick={() => setShowFibonacci((v) => !v)}>
-          Fibonacci
-        </button>
-        <button className={`mp-btn ${showWaveSignals ? 'mp-btn-primary' : ''}`} onClick={() => setShowWaveSignals((v) => !v)}>
-          Wolfe Signals
-        </button>
-        <button className={`mp-btn ${showRsiPane ? 'mp-btn-primary' : ''}`} onClick={() => setShowRsiPane((v) => !v)}>
-          RSI(14)
-        </button>
+          {livePrice !== null && (
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+              <span style={{ fontSize: '20px', fontWeight: 700 }}>
+                {livePrice >= 1000 ? livePrice.toLocaleString(undefined, { maximumFractionDigits: 2 }) : livePrice}
+              </span>
+              {pctChange !== null && (
+                <span className={`mp-badge ${pctChange >= 0 ? 'mp-badge-up' : 'mp-badge-down'}`}>
+                  {pctChange >= 0 ? '+' : ''}
+                  {pctChange.toFixed(2)}%
+                </span>
+              )}
+            </div>
+          )}
 
-        <span style={{ borderLeft: '1px solid var(--mp-border)', height: '24px' }} />
+          {quote && (
+            <span
+              className={`mp-badge ${
+                quote.market_state === 'LIVE'
+                  ? 'mp-badge-up'
+                  : quote.market_state === 'DELAYED'
+                  ? 'mp-badge-amber'
+                  : 'mp-badge-blue'
+              }`}
+            >
+              {quote.market_state}
+            </span>
+          )}
+          {staleLabel && <span className="mp-badge mp-badge-amber">{staleLabel}</span>}
+        </div>
 
-        {(['trendline', 'hline', 'fib', 'measure', 'note'] as DrawingTool[]).map((dt) => (
-          <button
-            key={dt}
-            className={`mp-btn ${tool === dt ? 'mp-btn-primary' : ''}`}
-            onClick={() => {
-              setPendingAnchor(null);
-              setTool(tool === dt ? 'none' : dt);
-            }}
-          >
-            {dt}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <button className="mp-btn mp-btn-primary" onClick={onRefresh} disabled={loading}>
+            Refresh Prices
           </button>
-        ))}
-
-        <button className={`mp-btn ${magnetSnap ? 'mp-btn-primary' : ''}`} onClick={() => setMagnetSnap((v) => !v)}>
-          Magnet: {magnetSnap ? 'ON' : 'OFF'}
-        </button>
-        <button className="mp-btn" onClick={handleUndo} disabled={undoStack.length === 0}>
-          Undo
-        </button>
-        <button className="mp-btn" onClick={handleRedo} disabled={redoStack.length === 0}>
-          Redo
-        </button>
-        <button className="mp-btn" onClick={handleExportPng} disabled={visibleBars.length === 0}>
-          Export PNG
-        </button>
-        <button className="mp-btn" onClick={() => setShowTable((v) => !v)}>
-          {showTable ? 'Hide OHLCV Table' : 'Accessible Table'}
-        </button>
+          <button className="mp-btn" onClick={() => setFullscreen((f) => !f)}>
+            {fullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          </button>
+        </div>
       </div>
 
-      <div className="mp-card" style={{ padding: '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <strong>{instrument.id.symbol}</strong> <span className="mp-muted">({instrument.id.venue} · {instrument.timezone})</span>
-            {crosshairBar || lastBar ? (
-              <span style={{ marginLeft: '12px', fontSize: '13px' }}>
-                O {(crosshairBar ?? lastBar).open} · H {(crosshairBar ?? lastBar).high} · L {(crosshairBar ?? lastBar).low} · C <strong>{(crosshairBar ?? lastBar).close}</strong>
-                {(crosshairBar ?? lastBar).volume_kind === 'tick_volume' && (
-                  <span className="mp-badge mp-badge-amber" style={{ marginLeft: '8px' }}>TICK VOLUME ONLY</span>
+      {/* Timeframe, Style, Indicators & Utility Bar */}
+      <div
+        className="mp-card"
+        style={{
+          padding: '8px 12px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div role="group" aria-label="Timeframe bar" style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+          {TIMEFRAMES.map((tf) => (
+            <button
+              key={tf}
+              className={`mp-btn-ghost ${interval === tf ? 'mp-btn-primary' : ''}`}
+              aria-pressed={interval === tf}
+              onClick={() => onIntervalChange(tf)}
+              style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px' }}
+            >
+              {tf}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <select
+            aria-label="Chart Style"
+            className="mp-input"
+            value={style}
+            onChange={(e) => setStyle(e.target.value as ChartStyle)}
+            style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px' }}
+          >
+            <option value="candlestick">Candles</option>
+            <option value="ohlc">OHLC Bars</option>
+            <option value="heikin_ashi">Heikin-Ashi</option>
+            <option value="line">Line</option>
+          </select>
+
+          <button
+            className={`mp-btn ${showIndicatorsMenu ? 'mp-btn-primary' : ''}`}
+            style={{ minHeight: '30px', padding: '2px 10px', fontSize: '12px' }}
+            onClick={() => setShowIndicatorsMenu((v) => !v)}
+          >
+            Indicators
+          </button>
+
+          <button
+            className={`mp-btn ${logScale ? 'mp-btn-primary' : ''}`}
+            style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px' }}
+            onClick={() => setLogScale((v) => !v)}
+          >
+            Log
+          </button>
+
+          <button
+            className="mp-btn"
+            style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px' }}
+            onClick={handleFitChart}
+            disabled={visibleBars.length === 0}
+          >
+            Fit
+          </button>
+
+          <button
+            className="mp-btn"
+            style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px' }}
+            onClick={handleExportPng}
+            disabled={visibleBars.length === 0}
+          >
+            PNG
+          </button>
+
+          <button
+            className="mp-btn"
+            style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px' }}
+            onClick={() => setShowTable((v) => !v)}
+          >
+            {showTable ? 'Hide Table' : 'Table'}
+          </button>
+        </div>
+      </div>
+
+      {showIndicatorsMenu && (
+        <div
+          className="mp-card"
+          style={{ padding: '8px 12px', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
+        >
+          {[
+            ['MA7', showSma7, setShowSma7],
+            ['MA20', showSma20, setShowSma20],
+            ['MA30', showSma30, setShowSma30],
+            ['MA50', showSma50, setShowSma50],
+            ['Bollinger', showBollinger, setShowBollinger],
+            ['Auto Fib', showFibonacci, setShowFibonacci],
+            ['Wolfe W5', showWaveSignals, setShowWaveSignals],
+            ['RSI(14)', showRsiPane, setShowRsiPane],
+            ['MACD', showMacdPane, setShowMacdPane],
+          ].map(([label, val, setter]) => (
+            <button
+              key={label as string}
+              className={`mp-btn ${val ? 'mp-btn-primary' : ''}`}
+              style={{ minHeight: '28px', padding: '2px 8px', fontSize: '12px' }}
+              onClick={() => (setter as React.Dispatch<React.SetStateAction<boolean>>)((x) => !x)}
+            >
+              {label as string}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Selected Drawing Properties Strip */}
+      {selectedDrawing && (
+        <div
+          className="mp-card"
+          style={{
+            padding: '8px 12px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'wrap',
+            background: 'var(--mp-surface-alt)',
+          }}
+        >
+          <strong style={{ fontSize: '12px' }}>Selected: {selectedDrawing.drawing_type}</strong>
+          <div style={{ display: 'flex', gap: '4px' }}>
+            {DRAWING_COLORS.map((c) => (
+              <button
+                key={c}
+                aria-label={`Color ${c}`}
+                onClick={() =>
+                  void handleUpdateDrawing(
+                    {
+                      ...selectedDrawing,
+                      style_json: { ...selectedDrawing.style_json, color: c },
+                      revision: selectedDrawing.revision + 1,
+                      updated_ts: Date.now(),
+                    },
+                    true
+                  )
+                }
+                style={{
+                  width: '18px',
+                  height: '18px',
+                  borderRadius: '4px',
+                  background: c,
+                  border: selectedDrawing.style_json?.color === c ? '2px solid #FFF' : '1px solid var(--mp-border)',
+                  cursor: 'pointer',
+                }}
+              />
+            ))}
+          </div>
+          {selectedDrawing.drawing_type === 'note' && (
+            <input
+              aria-label="Drawing note text"
+              className="mp-input"
+              style={{ minHeight: '28px', fontSize: '12px', width: '160px' }}
+              value={selectedDrawing.note ?? ''}
+              onChange={(e) =>
+                void handleUpdateDrawing(
+                  { ...selectedDrawing, note: e.target.value, updated_ts: Date.now() },
+                  true
+                )
+              }
+            />
+          )}
+          <button
+            className={`mp-btn ${selectedDrawing.locked ? 'mp-btn-primary' : ''}`}
+            style={{ minHeight: '28px', padding: '2px 8px', fontSize: '12px' }}
+            onClick={() =>
+              void handleUpdateDrawing(
+                { ...selectedDrawing, locked: !selectedDrawing.locked, updated_ts: Date.now() },
+                true
+              )
+            }
+          >
+            {selectedDrawing.locked ? 'Unlock' : 'Lock'}
+          </button>
+          <button
+            className="mp-btn"
+            style={{ minHeight: '28px', padding: '2px 8px', fontSize: '12px' }}
+            onClick={() =>
+              void handleUpdateDrawing(
+                { ...selectedDrawing, hidden: !selectedDrawing.hidden, updated_ts: Date.now() },
+                true
+              )
+            }
+          >
+            {selectedDrawing.hidden ? 'Show' : 'Hide'}
+          </button>
+          <button
+            className="mp-btn mp-btn-danger"
+            style={{ minHeight: '28px', padding: '2px 8px', fontSize: '12px' }}
+            onClick={() => void handleDeleteDrawing(selectedDrawing.id)}
+          >
+            Delete
+          </button>
+        </div>
+      )}
+
+      {/* Main Terminal Surface: Left Drawing Rail + Interactive Chart Canvas + Overlay */}
+      <div className="mp-card" style={{ padding: '10px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '6px',
+            flexWrap: 'wrap',
+            gap: '8px',
+          }}
+        >
+          <div style={{ fontSize: '12px' }}>
+            {activeBar ? (
+              <span>
+                O <strong>{activeBar.open}</strong> · H <strong>{activeBar.high}</strong> · L{' '}
+                <strong>{activeBar.low}</strong> · C <strong>{activeBar.close}</strong> · V{' '}
+                <span className="mp-muted">{activeBar.volume}</span>
+                {activeBar.volume_kind === 'tick_volume' && (
+                  <span className="mp-badge mp-badge-amber" style={{ marginLeft: '6px' }}>
+                    TICK VOLUME ONLY
+                  </span>
                 )}
               </span>
-            ) : null}
+            ) : (
+              <span className="mp-muted">Hover or load bars to inspect OHLCV values</span>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label style={{ fontSize: '12px' }}>
+            <span className="mp-muted" style={{ fontSize: '11px' }}>
+              {tool !== 'none'
+                ? `Drawing: ${tool} (Click or drag on chart · Esc cancel)`
+                : `${drawings.filter((d) => !d.hidden).length} drawings`}
+            </span>
+            <label style={{ fontSize: '11px' }}>
               Replay:
               <input
                 type="range"
@@ -607,87 +1000,203 @@ export const ChartWorkspace: React.FC<Props> = ({
                 value={replayCount ?? bars.length}
                 disabled={bars.length < 20}
                 onChange={(e) => setReplayCount(Number(e.target.value))}
-                style={{ marginLeft: '6px', verticalAlign: 'middle' }}
+                style={{ marginLeft: '6px', verticalAlign: 'middle', width: '90px' }}
               />
             </label>
-            {replayCount !== null && (
-              <button className="mp-btn" onClick={() => setReplayCount(null)}>
-                Live End
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr)', gap: '8px', alignItems: 'stretch' }}>
+          {/* Left Vertical Drawing Tool Rail */}
+          <aside
+            aria-label="Drawing tools"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+              background: 'var(--mp-surface-alt)',
+              borderRadius: '8px',
+              padding: '4px',
+              border: '1px solid var(--mp-border)',
+            }}
+          >
+            {TOOL_ITEMS.map((tItem) => (
+              <button
+                key={tItem.id}
+                title={tItem.label}
+                aria-label={tItem.label}
+                aria-pressed={tool === tItem.id}
+                className={`mp-btn-ghost ${tool === tItem.id ? 'mp-btn-primary' : ''}`}
+                onClick={() => setTool((cur) => (cur === tItem.id ? 'none' : tItem.id))}
+                style={{ minHeight: '30px', padding: '2px 0', fontSize: '12px', textAlign: 'center', width: '100%' }}
+              >
+                {tItem.short}
               </button>
+            ))}
+            <hr className="mp-divider" style={{ margin: '2px 0' }} />
+            <button
+              title={`Magnet Snap (${magnetSnap ? 'ON' : 'OFF'})`}
+              aria-label="Toggle Magnet Snap"
+              aria-pressed={magnetSnap}
+              className={`mp-btn-ghost ${magnetSnap ? 'mp-btn-primary' : ''}`}
+              onClick={() => setMagnetSnap((v) => !v)}
+              style={{ minHeight: '28px', padding: '2px 0', fontSize: '11px', width: '100%' }}
+            >
+              Mag
+            </button>
+            <button
+              title="Undo drawing (Ctrl+Z)"
+              aria-label="Undo drawing"
+              className="mp-btn-ghost"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              style={{ minHeight: '28px', padding: '2px 0', fontSize: '11px', width: '100%' }}
+            >
+              ↶
+            </button>
+            <button
+              title="Redo drawing (Ctrl+Y)"
+              aria-label="Redo drawing"
+              className="mp-btn-ghost"
+              disabled={redoStack.length === 0}
+              onClick={handleRedo}
+              style={{ minHeight: '28px', padding: '2px 0', fontSize: '11px', width: '100%' }}
+            >
+              ↷
+            </button>
+            <button
+              title="Manage Drawings"
+              aria-label="Toggle Drawings List"
+              className={`mp-btn-ghost ${showDrawingsList ? 'mp-btn-primary' : ''}`}
+              onClick={() => setShowDrawingsList((v) => !v)}
+              style={{ minHeight: '28px', padding: '2px 0', fontSize: '10px', width: '100%' }}
+            >
+              ({drawings.length})
+            </button>
+          </aside>
+
+          {/* Chart Canvas + Interactive SVG Drawing Layer */}
+          <div style={{ position: 'relative', minHeight: fullscreen ? '520px' : '480px', width: '100%' }}>
+            {loading && visibleBars.length === 0 ? (
+              <div
+                role="status"
+                style={{
+                  height: '480px',
+                  display: 'grid',
+                  placeItems: 'center',
+                  background: 'var(--mp-surface-alt)',
+                  borderRadius: '8px',
+                }}
+              >
+                Loading {instrument.id.symbol} history...
+              </div>
+            ) : visibleBars.length === 0 ? (
+              <div
+                style={{
+                  height: '480px',
+                  display: 'grid',
+                  placeItems: 'center',
+                  background: 'var(--mp-surface-alt)',
+                  borderRadius: '8px',
+                  textAlign: 'center',
+                  padding: '24px',
+                }}
+              >
+                <div>
+                  <p>No price bars cached for <strong>{instrument.id.symbol}</strong> ({interval}).</p>
+                  <button className="mp-btn mp-btn-primary" onClick={onRefresh}>
+                    Fetch Live / Refresh
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div ref={containerRef} style={{ width: '100%', height: fullscreen ? 'calc(100vh - 200px)' : '480px' }} />
+                <ChartDrawingOverlay
+                  chart={chartObj}
+                  series={seriesObj}
+                  bars={visibleBars}
+                  drawings={drawings}
+                  activeTool={tool}
+                  selectedId={selectedDrawingId}
+                  magnetSnap={magnetSnap}
+                  onSelectDrawing={setSelectedDrawingId}
+                  onToolDone={() => setTool('none')}
+                  onCommitNewDrawing={handleCommitNewDrawing}
+                  onUpdateDrawing={handleUpdateDrawing}
+                />
+              </>
             )}
           </div>
         </div>
 
-        {loading ? (
-          <div role="status" style={{ height: '410px', display: 'grid', placeItems: 'center', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
-            Loading market history...
-          </div>
-        ) : visibleBars.length === 0 ? (
-          <div style={{ height: '320px', display: 'grid', placeItems: 'center', background: 'var(--mp-surface-alt)', borderRadius: '8px', textAlign: 'center', padding: '24px' }}>
-            <div>
-              <p>No historical bars cached for <strong>{instrument.id.symbol}</strong>.</p>
-              <button className="mp-btn mp-btn-primary" onClick={onRefresh}>
-                Fetch Authorized Data / Refresh
+        {/* Bottom Range Bar + Chart Footer */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginTop: '8px',
+            flexWrap: 'wrap',
+            gap: '8px',
+          }}
+        >
+          <div role="group" aria-label="Historical range bar" style={{ display: 'flex', gap: '4px' }}>
+            {RANGES.map((r) => (
+              <button
+                key={r}
+                className={`mp-btn-ghost ${rangeCode === r ? 'mp-btn-primary' : ''}`}
+                aria-pressed={rangeCode === r}
+                onClick={() => onRangeChange(r)}
+                style={{ minHeight: '28px', padding: '2px 8px', fontSize: '12px' }}
+              >
+                {r}
               </button>
-            </div>
+            ))}
           </div>
-        ) : (
-          <div ref={containerRef} style={{ width: '100%', height: '410px' }} />
-        )}
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', fontSize: '12px' }} className="mp-muted">
-          <span>Chart powered by TradingView Lightweight Charts (Apache-2.0)</span>
-          <span>
-            Confirmed S/R Clusters: {clusters.slice(0, 3).map((c) => `${c.kind} ${c.level.toFixed(2)} (${c.touches}x)`).join(' · ') || 'None yet'}
+          <span className="mp-muted" style={{ fontSize: '11px' }}>
+            S/R: {clusters.slice(0, 3).map((c) => `${c.kind} ${c.level.toFixed(2)} (${c.touches}x)`).join(' · ') || 'No S/R clusters yet'}
           </span>
         </div>
       </div>
 
-      <div className="mp-card" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <label htmlFor="custom-ind-expr" style={{ fontWeight: 600 }}>Custom Expression (IN-10):</label>
-        <input
-          id="custom-ind-expr"
-          className="mp-input"
-          style={{ flex: 1, minWidth: '220px' }}
-          value={customExpr}
-          onChange={(e) => setCustomExpr(e.target.value)}
-        />
-        <button className="mp-btn" onClick={handleEvalCustom}>Evaluate</button>
-      </div>
-
-      {patterns.length > 0 && (
+      {/* Persisted Drawings Manager (Collapsible) */}
+      {showDrawingsList && drawings.length > 0 && (
         <div className="mp-card">
-          <strong>Causal Patterns Confirmed (Zero Lookahead)</strong>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
-            {patterns.slice(-6).map((p, i) => (
-              <span key={`${p.name}-${i}`} className={`mp-badge ${p.bias === 'bullish' ? 'mp-badge-up' : p.bias === 'bearish' ? 'mp-badge-down' : 'mp-badge-blue'}`}>
-                {p.name} ({p.bias}) · Inv {p.invalidation_price.toFixed(2)}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {drawings.length > 0 && (
-        <div className="mp-card">
-          <strong>Persisted Drawings ({drawings.length})</strong>
+          <strong>Persisted Annotations for {instrument.id.symbol} ({drawings.length})</strong>
           <table className="mp-table" style={{ marginTop: '8px' }}>
             <thead>
               <tr>
                 <th>Type</th>
                 <th>Anchors</th>
                 <th>Note</th>
-                <th>Action</th>
+                <th>State</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {drawings.map((d) => (
                 <tr key={d.id}>
                   <td>{d.drawing_type}</td>
-                  <td>{d.anchors.map((a) => a.price).join(' → ')}</td>
+                  <td>{d.anchors.slice(0, 3).map((a) => a.price).join(' → ')}</td>
                   <td>{d.note ?? '—'}</td>
                   <td>
-                    <button className="mp-btn mp-btn-danger" onClick={() => handleDeleteDrawing(d.id)}>
+                    {d.locked ? 'Locked ' : ''}
+                    {d.hidden ? 'Hidden' : 'Visible'}
+                  </td>
+                  <td style={{ display: 'flex', gap: '4px' }}>
+                    <button
+                      className="mp-btn"
+                      style={{ minHeight: '28px', padding: '2px 8px' }}
+                      onClick={() => setSelectedDrawingId(d.id)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      className="mp-btn mp-btn-danger"
+                      style={{ minHeight: '28px', padding: '2px 8px' }}
+                      onClick={() => void handleDeleteDrawing(d.id)}
+                    >
                       Delete
                     </button>
                   </td>
@@ -698,9 +1207,44 @@ export const ChartWorkspace: React.FC<Props> = ({
         </div>
       )}
 
+      {/* Compact Causal Patterns & Custom Expression */}
+      {patterns.length > 0 && (
+        <div className="mp-card" style={{ padding: '10px 14px' }}>
+          <strong style={{ fontSize: '12px' }}>Causal Patterns (Zero Lookahead)</strong>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
+            {patterns.slice(-6).map((p, i) => (
+              <span
+                key={`${p.name}-${i}`}
+                className={`mp-badge ${
+                  p.bias === 'bullish' ? 'mp-badge-up' : p.bias === 'bearish' ? 'mp-badge-down' : 'mp-badge-blue'
+                }`}
+              >
+                {p.name} ({p.bias}) · Inv {p.invalidation_price.toFixed(2)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mp-card" style={{ padding: '10px 14px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <label htmlFor="custom-ind-expr" style={{ fontWeight: 600, fontSize: '12px' }}>
+          Custom Expr:
+        </label>
+        <input
+          id="custom-ind-expr"
+          className="mp-input"
+          style={{ flex: 1, minWidth: '200px', minHeight: '30px', fontSize: '12px' }}
+          value={customExpr}
+          onChange={(e) => setCustomExpr(e.target.value)}
+        />
+        <button className="mp-btn" style={{ minHeight: '30px', padding: '2px 10px' }} onClick={handleEvalCustom}>
+          Evaluate
+        </button>
+      </div>
+
       {showTable && visibleBars.length > 0 && (
         <div className="mp-card">
-          <strong>Accessible OHLCV Data Table (Latest 25 Bars)</strong>
+          <strong>OHLCV Data Table (Latest 25 Bars)</strong>
           <table className="mp-table" style={{ marginTop: '8px' }}>
             <thead>
               <tr>
@@ -714,17 +1258,20 @@ export const ChartWorkspace: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {visibleBars.slice(-25).reverse().map((b) => (
-                <tr key={b.open_ts}>
-                  <td>{new Date(b.open_ts).toISOString().slice(0, 16).replace('T', ' ')}</td>
-                  <td>{b.open}</td>
-                  <td>{b.high}</td>
-                  <td>{b.low}</td>
-                  <td>{b.close}</td>
-                  <td>{b.volume}</td>
-                  <td>{b.volume_kind}</td>
-                </tr>
-              ))}
+              {visibleBars
+                .slice(-25)
+                .reverse()
+                .map((b) => (
+                  <tr key={b.open_ts}>
+                    <td>{new Date(b.open_ts).toISOString().slice(0, 16).replace('T', ' ')}</td>
+                    <td>{b.open}</td>
+                    <td>{b.high}</td>
+                    <td>{b.low}</td>
+                    <td>{b.close}</td>
+                    <td>{b.volume}</td>
+                    <td>{b.volume_kind}</td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>

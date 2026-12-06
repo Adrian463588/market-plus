@@ -424,3 +424,51 @@ a:focus-visible {
   color: var(--mp-muted);
   font-size: 13px;
 }
+
+.mp-resizer {
+  width: 5px;
+  cursor: col-resize;
+  background: transparent;
+  border-left: 1px solid var(--mp-border);
+  transition: background 120ms ease;
+}
+
+.mp-resizer:hover {
+  background: var(--mp-accent);
+}
+
+.mp-search-popover {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: 380px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-border-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+  z-index: 60;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-search-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.mp-search-row:hover {
+  background: var(--mp-surface-alt);
+  border-color: var(--mp-border);
+}
