@@ -22,9 +22,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.adriansyahabidin.marketplus.shared.*
 import java.text.NumberFormat
@@ -63,7 +66,7 @@ private fun MetricTile(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(
@@ -73,10 +76,135 @@ private fun MetricTile(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodySmall,
+                style = MarketPlusTokens.tabular(MaterialTheme.typography.bodySmall),
                 fontWeight = FontWeight.SemiBold,
                 color = valueColor
             )
+        }
+    }
+}
+
+@Composable
+private fun VerdictBadge(
+    label: String,
+    sentiment: String,
+    darkTheme: Boolean,
+) {
+    val isUp = sentiment.equals("Buy", true) || sentiment.contains("Long", true)
+    val isDown = sentiment.equals("Sell", true) || sentiment.contains("Short", true)
+    val fg = when {
+        isUp -> MarketPlusTokens.upColor(darkTheme)
+        isDown -> MarketPlusTokens.downColor(darkTheme)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val prefix = when {
+        isUp -> "▲ "
+        isDown -> "▼ "
+        else -> "◆ "
+    }
+    Surface(
+        color = fg.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)
+    ) {
+        Text(
+            text = "$prefix$label",
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            fontWeight = FontWeight.Bold,
+            style = MarketPlusTokens.tabular(MaterialTheme.typography.labelMedium),
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun UiErrorBanner(
+    err: UiError,
+    darkTheme: Boolean,
+    locale: AppLocale,
+    onRetry: () -> Unit,
+) {
+    var showDetails by remember(err) { mutableStateOf(false) }
+    val downCol = MarketPlusTokens.downColor(darkTheme)
+    Surface(
+        color = MarketPlusTokens.errorContainer(darkTheme),
+        shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+        border = BorderStroke(1.dp, downCol.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        Column(
+            modifier = Modifier.padding(MarketPlusTokens.Space3),
+            verticalArrangement = Arrangement.spacedBy(MarketPlusTokens.Space2)
+        ) {
+            Text(
+                text = err.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = downCol
+            )
+            Text(
+                text = err.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MarketPlusTokens.Space2),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(MobileStrings.retry(locale))
+                }
+                if (!err.technicalDetails.isNullOrBlank()) {
+                    TextButton(
+                        onClick = { showDetails = !showDetails },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(MobileStrings.details(showDetails, locale))
+                    }
+                }
+            }
+            if (showDetails && !err.technicalDetails.isNullOrBlank()) {
+                Text(
+                    text = err.technicalDetails!!,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResearchLoadingSkeleton() {
+    Surface(
+        modifier = Modifier.fillMaxWidth().semantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = "Loading live research"
+        },
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(MarketPlusTokens.Space4),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.fillMaxWidth(0.55f).height(20.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)))
+            Box(Modifier.fillMaxWidth(0.8f).height(14.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f).height(52.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)))
+                Box(Modifier.weight(1f).height(52.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f).height(52.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)))
+                Box(Modifier.weight(1f).height(52.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)))
+            }
         }
     }
 }
@@ -142,6 +270,7 @@ fun MarketPlusMobileApp(
     onToggleLocale: () -> Unit,
     onExportEncrypted: (String) -> String,
     onRunLiveAnalysis: (String) -> Unit,
+    onRetry: () -> Unit = {},
 ) {
     var showChartSheet by remember { mutableStateOf(false) }
     var passphrase by remember { mutableStateOf("market-plus-sync") }
@@ -198,7 +327,14 @@ fun MarketPlusMobileApp(
                         selected = selected,
                         onClick = { onSelectTab(tab) },
                         icon = { TabIcon(tab = tab, tint = tint) },
-                        label = { Text(label) },
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = "Open $label tab" }
@@ -215,30 +351,37 @@ fun MarketPlusMobileApp(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            state.errorMessage?.let { err ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MarketPlusPalette.PastelRose),
-                    border = BorderStroke(1.dp, MarketPlusPalette.LightDown)
-                ) {
-                    Text(
-                        text = err,
-                        color = MarketPlusPalette.LightDown,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
+            val activeErr = state.activeError()
+            if (activeErr != null) {
+                UiErrorBanner(
+                    err = activeErr,
+                    darkTheme = state.darkTheme,
+                    locale = state.locale,
+                    onRetry = onRetry
+                )
+            } else {
+                state.errorMessage?.let { err ->
+                    UiErrorBanner(
+                        err = UiError(UiErrorKind.Unknown, "Action could not be completed", err),
+                        darkTheme = state.darkTheme,
+                        locale = state.locale,
+                        onRetry = onRetry
                     )
                 }
             }
 
-            state.statusMessage?.let { msg ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    border = cardBorder
-                ) {
-                    Text(
-                        text = msg,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+            if (state.tab != MobileNavTab.Research) {
+                state.statusMessage?.let { msg ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        border = cardBorder
+                    ) {
+                        Text(
+                            text = msg,
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
 
@@ -341,51 +484,72 @@ fun MarketPlusMobileApp(
 
                 MobileNavTab.Research -> {
                     val scrollState = rememberScrollState()
-                    val quickTargets = listOf(
-                        "BBCA" to "IDX:BBCA:equity:IDR",
-                        "LTCUSDT" to "BINANCE:LTCUSDT:crypto:USDT",
-                        "BNBUSDT" to "BINANCE:BNBUSDT:crypto:USDT",
-                        "USDJPY" to "FX_REF:USDJPY:fx:JPY",
+                    val activeSym = state.selectedKey.split(":").getOrNull(1) ?: "BBCA"
+                    var showGlossary by remember { mutableStateOf(false) }
+                    var showDetails by remember(state.selectedKey) { mutableStateOf(false) }
+                    val upCol = MarketPlusTokens.upColor(state.darkTheme)
+                    val downCol = MarketPlusTokens.downColor(state.darkTheme)
+
+                    val chipGroups = listOf(
+                        "IDX" to listOf("BBCA" to "IDX:BBCA:equity:IDR"),
+                        "Crypto" to listOf(
+                            "LTCUSDT" to "BINANCE:LTCUSDT:crypto:USDT",
+                            "BNBUSDT" to "BINANCE:BNBUSDT:crypto:USDT",
+                        ),
+                        "FX" to listOf("USDJPY" to "FX_REF:USDJPY:fx:JPY"),
                     )
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .verticalScroll(scrollState),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(MarketPlusTokens.Space3)
                     ) {
-                        Card(
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
                             border = cardBorder
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Live Market Research", fontWeight = FontWeight.Bold)
-                                Text(
-                                    "Tap a symbol below to fetch live market prices, fundamentals, order flow, or 5-minute FX setups.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Column(
+                                modifier = Modifier.padding(MarketPlusTokens.Space3),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(MobileStrings.researchHeading(state.locale), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    state.activeStatus()?.let { fresh ->
+                                        Text(fresh, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    quickTargets.forEach { (label, key) ->
-                                        val isCurrent = state.selectedKey == key
-                                        OutlinedButton(
-                                            onClick = { onRunLiveAnalysis(key) },
-                                            enabled = !state.liveBusy,
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                            colors = if (isCurrent) {
-                                                ButtonDefaults.outlinedButtonColors(
-                                                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                                                )
-                                            } else {
-                                                ButtonDefaults.outlinedButtonColors()
-                                            },
-                                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                    chipGroups.forEach { (groupLabel, entries) ->
+                                        Column(
+                                            modifier = Modifier.weight(entries.size.toFloat()),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                            Text(groupLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                entries.forEach { (label, key) ->
+                                                    val isCurrent = state.selectedKey == key
+                                                    OutlinedButton(
+                                                        onClick = { onSelectSymbol(key) },
+                                                        enabled = !state.liveBusy,
+                                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                                        colors = if (isCurrent) {
+                                                            ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                                                        } else {
+                                                            ButtonDefaults.outlinedButtonColors()
+                                                        },
+                                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                                    ) {
+                                                        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -394,229 +558,225 @@ fun MarketPlusMobileApp(
                                     enabled = !state.liveBusy,
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                                 ) {
-                                    Text(if (state.liveBusy) "Running Live Analysis..." else "Run Live Analysis")
+                                    Text(MobileStrings.analyzeAction(activeSym, state.liveBusy, state.locale))
                                 }
                             }
                         }
 
-                        val equitySection: @Composable () -> Unit = {
-                            state.liveEquity?.let { eq ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = cardBorder
-                                ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("${eq.symbol} · ${formatWholeNumber(eq.latestClose)} IDR", fontWeight = FontWeight.Bold)
-                                            Surface(
-                                                color = (if (eq.signal == "Buy") MarketPlusPalette.LightUp else if (eq.signal == "Sell") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary).copy(alpha = 0.14f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Text(
-                                                    "${eq.signal} (%.0f%%)".format(eq.confidence * 100.0),
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    fontWeight = FontWeight.Bold,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (eq.signal == "Buy") MarketPlusPalette.LightUp else if (eq.signal == "Sell") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            "As of ${eq.asOfDate} · ${eq.barsCount} bars · Fundamental ${eq.rating} (%.0f/100)".format(eq.ratingScore),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile("Entry Zone", "${formatWholeNumber(eq.entryLow)}–${formatWholeNumber(eq.entryHigh)}", Modifier.weight(1f))
-                                            MetricTile("Stop-Loss", formatWholeNumber(eq.stopLoss), Modifier.weight(1f), valueColor = MarketPlusPalette.LightDown)
-                                            MetricTile("Targets", "${formatWholeNumber(eq.target1)} / ${formatWholeNumber(eq.target2)}", Modifier.weight(1f), valueColor = MarketPlusPalette.LightUp)
-                                        }
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile("P/E Ratio", eq.peRatio?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f))
-                                            MetricTile("P/B Ratio", eq.pbRatio?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f))
-                                            MetricTile("ROE", eq.roePct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f))
-                                            MetricTile("Net Margin", eq.netMarginPct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f))
-                                        }
-                                        Text(eq.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
+                        val activeEq = state.activeEquity()
+                        val activeCr = state.activeCrypto()
+                        val activeFx = state.activeForex()
+                        val activeSig = state.activeSignal()
 
-                        val cryptoSection: @Composable () -> Unit = {
-                            state.liveCrypto?.let { cr ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = cardBorder
-                                ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("${cr.symbol} · Spot %.2f USDT".format(cr.spotPrice), fontWeight = FontWeight.Bold)
-                                            Surface(
-                                                color = (if (cr.direction.contains("Long", true)) MarketPlusPalette.LightUp else if (cr.direction.contains("Short", true)) MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary).copy(alpha = 0.14f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Text(
-                                                    cr.direction,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    fontWeight = FontWeight.Bold,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (cr.direction.contains("Long", true)) MarketPlusPalette.LightUp else if (cr.direction.contains("Short", true)) MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                        Text(cr.wyckoffPhase, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile(
-                                                "Spot CVD (${cr.tradeCount}t)",
-                                                "${formatCompactNumber(cr.cvdNet)} (${cr.cvdBias})",
-                                                Modifier.weight(1f)
-                                            )
-                                            MetricTile("Spread", "%.2f bps".format(cr.spreadBps), Modifier.weight(0.75f))
-                                            MetricTile("Order Book", "%+.1f%%".format(cr.obImbalancePct), Modifier.weight(0.85f))
-                                        }
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile("VAL", "%.2f".format(cr.valPrice), Modifier.weight(1f))
-                                            MetricTile("POC", "%.2f".format(cr.pocPrice), Modifier.weight(1f))
-                                            MetricTile("VAH", "%.2f".format(cr.vahPrice), Modifier.weight(1f))
-                                        }
-                                        cr.openInterest?.let { oi ->
-                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                MetricTile("Perp OI", "${formatCompactNumber(oi)} (%+.2f%%)".format(cr.oiDeltaPct ?: 0.0), Modifier.weight(1f))
-                                                MetricTile("Funding Rate", "%+.4f%%".format(cr.fundingPct ?: 0.0), Modifier.weight(1f))
-                                            }
-                                        }
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile(
-                                                "Accumulation Zone",
-                                                cr.accRange,
-                                                Modifier.weight(1f),
-                                                valueColor = MarketPlusPalette.LightUp,
-                                                containerColor = MarketPlusPalette.LightUp.copy(alpha = 0.08f)
-                                            )
-                                            MetricTile(
-                                                "Distribution Zone",
-                                                cr.distRange,
-                                                Modifier.weight(1f),
-                                                valueColor = MarketPlusPalette.LightDown,
-                                                containerColor = MarketPlusPalette.LightDown.copy(alpha = 0.08f)
-                                            )
-                                        }
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile("Entry Zone", cr.entryRange, Modifier.weight(1f))
-                                            MetricTile("Stop-Loss", "%.2f".format(cr.stopLoss), Modifier.weight(0.85f), valueColor = MarketPlusPalette.LightDown)
-                                            MetricTile("TP1 / TP2", "%.2f / %.2f (%s)".format(cr.tp1, cr.tp2, cr.rrSummary), Modifier.weight(1.15f), valueColor = MarketPlusPalette.LightUp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        val forexSection: @Composable () -> Unit = {
-                            state.liveForex?.let { fx ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = cardBorder
-                                ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("${fx.pair} (M5) · %.3f".format(fx.lastClose), fontWeight = FontWeight.Bold)
-                                            Surface(
-                                                color = (if (fx.direction == "Long") MarketPlusPalette.LightUp else if (fx.direction == "Short") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary).copy(alpha = 0.14f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Text(
-                                                    "${fx.direction} (%.0f%%)".format(fx.confidence * 100.0),
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    fontWeight = FontWeight.Bold,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (fx.direction == "Long") MarketPlusPalette.LightUp else if (fx.direction == "Short") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                        Text("${fx.barsCount} M5 bars · Estimated spread %.1f pips".format(fx.spreadPips), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricTile("Entry", "%.3f".format(fx.entryPrice), Modifier.weight(0.8f))
-                                            MetricTile("Stop-Loss", "%.3f (%.1fp)".format(fx.stopLoss, fx.stopPips), Modifier.weight(1f), valueColor = MarketPlusPalette.LightDown)
-                                            MetricTile("TP1 / TP2", "%.3f / %.3f".format(fx.tp1, fx.tp2), Modifier.weight(1.2f), valueColor = MarketPlusPalette.LightUp)
-                                        }
-                                        Text(fx.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        MetricTile("M5 Walk-Forward Replay", fx.replaySummary, Modifier.fillMaxWidth())
-                                    }
-                                }
-                            }
-                        }
-
-                        if (state.selectedKey.contains(":fx:")) {
-                            forexSection(); cryptoSection(); equitySection()
-                        } else if (state.selectedKey.contains(":crypto:")) {
-                            cryptoSection(); forexSection(); equitySection()
-                        } else {
-                            equitySection(); cryptoSection(); forexSection()
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = cardBorder
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Signal Summary", fontWeight = FontWeight.Bold)
-                                val sig = state.signal
-                                if (sig == null) {
-                                    Text(
-                                        "Refresh prices or run live research to inspect signal score, invalidation level, and key drivers.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                } else {
-                                    val sigSym = sig.instrumentKey.split(":").getOrNull(1) ?: sig.instrumentKey
-                                    val sigColor = when (sig.direction.lowercase()) {
-                                        "buy" -> MarketPlusPalette.LightUp
-                                        "sell" -> MarketPlusPalette.LightDown
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
+                        if (state.liveBusy) {
+                            ResearchLoadingSkeleton()
+                        } else if (activeEq != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                                border = cardBorder
+                            ) {
+                                Column(modifier = Modifier.padding(MarketPlusTokens.Space4), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            "$sigSym · ${sig.direction.uppercase()} · Score ${sig.score}",
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = sigColor
-                                        )
-                                        Text(
-                                            sig.freshness,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${activeEq.symbol} · ${formatWholeNumber(activeEq.latestClose)} IDR", style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
+                                            Text("Updated ${activeEq.asOfDate} · Yahoo Finance (${activeEq.barsCount} bars)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        VerdictBadge("${activeEq.signal} · %.0f%%".format(activeEq.confidence * 100.0), activeEq.signal, state.darkTheme)
                                     }
-                                    Text(sig.reason, style = MaterialTheme.typography.bodySmall)
-                                    sig.invalidationPrice?.let {
-                                        Text("Invalidation level: $it", color = MarketPlusPalette.LightDown, style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)) {
+                                            Text("Fundamental: ${activeEq.rating} (%.0f/100)".format(activeEq.ratingScore), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)) {
+                                            Text("Technical: ${activeEq.signal}", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    if (!activeEq.rating.equals(activeEq.signal, ignoreCase = true) && !activeEq.signal.equals("Hold", true)) {
+                                        Surface(color = MarketPlusTokens.warningContainer(state.darkTheme), shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)) {
+                                            Text(MobileStrings.mixedSignalsCallout(state.locale), modifier = Modifier.fillMaxWidth().padding(8.dp), style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                    activeSig?.let {
+                                        Text(it.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetricTile("Entry Zone", "${formatWholeNumber(activeEq.entryLow)}–${formatWholeNumber(activeEq.entryHigh)}", Modifier.weight(1f).fillMaxHeight())
+                                        MetricTile("Stop-Loss (SL)", formatWholeNumber(activeEq.stopLoss), Modifier.weight(1f).fillMaxHeight(), valueColor = downCol)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetricTile("Target 1 (TP1)", "${formatWholeNumber(activeEq.target1)} (%.2fR)".format(activeEq.rr1), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                        MetricTile("Target 2 (TP2)", "${formatWholeNumber(activeEq.target2)} (%.2fR)".format(activeEq.rr2), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text(MobileStrings.supportingMetrics(showDetails, state.locale))
+                                        }
+                                        TextButton(onClick = { showGlossary = !showGlossary }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text("SL / TP / R?")
+                                        }
+                                    }
+                                    if (showGlossary) {
+                                        Text(MobileStrings.jargonGloss(state.locale), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (showDetails) {
+                                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("P/E Ratio", activeEq.peRatio?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                                            MetricTile("P/B Ratio", activeEq.pbRatio?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                                            MetricTile("ROE", activeEq.roePct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                                            MetricTile("Net Margin", activeEq.netMarginPct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                                        }
+                                        Text(activeEq.indicatorsSummary, style = MarketPlusTokens.tabular(MaterialTheme.typography.bodySmall), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        } else if (activeCr != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                                border = cardBorder
+                            ) {
+                                Column(modifier = Modifier.padding(MarketPlusTokens.Space4), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${activeCr.symbol} · %.2f USDT".format(activeCr.spotPrice), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
+                                            Text("Order Flow: ${activeCr.wyckoffPhase}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        VerdictBadge(activeCr.direction, activeCr.direction, state.darkTheme)
+                                    }
+                                    activeSig?.let {
+                                        Text(it.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetricTile("Entry Zone", activeCr.entryRange, Modifier.weight(1f).fillMaxHeight())
+                                        MetricTile("Stop-Loss (SL)", "%.2f".format(activeCr.stopLoss), Modifier.weight(1f).fillMaxHeight(), valueColor = downCol)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetricTile("TP1 / TP2", "%.2f / %.2f".format(activeCr.tp1, activeCr.tp2), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                        MetricTile("Reward Ratio", activeCr.rrSummary, Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text(MobileStrings.supportingMetrics(showDetails, state.locale))
+                                        }
+                                        TextButton(onClick = { showGlossary = !showGlossary }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text("SL / TP / R?")
+                                        }
+                                    }
+                                    if (showGlossary) {
+                                        Text(MobileStrings.jargonGloss(state.locale), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (showDetails) {
+                                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("Spot CVD (${activeCr.tradeCount}t)", "${formatCompactNumber(activeCr.cvdNet)} (${activeCr.cvdBias})", Modifier.weight(1.2f).fillMaxHeight())
+                                            MetricTile("Spread", "%.2f bps".format(activeCr.spreadBps), Modifier.weight(0.9f).fillMaxHeight())
+                                            MetricTile("Order Book", "%+.1f%%".format(activeCr.obImbalancePct), Modifier.weight(0.9f).fillMaxHeight())
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("VAL", "%.2f".format(activeCr.valPrice), Modifier.weight(1f).fillMaxHeight())
+                                            MetricTile("POC", "%.2f".format(activeCr.pocPrice), Modifier.weight(1f).fillMaxHeight())
+                                            MetricTile("VAH", "%.2f".format(activeCr.vahPrice), Modifier.weight(1f).fillMaxHeight())
+                                        }
+                                        activeCr.openInterest?.let { oi ->
+                                            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                MetricTile("Perp OI", "${formatCompactNumber(oi)} (%+.2f%%)".format(activeCr.oiDeltaPct ?: 0.0), Modifier.weight(1f).fillMaxHeight())
+                                                MetricTile("Funding Rate", "%+.4f%%".format(activeCr.fundingPct ?: 0.0), Modifier.weight(1f).fillMaxHeight())
+                                            }
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("Accumulation Zone", activeCr.accRange, Modifier.weight(1f).fillMaxHeight(), valueColor = upCol, containerColor = upCol.copy(alpha = 0.08f))
+                                            MetricTile("Distribution Zone", activeCr.distRange, Modifier.weight(1f).fillMaxHeight(), valueColor = downCol, containerColor = downCol.copy(alpha = 0.08f))
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (activeFx != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                                border = cardBorder
+                            ) {
+                                Column(modifier = Modifier.padding(MarketPlusTokens.Space4), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${activeFx.pair} M5 · %.3f".format(activeFx.lastClose), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
+                                            Text("Technical M5 · ${activeFx.barsCount} bars · Spread %.1f pips".format(activeFx.spreadPips), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        VerdictBadge("${activeFx.direction} · %.0f%%".format(activeFx.confidence * 100.0), activeFx.direction, state.darkTheme)
+                                    }
+                                    activeSig?.let {
+                                        Text(it.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetricTile("Entry", "%.3f".format(activeFx.entryPrice), Modifier.weight(1f).fillMaxHeight())
+                                        MetricTile("Stop-Loss (SL)", "%.3f (%.1fp)".format(activeFx.stopLoss, activeFx.stopPips), Modifier.weight(1f).fillMaxHeight(), valueColor = downCol)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetricTile("Target 1 (TP1)", "%.3f (+%.1fp)".format(activeFx.tp1, activeFx.tp1Pips), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                        MetricTile("Target 2 (TP2)", "%.3f (+%.1fp)".format(activeFx.tp2, activeFx.tp2Pips), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                    }
+                                    TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                        Text(MobileStrings.supportingMetrics(showDetails, state.locale))
+                                    }
+                                    if (showDetails) {
+                                        Text(activeFx.indicatorsSummary, style = MarketPlusTokens.tabular(MaterialTheme.typography.bodySmall), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        MetricTile("M5 Walk-Forward Replay", activeFx.replaySummary, Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                        } else if (activeErr == null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(MarketPlusTokens.RadiusMd)
+                            ) {
+                                Column(modifier = Modifier.padding(MarketPlusTokens.Space4), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(MobileStrings.emptyResearchTitle(activeSym, state.locale), fontWeight = FontWeight.SemiBold)
+                                    Text(MobileStrings.emptyResearchBody(state.locale), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+
+                        if (activeSig != null && activeEq == null && activeCr == null && activeFx == null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                                border = cardBorder
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Technical Signal", fontWeight = FontWeight.Bold)
+                                    VerdictBadge("${activeSig.direction.uppercase()} · Score ${activeSig.score}", activeSig.direction, state.darkTheme)
+                                    Text(activeSig.reason, style = MaterialTheme.typography.bodySmall)
+                                    activeSig.invalidationPrice?.let {
+                                        Text("Invalidation: $it", color = downCol, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
                         }
-                        Card(
+
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
                             border = cardBorder
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -630,7 +790,7 @@ fun MarketPlusMobileApp(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Button(
+                                OutlinedButton(
                                     onClick = onExplainAi,
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                                 ) {
@@ -638,7 +798,7 @@ fun MarketPlusMobileApp(
                                 }
                                 state.explanation?.let { exp ->
                                     if (exp.abstain) {
-                                        Text("Insufficient verified data to summarize.", color = MarketPlusPalette.LightDown, fontWeight = FontWeight.Bold)
+                                        Text("Insufficient verified data to summarize.", color = downCol, fontWeight = FontWeight.Bold)
                                     }
                                     Text(exp.thesis, style = MaterialTheme.typography.bodyMedium)
                                     Text("Sources: ${exp.evidenceIds.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)

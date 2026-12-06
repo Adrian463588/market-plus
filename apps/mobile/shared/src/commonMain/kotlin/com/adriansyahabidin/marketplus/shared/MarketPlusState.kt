@@ -124,6 +124,109 @@ data class LiveForexCard(
     val replaySummary: String,
 )
 
+enum class UiErrorKind {
+    Offline,
+    RateLimited,
+    Server,
+    Parse,
+    Unknown
+}
+
+data class UiError(
+    val kind: UiErrorKind,
+    val title: String,
+    val message: String,
+    val technicalDetails: String? = null,
+)
+
+object UiErrorMapper {
+    fun fromThrowable(t: Throwable, locale: AppLocale = AppLocale.EN): UiError {
+        val raw = (t.message ?: "").trim()
+        val lower = raw.lowercase()
+        val kind = when {
+            lower.contains("429") || lower.contains("rate limit") || lower.contains("too many requests") -> UiErrorKind.RateLimited
+            lower.contains("500") || lower.contains("502") || lower.contains("503") || lower.contains("504") || lower.contains("http 5") -> UiErrorKind.Server
+            lower.contains("json") || lower.contains("parse") || lower.contains("decode") -> UiErrorKind.Parse
+            lower.contains("error sending request") ||
+                lower.contains("network") ||
+                lower.contains("timeout") ||
+                lower.contains("timed out") ||
+                lower.contains("dns") ||
+                lower.contains("failed to connect") ||
+                lower.contains("unable to resolve") ||
+                lower.contains("connection") -> UiErrorKind.Offline
+            else -> UiErrorKind.Unknown
+        }
+        val cleanTech = raw.removePrefix("msg=").trim().ifEmpty { t::class.simpleName ?: "UnknownError" }
+        return when (locale) {
+            AppLocale.EN -> when (kind) {
+                UiErrorKind.Offline -> UiError(
+                    kind = kind,
+                    title = "Could not reach live market data",
+                    message = "Check your internet connection and tap Retry.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.RateLimited -> UiError(
+                    kind = kind,
+                    title = "Provider request limit reached",
+                    message = "Wait a few seconds before trying again.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.Server -> UiError(
+                    kind = kind,
+                    title = "Market feed is temporarily unavailable",
+                    message = "The upstream provider returned a server error. Tap Retry shortly.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.Parse -> UiError(
+                    kind = kind,
+                    title = "Unexpected market response format",
+                    message = "Unable to read the provider response right now. Tap Retry.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.Unknown -> UiError(
+                    kind = kind,
+                    title = "Action could not be completed",
+                    message = "Please try again or open Details for diagnostic info.",
+                    technicalDetails = cleanTech
+                )
+            }
+            AppLocale.ID -> when (kind) {
+                UiErrorKind.Offline -> UiError(
+                    kind = kind,
+                    title = "Gagal terhubung ke data pasar",
+                    message = "Periksa koneksi internet Anda lalu ketuk Coba Lagi.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.RateLimited -> UiError(
+                    kind = kind,
+                    title = "Batas permintaan tercapai",
+                    message = "Tunggu beberapa detik sebelum mencoba lagi.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.Server -> UiError(
+                    kind = kind,
+                    title = "Sumber data sedang bermasalah",
+                    message = "Server penyedia data mengembalikan galat sementara. Ketuk Coba Lagi.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.Parse -> UiError(
+                    kind = kind,
+                    title = "Format respons tidak sesuai",
+                    message = "Data yang diterima tidak dapat dibaca. Silakan coba lagi.",
+                    technicalDetails = cleanTech
+                )
+                UiErrorKind.Unknown -> UiError(
+                    kind = kind,
+                    title = "Permintaan belum dapat diproses",
+                    message = "Silakan coba lagi atau lihat Detail untuk informasi teknis.",
+                    technicalDetails = cleanTech
+                )
+            }
+        }
+    }
+}
+
 data class MobilePatternMarker(
     val barIndex: Int,
     val name: String,
@@ -154,11 +257,24 @@ data class MobileUiState(
     val liveEquity: LiveEquityCard? = null,
     val liveCrypto: LiveCryptoCard? = null,
     val liveForex: LiveForexCard? = null,
+    val equityByKey: Map<String, LiveEquityCard> = emptyMap(),
+    val cryptoByKey: Map<String, LiveCryptoCard> = emptyMap(),
+    val forexByKey: Map<String, LiveForexCard> = emptyMap(),
+    val signalByKey: Map<String, MobileSignal> = emptyMap(),
+    val statusByKey: Map<String, String> = emptyMap(),
+    val errorByKey: Map<String, UiError> = emptyMap(),
     val portfolioJson: String = "",
     val killSwitchActive: Boolean = false,
     val deviceRamGb: Double = 0.0,
     val liteRtReady: Boolean = false,
-)
+) {
+    fun activeEquity(): LiveEquityCard? = equityByKey[selectedKey]
+    fun activeCrypto(): LiveCryptoCard? = cryptoByKey[selectedKey]
+    fun activeForex(): LiveForexCard? = forexByKey[selectedKey]
+    fun activeSignal(): MobileSignal? = signalByKey[selectedKey]
+    fun activeStatus(): String? = statusByKey[selectedKey]
+    fun activeError(): UiError? = errorByKey[selectedKey]
+}
 
 object MobileStrings {
     fun tabLabel(tab: MobileNavTab, locale: AppLocale): String = when (locale) {
@@ -181,5 +297,41 @@ object MobileStrings {
     fun simulatedBanner(locale: AppLocale): String = when (locale) {
         AppLocale.EN -> "Paper Portfolio — Practice trades only; no real money is used."
         AppLocale.ID -> "Portofolio Simulasi — Transaksi latihan saja; tanpa uang riil."
+    }
+
+    fun researchHeading(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "Market Research"
+        AppLocale.ID -> "Riset Pasar"
+    }
+
+    fun analyzeAction(symbol: String, busy: Boolean, locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> if (busy) "Analyzing $symbol..." else "Analyze $symbol"
+        AppLocale.ID -> if (busy) "Menganalisis $symbol..." else "Analisis $symbol"
+    }
+
+    fun retry(locale: AppLocale): String = if (locale == AppLocale.ID) "Coba Lagi" else "Retry"
+    fun details(open: Boolean, locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> if (open) "Hide details" else "Details"
+        AppLocale.ID -> if (open) "Tutup detail" else "Detail"
+    }
+    fun supportingMetrics(open: Boolean, locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> if (open) "Hide metrics" else "Show metrics"
+        AppLocale.ID -> if (open) "Sembunyikan metrik" else "Lihat metrik lain"
+    }
+    fun emptyResearchTitle(symbol: String, locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "No analysis for $symbol yet"
+        AppLocale.ID -> "Belum ada hasil untuk $symbol"
+    }
+    fun emptyResearchBody(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "Tap the button above to load live prices and setup levels."
+        AppLocale.ID -> "Ketuk tombol di atas untuk mengambil harga dan level setup terkini."
+    }
+    fun jargonGloss(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "SL: Stop-Loss exit · TP: Target Price · R: Risk-to-reward multiple"
+        AppLocale.ID -> "SL: Batas rugi · TP: Target ambil untung · R: Rasio imbal hasil terhadap risiko"
+    }
+    fun mixedSignalsCallout(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "Mixed read: fundamental score and short-term technical setup diverge."
+        AppLocale.ID -> "Sinyal terbelah: penilaian fundamental dan tren teknikal jangka pendek berbeda arah."
     }
 }

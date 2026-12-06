@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import App from './App';
@@ -16,7 +16,7 @@ describe('Market Plus Desktop UI', () => {
     expect(screen.getByText('Inspektur Sinyal')).toBeInTheDocument();
   });
 
-  it('opens keyboard shortcuts modal and switches tabs cleanly', () => {
+  it('opens keyboard shortcuts modal and enforces single primary button per tab', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Shortcuts/i }));
     expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
@@ -26,7 +26,22 @@ describe('Market Plus Desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
     expect(screen.getByText(/Price & Signal Alerts/i)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Backtest Lab' }));
+    const runBtn = screen.getByRole('button', { name: 'Run Backtest' });
+    const explainBtn = screen.getByRole('button', { name: 'Explain Signal' });
+    expect(runBtn.className).toContain('mp-btn-primary');
+    expect(explainBtn.className).not.toContain('mp-btn-primary');
+    expect(screen.queryByText(/Paper Trading Only/i)).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Paper Portfolio' }));
     expect(screen.getByText(/Paper Trading Only/i)).toBeInTheDocument();
+  });
+
+  it('surfaces plain retryable error state with expandable technical details', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh Prices' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByText('Technical details')).toBeInTheDocument();
   });
 });
