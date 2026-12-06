@@ -7,12 +7,14 @@ Author: Adrian Syah Abidin.
 
 Baseline `f330afe` / `v2.2.0`. The working tree contained one manual screenshot archive, checkpointed in `1f5045b`. The native UX brief and screenshots supplied the acceptance targets. The existing chart, search, watchlist, journal, and drawing implementation determined where to extend the app.
 
+The follow-up reproduced the Windows blank screen by selecting EUR/USD and opening Markets. The deployed WebView2 bundle raised `TypeError: Cannot read properties of undefined (reading 'wib_date')`. The native command returns a flat calendar record, and the desktop view now renders that contract. The regression test uses the exact wire shape. The follow-up also verified case-insensitive INCO and ANTM, SHIBA through Indodax with 20 daily bars, EUR/USD and a Gold API spot quote for GOLDUSD. Use the live catalog tests in `crates/application/tests/e2e_journeys.rs` to recheck the current universe.
+
 | Acceptance | Status | Evidence or remaining work |
 |---|---|---|
 | T01 Windows launch | Partial | Published `v2.2.0` NSIS hash matched the release. Silent install returned 0 and the installed WebView2 window responded when launched from outside the repository. Existing SQLite data was present. The reported startup failure did not reproduce. |
-| T02 Android lifecycle | Partial | Physical Samsung API 33 presented the existing `v2.2.0` activity. Candidate release signing credentials are unavailable. |
+| T02 Android lifecycle | Partial | Physical Samsung API 33 presented the existing `v2.2.0` activity. The candidate debug signer differs from the certificate on the published APK. A same-signature upgrade requires the original signing key. |
 | T03 Installed icons | Implemented | FigCraft source [app-icon.figcraft](../design/figcraft/app-icon.figcraft) and [1024px export](../design/exports/app-icon.png). Windows ICO contains 16, 24, 32, 48, 64 and 256 px. Android includes adaptive, round, monochrome, density and splash resources. |
-| T04 Provider catalog and symbol switch | Partial | Real-history smoke verified INCO, BBCA, BMRI, SOL, XRP, TRX, DOGE, AUD/JPY and EUR/USD. Full exchange coverage and adversarial timing during native symbol switches remain open. |
+| T04 Provider catalog and symbol switch | Partial | The live searches verified INCO, ANTM, SHIBA, EUR/USD and GOLDUSD. The catalog test exercises KSEI, Binance and Indodax. Full parity with every requested marketplace and broker remains open. |
 | T05 Streaming | Pending | Established provider adapters and runtime quote refresh remain available. Subscription, reconnect and gap recovery acceptance for the visible chart remains open. |
 | T06 Drawing and restart | Partial | Existing persistence and regression tests still apply. Full mouse and touch matrix across all drawing tools remains open. |
 | T07 Equity research | Partial | IDX history verified. Desktop screener uses observed cached bars. Live broker-level data requires a licensed entitlement. Fundamental values need independent filing reconciliation. |

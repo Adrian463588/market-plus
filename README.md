@@ -16,6 +16,8 @@
 
 The **2.3.0 candidate** adds native launch icons and splash branding, provider-backed symbol search, and an IDX, crypto and FX screener for cached chart history. See the [Sprint 10 ledger](docs/EXECUTION_LEDGER.md#sprint-10--native-recovery-and-market-research) for validation and release status.
 
+On the candidate, select IDX or Crypto to browse the KSEI share register or the Binance and Indodax spot catalogs. Search for `inco`, `antm`, `SHIBA`, `EUR/USD`, or `GOLDUSD` directly. Gold aliases resolve to the spot `XAUUSD` quote. Historical gold candles need a Twelve Data feed that covers XAU/USD. Market Plus shows the source of each quote.
+
 > **Release Status (`v2.2.0` — GitHub `https://github.com/Adrian463588/market-plus`):**
 > **Harness-v2 Alignment Release**: Unifies chart overlays on **MA20 / MA30 / MA45** + **Stoch(14,3)** + `macd_line`, enforces causal pattern-family mutual exclusion, adds instrument tick-rounding + `TP1 >= 1.0R` Hold/Watch downgrade (`is_watch_only`) + Wyckoff/CVD divergence context, loads drawings across all timeframes (`1m..1M`), adds `T/H/F/R` drawing shortcuts & `Show Plan` dashed overlay, populates live batch Watchlist/Markets row quotes, compacts status into one `DataStateChip`, organizes secondary tools under `More / Labs` (`labs.paperTrading: OFF`), and removes Android's fixed Research symbol chips in favor of global TopBar symbol search (`SymbolSearchSheet`). Verified across 20 live symbols (`0` failures), Playwright E2E (`1440px`/`1024px`), native Windows executable capture (`windows_native_terminal.png`), and physical Samsung `RRCN3008VYE` (`ADB_FATAL_COUNT=0`).
 
