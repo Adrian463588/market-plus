@@ -1,0 +1,2205 @@
+[
+  {
+    "command": "page.rename",
+    "params": {
+      "name": "01 - Android Material 3 (360dp / 412dp)"
+    }
+  },
+  {
+    "command": "page.setBackground",
+    "params": {
+      "color": "#E6EBF5"
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Android / 360dp / Markets (Light)",
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 800,
+      "props": {
+        "fill": "#F7F8FC",
+        "cornerRadius": 20,
+        "stroke": "#DCE3EF",
+        "strokeWeight": 1,
+        "clip": true
+      },
+      "children": [
+        {
+          "type": "frame",
+          "name": "Mobile Top Bar",
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 56,
+          "props": {
+            "fill": "#FFFFFF",
+            "stroke": "#DCE3EF",
+            "strokeWeight": 1,
+            "strokeSides": [
+              0,
+              0,
+              1,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Markets",
+              "x": 16,
+              "y": 16,
+              "width": 220,
+              "text": "Markets",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 18,
+                "fontWeight": 700,
+                "fill": "#17243B",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "frame",
+              "name": "Sim Pill",
+              "x": 244,
+              "y": 16,
+              "width": 100,
+              "height": 24,
+              "props": {
+                "fill": "#EEE8FA",
+                "cornerRadius": 8
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Sim Pill Label",
+                  "x": 10,
+                  "y": 4,
+                  "width": 80,
+                  "text": "SIMULATED",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#3B2D70",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Mobile Body",
+          "x": 0,
+          "y": 56,
+          "width": 360,
+          "height": 680,
+          "props": {
+            "fill": "#F7F8FC",
+            "clip": true
+          },
+          "children": [
+            {
+              "type": "frame",
+              "name": "Mob Bento IDX",
+              "x": 16,
+              "y": 16,
+              "width": 328,
+              "height": 92,
+              "props": {
+                "fill": "#E4ECFF",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "IDX Watchlist (CSV)",
+                  "x": 14,
+                  "y": 12,
+                  "width": 180,
+                  "text": "IDX Watchlist (CSV)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "BBCA.JK  10,125 IDR",
+                  "x": 14,
+                  "y": 34,
+                  "width": 200,
+                  "text": "BBCA.JK  10,125 IDR",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "frame",
+                  "name": "Mob Up",
+                  "x": 14,
+                  "y": 60,
+                  "width": 168,
+                  "height": 22,
+                  "props": {
+                    "fill": "#E3F4EE",
+                    "cornerRadius": 8
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "name": "Mob Up Label",
+                      "x": 10,
+                      "y": 4,
+                      "width": 148,
+                      "text": "+1.50% ▲ · BUY (+64)",
+                      "props": {
+                        "fontFamily": "Inter",
+                        "fontSize": 12,
+                        "fontWeight": 600,
+                        "fill": "#16734D",
+                        "features": {
+                          "tnum": true
+                        },
+                        "textAutoResize": "height"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Mob Bento Crypto",
+              "x": 16,
+              "y": 120,
+              "width": 328,
+              "height": 92,
+              "props": {
+                "fill": "#E3F4EE",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Crypto (Binance Public)",
+                  "x": 14,
+                  "y": 12,
+                  "width": 180,
+                  "text": "Crypto (Binance Public)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "BTCUSDT  $98,420.50",
+                  "x": 14,
+                  "y": 34,
+                  "width": 200,
+                  "text": "BTCUSDT  $98,420.50",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 16,
+                    "fontWeight": 700,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "frame",
+                  "name": "Mob BTC",
+                  "x": 14,
+                  "y": 60,
+                  "width": 140,
+                  "height": 22,
+                  "props": {
+                    "fill": "#E3F4EE",
+                    "cornerRadius": 8
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "name": "Mob BTC Label",
+                      "x": 10,
+                      "y": 4,
+                      "width": 120,
+                      "text": "+2.45% ▲ · LIVE",
+                      "props": {
+                        "fontFamily": "Inter",
+                        "fontSize": 12,
+                        "fontWeight": 600,
+                        "fill": "#16734D",
+                        "features": {
+                          "tnum": true
+                        },
+                        "textAutoResize": "height"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Mob List",
+              "x": 16,
+              "y": 228,
+              "width": 328,
+              "height": 420,
+              "props": {
+                "fill": "#FFFFFF",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Cached & Live Instruments",
+                  "x": 14,
+                  "y": 14,
+                  "width": 260,
+                  "text": "Cached & Live Instruments",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 15,
+                    "fontWeight": 700,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "BMRI.JK    6,450 IDR    -0.77% ▼",
+                  "x": 14,
+                  "y": 52,
+                  "width": 300,
+                  "text": "BMRI.JK    6,450 IDR    -0.77% ▼",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 600,
+                    "fill": "#B13A48",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "ETHUSDT    3,612.10     -0.62% ▼",
+                  "x": 14,
+                  "y": 96,
+                  "width": 300,
+                  "text": "ETHUSDT    3,612.10     -0.62% ▼",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 600,
+                    "fill": "#B13A48",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "USD/IDR   15,840.00     -0.18% ▼",
+                  "x": 14,
+                  "y": 140,
+                  "width": 300,
+                  "text": "USD/IDR   15,840.00     -0.18% ▼",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 600,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Bottom Navigation",
+          "x": 0,
+          "y": 736,
+          "width": 360,
+          "height": 64,
+          "props": {
+            "fill": "#FFFFFF",
+            "stroke": "#DCE3EF",
+            "strokeWeight": 1,
+            "strokeSides": [
+              1,
+              0,
+              0,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "rectangle",
+              "name": "Tab Pill Markets",
+              "x": 6,
+              "y": 8,
+              "width": 60,
+              "height": 48,
+              "props": {
+                "fill": "#E4ECFF",
+                "cornerRadius": 12
+              }
+            },
+            {
+              "type": "text",
+              "name": "Markets",
+              "x": 8,
+              "y": 24,
+              "width": 56,
+              "text": "Markets",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 700,
+                "fill": "#3455A4",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Chart",
+              "x": 80,
+              "y": 24,
+              "width": 56,
+              "text": "Chart",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Research",
+              "x": 152,
+              "y": 24,
+              "width": 56,
+              "text": "Research",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Portfolio",
+              "x": 224,
+              "y": 24,
+              "width": 56,
+              "text": "Portfolio",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Settings",
+              "x": 296,
+              "y": 24,
+              "width": 56,
+              "text": "Settings",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Android / 360dp / Fullscreen Chart + Sheet (Light)",
+      "x": 420,
+      "y": 0,
+      "width": 360,
+      "height": 800,
+      "props": {
+        "fill": "#F7F8FC",
+        "cornerRadius": 20,
+        "stroke": "#DCE3EF",
+        "strokeWeight": 1,
+        "clip": true
+      },
+      "children": [
+        {
+          "type": "frame",
+          "name": "Mobile Top Bar",
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 56,
+          "props": {
+            "fill": "#FFFFFF",
+            "stroke": "#DCE3EF",
+            "strokeWeight": 1,
+            "strokeSides": [
+              0,
+              0,
+              1,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "BBCA.JK · 1D",
+              "x": 16,
+              "y": 16,
+              "width": 220,
+              "text": "BBCA.JK · 1D",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 18,
+                "fontWeight": 700,
+                "fill": "#17243B",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "frame",
+              "name": "Sim Pill",
+              "x": 244,
+              "y": 16,
+              "width": 100,
+              "height": 24,
+              "props": {
+                "fill": "#EEE8FA",
+                "cornerRadius": 8
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Sim Pill Label",
+                  "x": 10,
+                  "y": 4,
+                  "width": 80,
+                  "text": "SIMULATED",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#3B2D70",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Mobile Body",
+          "x": 0,
+          "y": 56,
+          "width": 360,
+          "height": 680,
+          "props": {
+            "fill": "#F7F8FC",
+            "clip": true
+          },
+          "children": [
+            {
+              "type": "frame",
+              "name": "Chart TF Pill",
+              "x": 16,
+              "y": 12,
+              "width": 210,
+              "height": 26,
+              "props": {
+                "fill": "#E4ECFF",
+                "cornerRadius": 8
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Chart TF Pill Label",
+                  "x": 10,
+                  "y": 4,
+                  "width": 190,
+                  "text": "1D · SMA20/50 · Touch Pan",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#3455A4",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Candlestick Canvas",
+              "x": 16,
+              "y": 48,
+              "width": 328,
+              "height": 340,
+              "props": {
+                "fill": "#F1F4FA",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 8,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "name": "Chart Grid H1",
+                  "x": 0,
+                  "y": 85,
+                  "width": 328,
+                  "height": 1,
+                  "props": {
+                    "fill": "#DCE3EF",
+                    "cornerRadius": 0
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Chart Grid H2",
+                  "x": 0,
+                  "y": 170,
+                  "width": 328,
+                  "height": 1,
+                  "props": {
+                    "fill": "#DCE3EF",
+                    "cornerRadius": 0
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Chart Grid H3",
+                  "x": 0,
+                  "y": 255,
+                  "width": 328,
+                  "height": 1,
+                  "props": {
+                    "fill": "#DCE3EF",
+                    "cornerRadius": 0
+                  }
+                },
+                {
+                  "type": "line",
+                  "name": "Trendline Overlay",
+                  "x": 36,
+                  "y": 231,
+                  "width": 236,
+                  "props": {
+                    "stroke": "#3455A4",
+                    "strokeWeight": 2,
+                    "rotation": -14
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 0",
+                  "x": 31,
+                  "y": 167,
+                  "width": 2,
+                  "height": 84,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 0",
+                  "x": 26,
+                  "y": 183,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 1",
+                  "x": 51,
+                  "y": 153,
+                  "width": 2,
+                  "height": 70,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 1",
+                  "x": 46,
+                  "y": 163,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 2",
+                  "x": 71,
+                  "y": 140,
+                  "width": 2,
+                  "height": 70,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 2",
+                  "x": 66,
+                  "y": 173,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 3",
+                  "x": 90,
+                  "y": 119,
+                  "width": 2,
+                  "height": 70,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 3",
+                  "x": 85,
+                  "y": 149,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 4",
+                  "x": 110,
+                  "y": 106,
+                  "width": 2,
+                  "height": 67,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 4",
+                  "x": 105,
+                  "y": 122,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 5",
+                  "x": 130,
+                  "y": 109,
+                  "width": 2,
+                  "height": 57,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 5",
+                  "x": 125,
+                  "y": 129,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 6",
+                  "x": 149,
+                  "y": 85,
+                  "width": 2,
+                  "height": 70,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 6",
+                  "x": 144,
+                  "y": 108,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 7",
+                  "x": 169,
+                  "y": 65,
+                  "width": 2,
+                  "height": 70,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 7",
+                  "x": 164,
+                  "y": 88,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 8",
+                  "x": 189,
+                  "y": 78,
+                  "width": 2,
+                  "height": 60,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 8",
+                  "x": 184,
+                  "y": 98,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 9",
+                  "x": 208,
+                  "y": 58,
+                  "width": 2,
+                  "height": 64,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 9",
+                  "x": 203,
+                  "y": 78,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 10",
+                  "x": 228,
+                  "y": 44,
+                  "width": 2,
+                  "height": 60,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 10",
+                  "x": 223,
+                  "y": 61,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 11",
+                  "x": 248,
+                  "y": 55,
+                  "width": 2,
+                  "height": 57,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 11",
+                  "x": 243,
+                  "y": 71,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#B13A48",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 12",
+                  "x": 267,
+                  "y": 34,
+                  "width": 2,
+                  "height": 64,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 12",
+                  "x": 262,
+                  "y": 51,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Wick 13",
+                  "x": 287,
+                  "y": 24,
+                  "width": 2,
+                  "height": 60,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 1
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Candle 13",
+                  "x": 282,
+                  "y": 37,
+                  "width": 12,
+                  "height": 34,
+                  "props": {
+                    "fill": "#16734D",
+                    "cornerRadius": 2
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Chart Bottom Sheet",
+              "x": 12,
+              "y": 404,
+              "width": 336,
+              "height": 264,
+              "props": {
+                "fill": "#FFFFFF",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 16,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "name": "Sheet Handle",
+                  "x": 148,
+                  "y": 10,
+                  "width": 40,
+                  "height": 4,
+                  "props": {
+                    "fill": "#DCE3EF",
+                    "cornerRadius": 2
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "Indicators & Drawings (48dp Targ",
+                  "x": 16,
+                  "y": 24,
+                  "width": 304,
+                  "text": "Indicators & Drawings (48dp Targets)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 700,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Btn Trendline",
+                  "x": 16,
+                  "y": 56,
+                  "width": 146,
+                  "height": 48,
+                  "props": {
+                    "fill": "#E4ECFF",
+                    "cornerRadius": 8,
+                    "stroke": "#DCE3EF",
+                    "strokeWeight": 1
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "+ Trendline",
+                  "x": 34,
+                  "y": 72,
+                  "width": 110,
+                  "text": "+ Trendline",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 600,
+                    "fill": "#3455A4",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Btn Data Table",
+                  "x": 174,
+                  "y": 56,
+                  "width": 146,
+                  "height": 48,
+                  "props": {
+                    "fill": "#F1F4FA",
+                    "cornerRadius": 8,
+                    "stroke": "#DCE3EF",
+                    "strokeWeight": 1
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "OHLCV Table",
+                  "x": 196,
+                  "y": 72,
+                  "width": 110,
+                  "text": "OHLCV Table",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 600,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "Signal: BUY (+64) | Invalidation",
+                  "x": 16,
+                  "y": 124,
+                  "width": 304,
+                  "text": "Signal: BUY (+64) | Invalidation: 9,850",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 600,
+                    "fill": "#16734D",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "Cached offline sync ready (UniFF",
+                  "x": 16,
+                  "y": 156,
+                  "width": 304,
+                  "text": "Cached offline sync ready (UniFFI Rust Core)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 500,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Bottom Navigation",
+          "x": 0,
+          "y": 736,
+          "width": 360,
+          "height": 64,
+          "props": {
+            "fill": "#FFFFFF",
+            "stroke": "#DCE3EF",
+            "strokeWeight": 1,
+            "strokeSides": [
+              1,
+              0,
+              0,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Markets",
+              "x": 8,
+              "y": 24,
+              "width": 56,
+              "text": "Markets",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "rectangle",
+              "name": "Tab Pill Chart",
+              "x": 78,
+              "y": 8,
+              "width": 60,
+              "height": 48,
+              "props": {
+                "fill": "#E4ECFF",
+                "cornerRadius": 12
+              }
+            },
+            {
+              "type": "text",
+              "name": "Chart",
+              "x": 80,
+              "y": 24,
+              "width": 56,
+              "text": "Chart",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 700,
+                "fill": "#3455A4",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Research",
+              "x": 152,
+              "y": 24,
+              "width": 56,
+              "text": "Research",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Portfolio",
+              "x": 224,
+              "y": 24,
+              "width": 56,
+              "text": "Portfolio",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Settings",
+              "x": 296,
+              "y": 24,
+              "width": 56,
+              "text": "Settings",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Android / 412dp / Research & Local AI (Light)",
+      "x": 840,
+      "y": 0,
+      "width": 412,
+      "height": 915,
+      "props": {
+        "fill": "#F7F8FC",
+        "cornerRadius": 20,
+        "stroke": "#DCE3EF",
+        "strokeWeight": 1,
+        "clip": true
+      },
+      "children": [
+        {
+          "type": "frame",
+          "name": "Mobile Top Bar",
+          "x": 0,
+          "y": 0,
+          "width": 412,
+          "height": 56,
+          "props": {
+            "fill": "#FFFFFF",
+            "stroke": "#DCE3EF",
+            "strokeWeight": 1,
+            "strokeSides": [
+              0,
+              0,
+              1,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Research · BBCA.JK",
+              "x": 16,
+              "y": 16,
+              "width": 272,
+              "text": "Research · BBCA.JK",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 18,
+                "fontWeight": 700,
+                "fill": "#17243B",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "frame",
+              "name": "Sim Pill",
+              "x": 296,
+              "y": 16,
+              "width": 100,
+              "height": 24,
+              "props": {
+                "fill": "#EEE8FA",
+                "cornerRadius": 8
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Sim Pill Label",
+                  "x": 10,
+                  "y": 4,
+                  "width": 80,
+                  "text": "SIMULATED",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#3B2D70",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Mobile Body",
+          "x": 0,
+          "y": 56,
+          "width": 412,
+          "height": 795,
+          "props": {
+            "fill": "#F7F8FC",
+            "clip": true
+          },
+          "children": [
+            {
+              "type": "frame",
+              "name": "Factor Card Mobile",
+              "x": 16,
+              "y": 16,
+              "width": 380,
+              "height": 164,
+              "props": {
+                "fill": "#FFFFFF",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Deterministic Signal Breakdown",
+                  "x": 14,
+                  "y": 14,
+                  "width": 352,
+                  "text": "Deterministic Signal Breakdown",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 15,
+                    "fontWeight": 700,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "frame",
+                  "name": "Score Pill",
+                  "x": 14,
+                  "y": 46,
+                  "width": 352,
+                  "height": 26,
+                  "props": {
+                    "fill": "#E3F4EE",
+                    "cornerRadius": 8
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "name": "Score Pill Label",
+                      "x": 10,
+                      "y": 4,
+                      "width": 332,
+                      "text": "BUY +64 (Technical +28, Fund +22, Flow +14)",
+                      "props": {
+                        "fontFamily": "Inter",
+                        "fontSize": 12,
+                        "fontWeight": 600,
+                        "fill": "#16734D",
+                        "features": {
+                          "tnum": true
+                        },
+                        "textAutoResize": "height"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "name": "Broker Proxy: Accumulation (Fore",
+                  "x": 14,
+                  "y": 88,
+                  "width": 352,
+                  "text": "Broker Proxy: Accumulation (Foreign +412B IDR). Broker codes do not identify beneficial owners.",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 500,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "On-Device AI Card",
+              "x": 16,
+              "y": 196,
+              "width": 380,
+              "height": 240,
+              "props": {
+                "fill": "#FFFFFF",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "frame",
+                  "name": "LiteRT Pill",
+                  "x": 14,
+                  "y": 14,
+                  "width": 270,
+                  "height": 24,
+                  "props": {
+                    "fill": "#EEE8FA",
+                    "cornerRadius": 8
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "name": "LiteRT Pill Label",
+                      "x": 10,
+                      "y": 4,
+                      "width": 250,
+                      "text": "On-Device Runtime / Grounded Fallback",
+                      "props": {
+                        "fontFamily": "Inter",
+                        "fontSize": 12,
+                        "fontWeight": 600,
+                        "fill": "#3B2D70",
+                        "features": {
+                          "tnum": true
+                        },
+                        "textAutoResize": "height"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "name": "Evidence-Backed Summary:",
+                  "x": 14,
+                  "y": 50,
+                  "width": 352,
+                  "text": "Evidence-Backed Summary:",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 700,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "Trend and net foreign accumulati",
+                  "x": 14,
+                  "y": 78,
+                  "width": 352,
+                  "text": "Trend and net foreign accumulation align. Missing licensed live IDX tick key; using imported Q3 filing [EV-FIL-Q3].",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 400,
+                    "fill": "#17243B",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "RAM Check: 8 GB OK · Local Only",
+                  "x": 14,
+                  "y": 194,
+                  "width": 352,
+                  "text": "RAM Check: 8 GB OK · Local Only",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Export & Sync Card",
+              "x": 16,
+              "y": 452,
+              "width": 380,
+              "height": 110,
+              "props": {
+                "fill": "#FFFFFF",
+                "stroke": "#DCE3EF",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "name": "Export Mob Btn",
+                  "x": 14,
+                  "y": 16,
+                  "width": 352,
+                  "height": 48,
+                  "props": {
+                    "fill": "#3455A4",
+                    "cornerRadius": 8
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "Export Encrypted Bundle (No Secr",
+                  "x": 48,
+                  "y": 31,
+                  "width": 292,
+                  "text": "Export Encrypted Bundle (No Secrets)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 600,
+                    "fill": "#FFFFFF",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "AES-256-GCM · Excludes Android K",
+                  "x": 14,
+                  "y": 76,
+                  "width": 352,
+                  "text": "AES-256-GCM · Excludes Android Keystore secrets",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 500,
+                    "fill": "#53647A",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Bottom Navigation",
+          "x": 0,
+          "y": 851,
+          "width": 412,
+          "height": 64,
+          "props": {
+            "fill": "#FFFFFF",
+            "stroke": "#DCE3EF",
+            "strokeWeight": 1,
+            "strokeSides": [
+              1,
+              0,
+              0,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Markets",
+              "x": 8,
+              "y": 24,
+              "width": 66,
+              "text": "Markets",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Chart",
+              "x": 90,
+              "y": 24,
+              "width": 66,
+              "text": "Chart",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "rectangle",
+              "name": "Tab Pill Research",
+              "x": 170,
+              "y": 8,
+              "width": 70,
+              "height": 48,
+              "props": {
+                "fill": "#E4ECFF",
+                "cornerRadius": 12
+              }
+            },
+            {
+              "type": "text",
+              "name": "Research",
+              "x": 172,
+              "y": 24,
+              "width": 66,
+              "text": "Research",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 700,
+                "fill": "#3455A4",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Portfolio",
+              "x": 254,
+              "y": 24,
+              "width": 66,
+              "text": "Portfolio",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Settings",
+              "x": 336,
+              "y": 24,
+              "width": 66,
+              "text": "Settings",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#53647A",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Android / 360dp / Paper Portfolio (Dark)",
+      "x": 1312,
+      "y": 0,
+      "width": 360,
+      "height": 800,
+      "props": {
+        "fill": "#111827",
+        "cornerRadius": 20,
+        "stroke": "#2E3C54",
+        "strokeWeight": 1,
+        "clip": true
+      },
+      "children": [
+        {
+          "type": "frame",
+          "name": "Mobile Top Bar",
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 56,
+          "props": {
+            "fill": "#1B2535",
+            "stroke": "#2E3C54",
+            "strokeWeight": 1,
+            "strokeSides": [
+              0,
+              0,
+              1,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Portfolio",
+              "x": 16,
+              "y": 16,
+              "width": 220,
+              "text": "Portfolio",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 18,
+                "fontWeight": 700,
+                "fill": "#E7EDF7",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "frame",
+              "name": "Sim Pill",
+              "x": 244,
+              "y": 16,
+              "width": 100,
+              "height": 24,
+              "props": {
+                "fill": "#292242",
+                "cornerRadius": 8
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Sim Pill Label",
+                  "x": 10,
+                  "y": 4,
+                  "width": 80,
+                  "text": "SIMULATED",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#DDD4FA",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Mobile Body",
+          "x": 0,
+          "y": 56,
+          "width": 360,
+          "height": 680,
+          "props": {
+            "fill": "#111827",
+            "clip": true
+          },
+          "children": [
+            {
+              "type": "frame",
+              "name": "Sim Dark Banner",
+              "x": 16,
+              "y": 16,
+              "width": 328,
+              "height": 40,
+              "props": {
+                "fill": "#292242",
+                "stroke": "#2E3C54",
+                "strokeWeight": 1,
+                "cornerRadius": 8,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "SIMULATED PAPER PORTFOLIO ONLY",
+                  "x": 14,
+                  "y": 11,
+                  "width": 300,
+                  "text": "SIMULATED PAPER PORTFOLIO ONLY",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 700,
+                    "fill": "#DDD4FA",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Equity Dark Card",
+              "x": 16,
+              "y": 68,
+              "width": 328,
+              "height": 118,
+              "props": {
+                "fill": "#1B2535",
+                "stroke": "#2E3C54",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Simulated Equity (IDR)",
+                  "x": 14,
+                  "y": 14,
+                  "width": 200,
+                  "text": "Simulated Equity (IDR)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 12,
+                    "fontWeight": 600,
+                    "fill": "#9AA8BE",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "108,550,000",
+                  "x": 14,
+                  "y": 38,
+                  "width": 220,
+                  "text": "108,550,000",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 22,
+                    "fontWeight": 700,
+                    "fill": "#E7EDF7",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "frame",
+                  "name": "Dark PnL",
+                  "x": 14,
+                  "y": 76,
+                  "width": 168,
+                  "height": 24,
+                  "props": {
+                    "fill": "#17372D",
+                    "cornerRadius": 8
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "name": "Dark PnL Label",
+                      "x": 10,
+                      "y": 4,
+                      "width": 148,
+                      "text": "+8.55% ▲ Since Start",
+                      "props": {
+                        "fontFamily": "Inter",
+                        "fontSize": 12,
+                        "fontWeight": 600,
+                        "fill": "#34C38F",
+                        "features": {
+                          "tnum": true
+                        },
+                        "textAutoResize": "height"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "name": "Kill Switch Dark",
+              "x": 16,
+              "y": 200,
+              "width": 328,
+              "height": 140,
+              "props": {
+                "fill": "#1B2535",
+                "stroke": "#2E3C54",
+                "strokeWeight": 1,
+                "cornerRadius": 12,
+                "clip": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "name": "Positions: BBCA.JK (24 lots) · B",
+                  "x": 14,
+                  "y": 16,
+                  "width": 300,
+                  "text": "Positions: BBCA.JK (24 lots) · BTCUSDT (0.05)",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 13,
+                    "fontWeight": 600,
+                    "fill": "#E7EDF7",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                },
+                {
+                  "type": "rectangle",
+                  "name": "Kill Btn",
+                  "x": 14,
+                  "y": 66,
+                  "width": 300,
+                  "height": 48,
+                  "props": {
+                    "fill": "#3D1E26",
+                    "cornerRadius": 8,
+                    "stroke": "#F06A78",
+                    "strokeWeight": 1
+                  }
+                },
+                {
+                  "type": "text",
+                  "name": "Activate Paper Kill Switch",
+                  "x": 64,
+                  "y": 81,
+                  "width": 240,
+                  "text": "Activate Paper Kill Switch",
+                  "props": {
+                    "fontFamily": "Inter",
+                    "fontSize": 14,
+                    "fontWeight": 700,
+                    "fill": "#F06A78",
+                    "features": {
+                      "tnum": true
+                    },
+                    "textAutoResize": "height"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "name": "Bottom Navigation",
+          "x": 0,
+          "y": 736,
+          "width": 360,
+          "height": 64,
+          "props": {
+            "fill": "#1B2535",
+            "stroke": "#2E3C54",
+            "strokeWeight": 1,
+            "strokeSides": [
+              1,
+              0,
+              0,
+              0
+            ]
+          },
+          "children": [
+            {
+              "type": "text",
+              "name": "Markets",
+              "x": 8,
+              "y": 24,
+              "width": 56,
+              "text": "Markets",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#9AA8BE",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Chart",
+              "x": 80,
+              "y": 24,
+              "width": 56,
+              "text": "Chart",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#9AA8BE",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Research",
+              "x": 152,
+              "y": 24,
+              "width": 56,
+              "text": "Research",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#9AA8BE",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "rectangle",
+              "name": "Tab Pill Portfolio",
+              "x": 222,
+              "y": 8,
+              "width": 60,
+              "height": 48,
+              "props": {
+                "fill": "#1E2D4D",
+                "cornerRadius": 12
+              }
+            },
+            {
+              "type": "text",
+              "name": "Portfolio",
+              "x": 224,
+              "y": 24,
+              "width": 56,
+              "text": "Portfolio",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 700,
+                "fill": "#6E95F5",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            },
+            {
+              "type": "text",
+              "name": "Settings",
+              "x": 296,
+              "y": 24,
+              "width": 56,
+              "text": "Settings",
+              "props": {
+                "fontFamily": "Inter",
+                "fontSize": 12,
+                "fontWeight": 500,
+                "fill": "#9AA8BE",
+                "features": {
+                  "tnum": true
+                },
+                "textAutoResize": "height"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -6,8 +6,8 @@ Author: Adrian Syah Abidin.
 ## Sprint Status Summary
 | Sprint | Title | Status | Gate Evidence | Commit |
 |---|---|---|---|---|
-| 0 | Foundation, ADRs, FigCraft IA/Wireframes/Hi-Fi, Provider/Model Spikes | IN_PROGRESS | `docs/adr/`, `design/`, `docs/spikes/sprint0-spikes.md` | pending |
-| 1 | Rust domain, SQLite migrations, adapters, event bus | NOT_STARTED | — | — |
+| 0 | Foundation, ADRs, FigCraft IA/Wireframes/Hi-Fi, Provider/Model Spikes | VERIFIED | `docs/adr/`, `design/`, `docs/spikes/sprint0-spikes.md` | verified |
+| 1 | Rust domain, SQLite migrations, adapters, event bus | IN_PROGRESS | `crates/domain`, `crates/storage`, `crates/market-data`, `crates/application` | — |
 | 2 | Tauri 2 desktop shell, tokens, charting, drawings, watchlists | NOT_STARTED | — | — |
 | 3 | Technical indicators, causal patterns, screener | NOT_STARTED | — | — |
 | 4 | IDX fundamentals, historical constituents, broker flow | NOT_STARTED | — | — |

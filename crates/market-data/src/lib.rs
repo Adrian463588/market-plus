@@ -1,0 +1,1441 @@
+//! Authorized market-data adapters, bounded event bus, sequence-gap recovery,
+//! OS credential vault integration, and authorized CSV/JSON importers.
+
+use async_trait::async_trait;
+use market_plus_domain::{
+    sha256_hex, AssetClass, Bar, BookLevel, BrokerFlowRecord, EventEnvelope, Filing, FinancialFact,
+    IndexMembership, Instrument, InstrumentId, Interval, InvestorType, MarketDataProvider,
+    MarketError, MarketEvent, NewsDocument, OrderBookDelta, OrderBookSnapshot, ProviderEntitlement,
+    ProviderStatus, SecretStore, VolumeKind,
+};
+use reqwest::Client;
+use rust_decimal::Decimal;
+use serde::Deserialize;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::path::Path;
+use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::broadcast;
+
+/// Bounded event bus with dedupe tracking and backpressure visibility.
+#[derive(Clone)]
+pub struct EventBus {
+    sender: broadcast::Sender<EventEnvelope<MarketEvent>>,
+    seen_ids: Arc<Mutex<VecDeque<String>>>,
+    seen_set: Arc<Mutex<HashSet<String>>>,
+    max_seen: usize,
+    dropped_or_deduped: Arc<AtomicU64>,
+}
+
+impl EventBus {
+    pub fn new(capacity: usize) -> Self {
+        let (sender, _) = broadcast::channel(capacity.max(16));
+        Self {
+            sender,
+            seen_ids: Arc::new(Mutex::new(VecDeque::new())),
+            seen_set: Arc::new(Mutex::new(HashSet::new())),
+            max_seen: 4096,
+            dropped_or_deduped: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<EventEnvelope<MarketEvent>> {
+        self.sender.subscribe()
+    }
+
+    /// Publishes an event if not already seen. Returns `Ok(true)` if published, `Ok(false)` if deduped.
+    pub fn publish(&self, env: EventEnvelope<MarketEvent>) -> Result<bool, MarketError> {
+        {
+            let mut set = self
+                .seen_set
+                .lock()
+                .map_err(|_| MarketError::Internal("dedupe lock poisoned".into()))?;
+            let mut q = self
+                .seen_ids
+                .lock()
+                .map_err(|_| MarketError::Internal("dedupe queue lock poisoned".into()))?;
+            if set.contains(&env.event_id) {
+                self.dropped_or_deduped.fetch_add(1, Ordering::Relaxed);
+                return Ok(false);
+            }
+            set.insert(env.event_id.clone());
+            q.push_back(env.event_id.clone());
+            while q.len() > self.max_seen {
+                if let Some(old) = q.pop_front() {
+                    set.remove(&old);
+                }
+            }
+        }
+        let _ = self.sender.send(env);
+        Ok(true)
+    }
+
+    pub fn deduped_count(&self) -> u64 {
+        self.dropped_or_deduped.load(Ordering::Relaxed)
+    }
+}
+
+/// Registry of explicit cancellation flags for long-running async jobs.
+#[derive(Clone, Default)]
+pub struct CancellationRegistry {
+    tokens: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+}
+
+impl CancellationRegistry {
+    pub fn register(&self, job_id: &str) -> Arc<AtomicBool> {
+        let flag = Arc::new(AtomicBool::new(false));
+        if let Ok(mut map) = self.tokens.lock() {
+            map.insert(job_id.to_string(), flag.clone());
+        }
+        flag
+    }
+
+    pub fn cancel(&self, job_id: &str) -> bool {
+        if let Ok(map) = self.tokens.lock() {
+            if let Some(flag) = map.get(job_id) {
+                flag.store(true, Ordering::SeqCst);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn remove(&self, job_id: &str) {
+        if let Ok(mut map) = self.tokens.lock() {
+            map.remove(job_id);
+        }
+    }
+}
+
+/// Sequence-checked order-book reconstructor (ADR-003). Never silently drops gaps.
+#[derive(Debug, Default)]
+pub struct OrderBookReconstructor {
+    last_sequence: Option<u64>,
+    bids: BTreeMap<String, Decimal>,
+    asks: BTreeMap<String, Decimal>,
+    invalidated: bool,
+}
+
+impl OrderBookReconstructor {
+    pub fn apply_snapshot(&mut self, snap: &OrderBookSnapshot) {
+        self.bids.clear();
+        self.asks.clear();
+        for b in &snap.bids {
+            if b.quantity > Decimal::ZERO {
+                self.bids.insert(pad_price_key(b.price), b.quantity);
+            }
+        }
+        for a in &snap.asks {
+            if a.quantity > Decimal::ZERO {
+                self.asks.insert(pad_price_key(a.price), a.quantity);
+            }
+        }
+        self.last_sequence = Some(snap.sequence);
+        self.invalidated = false;
+    }
+
+    pub fn apply_delta(&mut self, delta: &OrderBookDelta) -> Result<(), MarketError> {
+        let Some(last) = self.last_sequence else {
+            self.invalidated = true;
+            return Err(MarketError::Gap(
+                "Delta received before initial order-book snapshot".into(),
+            ));
+        };
+        if self.invalidated {
+            return Err(MarketError::Gap(
+                "Order book is invalidated; snapshot resync required".into(),
+            ));
+        }
+        // Ignore stale deltas already covered by snapshot
+        if delta.final_sequence <= last {
+            return Ok(());
+        }
+        let expected_next = last + 1;
+        if delta.first_sequence > expected_next {
+            self.invalidated = true;
+            self.bids.clear();
+            self.asks.clear();
+            return Err(MarketError::Gap(format!(
+                "Order-book sequence gap: expected <= {expected_next}, got {}",
+                delta.first_sequence
+            )));
+        }
+        for b in &delta.bids {
+            let k = pad_price_key(b.price);
+            if b.quantity <= Decimal::ZERO {
+                self.bids.remove(&k);
+            } else {
+                self.bids.insert(k, b.quantity);
+            }
+        }
+        for a in &delta.asks {
+            let k = pad_price_key(a.price);
+            if a.quantity <= Decimal::ZERO {
+                self.asks.remove(&k);
+            } else {
+                self.asks.insert(k, a.quantity);
+            }
+        }
+        self.last_sequence = Some(delta.final_sequence);
+        Ok(())
+    }
+
+    pub fn is_valid(&self) -> bool {
+        !self.invalidated && self.last_sequence.is_some()
+    }
+
+    pub fn sequence(&self) -> Option<u64> {
+        self.last_sequence
+    }
+
+    pub fn top_levels(&self, depth: usize) -> (Vec<BookLevel>, Vec<BookLevel>) {
+        let bids = self
+            .bids
+            .iter()
+            .rev()
+            .take(depth)
+            .filter_map(|(k, q)| {
+                Decimal::from_str(k.trim_start_matches('0'))
+                    .ok()
+                    .map(|p| BookLevel {
+                        price: p,
+                        quantity: *q,
+                    })
+            })
+            .collect();
+        let asks = self
+            .asks
+            .iter()
+            .take(depth)
+            .filter_map(|(k, q)| {
+                Decimal::from_str(k.trim_start_matches('0'))
+                    .ok()
+                    .map(|p| BookLevel {
+                        price: p,
+                        quantity: *q,
+                    })
+            })
+            .collect();
+        (bids, asks)
+    }
+}
+
+fn pad_price_key(p: Decimal) -> String {
+    let s = p.normalize().to_string();
+    let (int_part, frac_part) = match s.split_once('.') {
+        Some((i, f)) => (i, f),
+        None => (s.as_str(), ""),
+    };
+    if frac_part.is_empty() {
+        format!("{int_part:0>18}")
+    } else {
+        format!("{int_part:0>18}.{frac_part}")
+    }
+}
+
+/// Deterministic exponential backoff with bounded jitter for WebSocket reconnects.
+pub fn compute_reconnect_backoff_ms(attempt: u32, base_ms: u64, max_ms: u64) -> u64 {
+    let exp = 1u64.checked_shl(attempt.min(10)).unwrap_or(1024);
+    let raw = base_ms.saturating_mul(exp).min(max_ms);
+    let jitter = (attempt as u64 * 137) % (raw / 4 + 1);
+    (raw + jitter).min(max_ms)
+}
+
+/// In-memory secret store for tests or platforms injecting Keystore externally.
+#[derive(Default)]
+pub struct InMemorySecretStore {
+    map: Mutex<HashMap<String, String>>,
+}
+
+impl SecretStore for InMemorySecretStore {
+    fn get_secret(&self, key: &str) -> Result<Option<String>, MarketError> {
+        let guard = self
+            .map
+            .lock()
+            .map_err(|_| MarketError::Internal("secret lock poisoned".into()))?;
+        Ok(guard.get(key).cloned())
+    }
+
+    fn set_secret(&self, key: &str, value: &str) -> Result<(), MarketError> {
+        let mut guard = self
+            .map
+            .lock()
+            .map_err(|_| MarketError::Internal("secret lock poisoned".into()))?;
+        guard.insert(key.to_string(), value.to_string());
+        Ok(())
+    }
+
+    fn delete_secret(&self, key: &str) -> Result<(), MarketError> {
+        let mut guard = self
+            .map
+            .lock()
+            .map_err(|_| MarketError::Internal("secret lock poisoned".into()))?;
+        guard.remove(key);
+        Ok(())
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+pub struct OsSecretStore {
+    service_name: String,
+}
+
+#[cfg(not(target_os = "android"))]
+impl Default for OsSecretStore {
+    fn default() -> Self {
+        Self {
+            service_name: "com.adriansyahabidin.marketplus".into(),
+        }
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+impl SecretStore for OsSecretStore {
+    fn get_secret(&self, key: &str) -> Result<Option<String>, MarketError> {
+        let entry = keyring::Entry::new(&self.service_name, key)
+            .map_err(|e| MarketError::Internal(format!("Keyring init failed: {e}")))?;
+        match entry.get_password() {
+            Ok(val) => Ok(Some(val)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(MarketError::Unauthorized(format!(
+                "Credential store read error: {e}"
+            ))),
+        }
+    }
+
+    fn set_secret(&self, key: &str, value: &str) -> Result<(), MarketError> {
+        if value.trim().is_empty() {
+            return Err(MarketError::InvalidInput(
+                "Secret value cannot be empty".into(),
+            ));
+        }
+        let entry = keyring::Entry::new(&self.service_name, key)
+            .map_err(|e| MarketError::Internal(format!("Keyring init failed: {e}")))?;
+        entry
+            .set_password(value)
+            .map_err(|e| MarketError::Internal(format!("Credential store write error: {e}")))
+    }
+
+    fn delete_secret(&self, key: &str) -> Result<(), MarketError> {
+        let entry = keyring::Entry::new(&self.service_name, key)
+            .map_err(|e| MarketError::Internal(format!("Keyring init failed: {e}")))?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(MarketError::Internal(format!(
+                "Credential store delete error: {e}"
+            ))),
+        }
+    }
+}
+
+/// Public Binance Spot adapter (uses `data-api.binance.vision` default public endpoint).
+pub struct BinanceProvider {
+    client: Client,
+    base_url: String,
+    last_status: Mutex<ProviderStatus>,
+}
+
+impl Default for BinanceProvider {
+    fn default() -> Self {
+        Self::new("https://data-api.binance.vision")
+    }
+}
+
+impl BinanceProvider {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        let client = Client::builder()
+            .timeout(Duration::from_secs(12))
+            .user_agent("MarketPlus/0.1.0")
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        Self {
+            client,
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+            last_status: Mutex::new(ProviderStatus {
+                id: "binance_public".into(),
+                name: "Binance Public Spot".into(),
+                entitlement: ProviderEntitlement::PublicFree,
+                configured: true,
+                healthy: true,
+                delay_label: "Real-time Public".into(),
+                terms_url: "https://developers.binance.com/en/docs/introduction".into(),
+                last_sync_ts: None,
+                last_latency_ms: None,
+                last_error: None,
+            }),
+        }
+    }
+
+    pub fn parse_klines_json(
+        instrument: &InstrumentId,
+        interval: Interval,
+        json_text: &str,
+        received_ts: i64,
+    ) -> Result<Vec<Bar>, MarketError> {
+        let rows: Vec<Vec<serde_json::Value>> = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Binance kline JSON error: {e}")))?;
+        let mut bars = Vec::with_capacity(rows.len());
+        for row in rows {
+            if row.len() < 7 {
+                continue;
+            }
+            let open_ts = row[0]
+                .as_i64()
+                .ok_or_else(|| MarketError::InvalidInput("Missing kline open_ts".into()))?;
+            let open = parse_dec_val(&row[1])?;
+            let high = parse_dec_val(&row[2])?;
+            let low = parse_dec_val(&row[3])?;
+            let close = parse_dec_val(&row[4])?;
+            let volume = parse_dec_val(&row[5])?;
+            let close_ts = row[6]
+                .as_i64()
+                .unwrap_or(open_ts + interval.duration_ms() - 1);
+            let bar = Bar {
+                instrument_id: instrument.clone(),
+                interval,
+                open_ts,
+                close_ts,
+                open,
+                high,
+                low,
+                close,
+                volume,
+                volume_kind: VolumeKind::ExchangeVolume,
+                provider_id: "binance_public".into(),
+                revision: 1,
+                is_final: received_ts >= close_ts,
+                received_ts,
+            };
+            bar.validate()?;
+            bars.push(bar);
+        }
+        Ok(bars)
+    }
+
+    pub fn parse_depth_json(
+        instrument: &InstrumentId,
+        json_text: &str,
+        received_ts: i64,
+    ) -> Result<OrderBookSnapshot, MarketError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct DepthResp {
+            last_update_id: u64,
+            bids: Vec<[String; 2]>,
+            asks: Vec<[String; 2]>,
+        }
+        let parsed: DepthResp = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Binance depth JSON error: {e}")))?;
+        let to_levels = |raw: &[[String; 2]]| -> Result<Vec<BookLevel>, MarketError> {
+            raw.iter()
+                .map(|[p, q]| {
+                    Ok(BookLevel {
+                        price: Decimal::from_str(p)
+                            .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                        quantity: Decimal::from_str(q)
+                            .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                    })
+                })
+                .collect()
+        };
+        Ok(OrderBookSnapshot {
+            instrument_id: instrument.clone(),
+            provider_id: "binance_public".into(),
+            sequence: parsed.last_update_id,
+            event_ts: received_ts,
+            received_ts,
+            bids: to_levels(&parsed.bids)?,
+            asks: to_levels(&parsed.asks)?,
+        })
+    }
+
+    fn record_outcome(&self, ok: bool, latency_ms: u64, err: Option<String>) {
+        if let Ok(mut st) = self.last_status.lock() {
+            st.healthy = ok;
+            st.last_latency_ms = Some(latency_ms);
+            st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+            st.last_error = err;
+        }
+    }
+
+    /// Connects to Binance public WebSocket kline stream with exponential backoff and cancellation.
+    pub async fn stream_klines_with_backoff(
+        &self,
+        instrument: InstrumentId,
+        interval: Interval,
+        bus: EventBus,
+        cancel: Arc<AtomicBool>,
+    ) {
+        let mut attempt = 0u32;
+        let ws_url = format!(
+            "wss://data-stream.binance.vision:9443/ws/{}@kline_{}",
+            instrument.symbol.to_lowercase(),
+            interval.as_str()
+        );
+        while !cancel.load(Ordering::SeqCst) {
+            match tokio_tungstenite::connect_async(&ws_url).await {
+                Ok((mut ws_stream, _)) => {
+                    attempt = 0;
+                    use futures_util::StreamExt;
+                    while !cancel.load(Ordering::SeqCst) {
+                        match tokio::time::timeout(Duration::from_secs(30), ws_stream.next()).await
+                        {
+                            Ok(Some(Ok(msg))) => {
+                                if let Ok(txt) = msg.into_text() {
+                                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
+                                        if let Some(c_str) =
+                                            v.pointer("/k/c").and_then(|x| x.as_str())
+                                        {
+                                            if let Ok(price) = Decimal::from_str(c_str) {
+                                                let ts = v
+                                                    .pointer("/E")
+                                                    .and_then(|x| x.as_i64())
+                                                    .unwrap_or_else(|| {
+                                                        chrono::Utc::now().timestamp_millis()
+                                                    });
+                                                let _ = bus.publish(EventEnvelope {
+                                                    event_id: format!(
+                                                        "ws:{}:{ts}",
+                                                        instrument.symbol
+                                                    ),
+                                                    schema_version: 1,
+                                                    source: "binance_ws".into(),
+                                                    instrument: Some(instrument.clone()),
+                                                    event_time: ts,
+                                                    received_at: chrono::Utc::now()
+                                                        .timestamp_millis(),
+                                                    sequence: None,
+                                                    correlation_id: "ws-stream".into(),
+                                                    payload: MarketEvent::QuoteUpdated {
+                                                        instrument_id: instrument.clone(),
+                                                        price,
+                                                        ts,
+                                                    },
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Ok(Some(Err(_))) | Ok(None) | Err(_) => break,
+                        }
+                    }
+                }
+                Err(_) => {
+                    attempt = attempt.saturating_add(1);
+                }
+            }
+            if cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            let wait_ms = compute_reconnect_backoff_ms(attempt, 500, 30_000);
+            tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+        }
+    }
+}
+
+#[async_trait]
+impl MarketDataProvider for BinanceProvider {
+    fn provider_id(&self) -> &str {
+        "binance_public"
+    }
+
+    fn status(&self) -> ProviderStatus {
+        self.last_status
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_else(|_| ProviderStatus {
+                id: "binance_public".into(),
+                name: "Binance Public Spot".into(),
+                entitlement: ProviderEntitlement::PublicFree,
+                configured: true,
+                healthy: false,
+                delay_label: "Real-time Public".into(),
+                terms_url: "https://developers.binance.com/en/docs/introduction".into(),
+                last_sync_ts: None,
+                last_latency_ms: None,
+                last_error: Some("status lock error".into()),
+            })
+    }
+
+    async fn list_instruments(&self) -> Result<Vec<Instrument>, MarketError> {
+        Ok(vec![
+            Instrument {
+                id: InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT")?,
+                name: "Bitcoin / Tether USD".into(),
+                tick_size: Decimal::from_str("0.01").unwrap(),
+                lot_size: Decimal::from_str("0.00001").unwrap(),
+                timezone: "UTC".into(),
+                sector: Some("Layer-1 Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("BINANCE", "ETHUSDT", AssetClass::Crypto, "USDT")?,
+                name: "Ethereum / Tether USD".into(),
+                tick_size: Decimal::from_str("0.01").unwrap(),
+                lot_size: Decimal::from_str("0.0001").unwrap(),
+                timezone: "UTC".into(),
+                sector: Some("Smart Contract Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("BINANCE", "SOLUSDT", AssetClass::Crypto, "USDT")?,
+                name: "Solana / Tether USD".into(),
+                tick_size: Decimal::from_str("0.01").unwrap(),
+                lot_size: Decimal::from_str("0.001").unwrap(),
+                timezone: "UTC".into(),
+                sector: Some("Layer-1 Crypto".into()),
+                active: true,
+            },
+        ])
+    }
+
+    async fn fetch_history(
+        &self,
+        instrument: &InstrumentId,
+        interval: Interval,
+        limit: usize,
+    ) -> Result<Vec<Bar>, MarketError> {
+        if instrument.asset_class != AssetClass::Crypto {
+            return Err(MarketError::InvalidInput(
+                "BinanceProvider only serves Crypto instruments".into(),
+            ));
+        }
+        let url = format!(
+            "{}/api/v3/klines?symbol={}&interval={}&limit={}",
+            self.base_url,
+            instrument.symbol,
+            interval.as_str(),
+            limit.clamp(1, 1000)
+        );
+        let t0 = std::time::Instant::now();
+        let resp = self.client.get(&url).send().await.map_err(|e| {
+            let msg = format!("Binance network error: {e}");
+            self.record_outcome(false, t0.elapsed().as_millis() as u64, Some(msg.clone()));
+            MarketError::Offline(msg)
+        })?;
+        let status = resp.status();
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(format!("Binance response read failed: {e}")))?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if status.as_u16() == 429 || status.as_u16() == 418 {
+            let msg = format!("Binance rate limited ({status})");
+            self.record_outcome(false, ms, Some(msg.clone()));
+            return Err(MarketError::RateLimited(msg));
+        }
+        if !status.is_success() {
+            let msg = format!("Binance HTTP {status}: {body}");
+            self.record_outcome(false, ms, Some(msg.clone()));
+            return Err(MarketError::Internal(msg));
+        }
+        let bars = Self::parse_klines_json(
+            instrument,
+            interval,
+            &body,
+            chrono::Utc::now().timestamp_millis(),
+        )?;
+        self.record_outcome(true, ms, None);
+        Ok(bars)
+    }
+
+    async fn fetch_order_book(
+        &self,
+        instrument: &InstrumentId,
+        limit: usize,
+    ) -> Result<OrderBookSnapshot, MarketError> {
+        let url = format!(
+            "{}/api/v3/depth?symbol={}&limit={}",
+            self.base_url,
+            instrument.symbol,
+            limit.clamp(5, 100)
+        );
+        let t0 = std::time::Instant::now();
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| MarketError::Offline(format!("Binance depth error: {e}")))?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if !resp.status().is_success() {
+            return Err(MarketError::RateLimited(format!(
+                "Binance depth HTTP {}",
+                resp.status()
+            )));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        self.record_outcome(true, ms, None);
+        Self::parse_depth_json(instrument, &body, chrono::Utc::now().timestamp_millis())
+    }
+}
+
+/// Public reference FX provider (Frankfurter / ECB) with explicit `TickVolume` labeling
+/// plus OANDA v20 read-only entitlement gating via `SecretStore`.
+pub struct FxProvider {
+    client: Client,
+    secrets: Arc<dyn SecretStore>,
+    base_url: String,
+    last_status: Mutex<ProviderStatus>,
+}
+
+impl FxProvider {
+    pub fn new(secrets: Arc<dyn SecretStore>) -> Self {
+        let client = Client::builder()
+            .timeout(Duration::from_secs(12))
+            .user_agent("MarketPlus/0.1.0")
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        Self {
+            client,
+            secrets,
+            base_url: "https://api.frankfurter.app".into(),
+            last_status: Mutex::new(ProviderStatus {
+                id: "fx_reference".into(),
+                name: "Frankfurter FX Reference (Tick Volume)".into(),
+                entitlement: ProviderEntitlement::PublicFree,
+                configured: true,
+                healthy: true,
+                delay_label: "Daily ECB Reference · Tick Volume".into(),
+                terms_url: "https://www.frankfurter.app/docs/".into(),
+                last_sync_ts: None,
+                last_latency_ms: None,
+                last_error: None,
+            }),
+        }
+    }
+
+    pub fn parse_frankfurter_series(
+        instrument: &InstrumentId,
+        json_text: &str,
+        received_ts: i64,
+    ) -> Result<Vec<Bar>, MarketError> {
+        #[derive(Deserialize)]
+        struct Resp {
+            rates: BTreeMap<String, BTreeMap<String, f64>>,
+        }
+        let parsed: Resp = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Frankfurter JSON error: {e}")))?;
+        let mut bars = Vec::new();
+        let mut prev_close: Option<Decimal> = None;
+        for (date_str, map) in parsed.rates {
+            let Some(&rate_f64) = map.get(&instrument.quote_currency) else {
+                continue;
+            };
+            let close = Decimal::from_f64_retain(rate_f64)
+                .ok_or_else(|| MarketError::InvalidInput("Invalid FX rate value".into()))?;
+            let open = prev_close.unwrap_or(close);
+            let high = open.max(close);
+            let low = open.min(close);
+            prev_close = Some(close);
+            let naive = chrono::NaiveDate::parse_from_str(&date_str, "%Y-%m-%d")
+                .map_err(|e| MarketError::InvalidInput(format!("Bad date {date_str}: {e}")))?;
+            let open_ts = naive
+                .and_hms_opt(0, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp_millis();
+            let close_ts = open_ts + Interval::D1.duration_ms() - 1;
+            let bar = Bar {
+                instrument_id: instrument.clone(),
+                interval: Interval::D1,
+                open_ts,
+                close_ts,
+                open,
+                high,
+                low,
+                close,
+                volume: Decimal::ONE,
+                volume_kind: VolumeKind::TickVolume,
+                provider_id: "fx_reference".into(),
+                revision: 1,
+                is_final: true,
+                received_ts,
+            };
+            bar.validate()?;
+            bars.push(bar);
+        }
+        Ok(bars)
+    }
+
+    pub fn check_oanda_entitlement(&self) -> Result<String, MarketError> {
+        self.secrets
+            .get_secret("oanda_v20_api_key")?
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| {
+                MarketError::Entitlement(
+                    "OANDA v20 key not configured in OS Credential Vault. Using Frankfurter daily reference (Tick Volume).".into(),
+                )
+            })
+    }
+}
+
+#[async_trait]
+impl MarketDataProvider for FxProvider {
+    fn provider_id(&self) -> &str {
+        "fx_reference"
+    }
+
+    fn status(&self) -> ProviderStatus {
+        self.last_status
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_else(|_| ProviderStatus {
+                id: "fx_reference".into(),
+                name: "Frankfurter FX Reference".into(),
+                entitlement: ProviderEntitlement::PublicFree,
+                configured: true,
+                healthy: false,
+                delay_label: "Daily ECB Reference".into(),
+                terms_url: "https://www.frankfurter.app/docs/".into(),
+                last_sync_ts: None,
+                last_latency_ms: None,
+                last_error: None,
+            })
+    }
+
+    async fn list_instruments(&self) -> Result<Vec<Instrument>, MarketError> {
+        Ok(vec![
+            Instrument {
+                id: InstrumentId::new("FX_REF", "USDIDR", AssetClass::Fx, "IDR")?,
+                name: "US Dollar / Indonesian Rupiah (ECB Reference)".into(),
+                tick_size: Decimal::from(1),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("Major/EM FX".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("FX_REF", "EURUSD", AssetClass::Fx, "USD")?,
+                name: "Euro / US Dollar (ECB Reference)".into(),
+                tick_size: Decimal::from_str("0.0001").unwrap(),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("G10 FX".into()),
+                active: true,
+            },
+        ])
+    }
+
+    async fn fetch_history(
+        &self,
+        instrument: &InstrumentId,
+        interval: Interval,
+        limit: usize,
+    ) -> Result<Vec<Bar>, MarketError> {
+        if interval != Interval::D1 {
+            self.check_oanda_entitlement()?;
+        }
+        let base = if instrument.symbol.len() >= 3 {
+            &instrument.symbol[..3]
+        } else {
+            return Err(MarketError::InvalidInput("Invalid FX symbol".into()));
+        };
+        let end = chrono::Utc::now().date_naive();
+        let days = (limit.clamp(5, 365) as i64) * 2;
+        let start = end - chrono::Duration::days(days);
+        let url = format!(
+            "{}/{}..{}?from={}&to={}",
+            self.base_url,
+            start.format("%Y-%m-%d"),
+            end.format("%Y-%m-%d"),
+            base,
+            instrument.quote_currency
+        );
+        let t0 = std::time::Instant::now();
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| MarketError::Offline(format!("FX network error: {e}")))?;
+        let ms = t0.elapsed().as_millis() as u64;
+        if !resp.status().is_success() {
+            return Err(MarketError::Internal(format!(
+                "Frankfurter HTTP {}",
+                resp.status()
+            )));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        if let Ok(mut st) = self.last_status.lock() {
+            st.healthy = true;
+            st.last_latency_ms = Some(ms);
+            st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+        }
+        let mut bars = Self::parse_frankfurter_series(
+            instrument,
+            &body,
+            chrono::Utc::now().timestamp_millis(),
+        )?;
+        if bars.len() > limit {
+            bars = bars.split_off(bars.len() - limit);
+        }
+        Ok(bars)
+    }
+}
+
+/// Authorized IDX importer & key-gated adapter. Never fabricates IDX prices or broker data.
+pub struct IdxAdapter {
+    secrets: Arc<dyn SecretStore>,
+}
+
+impl IdxAdapter {
+    pub fn new(secrets: Arc<dyn SecretStore>) -> Self {
+        Self { secrets }
+    }
+
+    pub fn has_licensed_key(&self) -> bool {
+        self.secrets
+            .get_secret("idx_licensed_api_key")
+            .ok()
+            .flatten()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false)
+    }
+
+    pub fn status(&self) -> ProviderStatus {
+        let has_key = self.has_licensed_key();
+        ProviderStatus {
+            id: "idx_authorized".into(),
+            name: "IDX Equities / Filings / Broker Summary".into(),
+            entitlement: if has_key {
+                ProviderEntitlement::ApiKeyRequired
+            } else {
+                ProviderEntitlement::AuthorizedImportOnly
+            },
+            configured: has_key,
+            healthy: true,
+            delay_label: if has_key {
+                "Licensed Key Configured"
+            } else {
+                "Authorized CSV/JSON Import Ready (Live API Key Missing)"
+            }
+            .into(),
+            terms_url: "https://data.idx.co.id/".into(),
+            last_sync_ts: None,
+            last_latency_ms: None,
+            last_error: if has_key {
+                None
+            } else {
+                Some("No paid IDX API key in OS vault; use Import Authorized CSV/JSON".into())
+            },
+        }
+    }
+
+    /// Validates import file path and enforces max 25 MB size bound (ADR-006).
+    pub fn read_authorized_file(path: &Path) -> Result<String, MarketError> {
+        let meta = std::fs::metadata(path)
+            .map_err(|e| MarketError::InvalidInput(format!("Cannot access import file: {e}")))?;
+        if meta.len() > 25 * 1024 * 1024 {
+            return Err(MarketError::InvalidInput(
+                "Import file exceeds 25 MB safety limit".into(),
+            ));
+        }
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        if ext != "csv" && ext != "json" {
+            return Err(MarketError::InvalidInput(
+                "Only .csv and .json authorized import files are permitted".into(),
+            ));
+        }
+        std::fs::read_to_string(path)
+            .map_err(|e| MarketError::InvalidInput(format!("UTF-8 read failed: {e}")))
+    }
+
+    /// Parses IDX daily OHLCV CSV: `date,open,high,low,close,volume`
+    pub fn parse_ohlcv_csv(
+        instrument: &InstrumentId,
+        csv_text: &str,
+        received_ts: i64,
+    ) -> Result<Vec<Bar>, MarketError> {
+        let mut out = Vec::new();
+        for (idx, line) in csv_text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || (idx == 0 && trimmed.to_lowercase().starts_with("date")) {
+                continue;
+            }
+            let cols: Vec<&str> = trimmed.split(',').map(|s| s.trim()).collect();
+            if cols.len() < 6 {
+                return Err(MarketError::InvalidInput(format!(
+                    "CSV line {} has fewer than 6 columns",
+                    idx + 1
+                )));
+            }
+            let naive = chrono::NaiveDate::parse_from_str(cols[0], "%Y-%m-%d").map_err(|e| {
+                MarketError::InvalidInput(format!("Invalid date at line {}: {e}", idx + 1))
+            })?;
+            // IDX market close 16:00 WIB (09:00 UTC)
+            let open_ts = naive
+                .and_hms_opt(2, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp_millis();
+            let close_ts = naive
+                .and_hms_opt(9, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp_millis();
+            let bar = Bar {
+                instrument_id: instrument.clone(),
+                interval: Interval::D1,
+                open_ts,
+                close_ts,
+                open: Decimal::from_str(cols[1])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                high: Decimal::from_str(cols[2])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                low: Decimal::from_str(cols[3])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                close: Decimal::from_str(cols[4])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                volume: Decimal::from_str(cols[5])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                volume_kind: VolumeKind::ExchangeVolume,
+                provider_id: "idx_authorized_csv".into(),
+                revision: 1,
+                is_final: true,
+                received_ts,
+            };
+            bar.validate()?;
+            out.push(bar);
+        }
+        Ok(out)
+    }
+
+    /// Parses authorized IDX broker summary CSV:
+    /// `session_date,broker_code,segment,investor_type,buy_volume,sell_volume,buy_value,sell_value,avg_buy_price,avg_sell_price`
+    pub fn parse_broker_flow_csv(
+        instrument: &InstrumentId,
+        csv_text: &str,
+        available_ts: i64,
+    ) -> Result<Vec<BrokerFlowRecord>, MarketError> {
+        let mut out = Vec::new();
+        for (idx, line) in csv_text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty()
+                || (idx == 0 && trimmed.to_lowercase().starts_with("session_date"))
+            {
+                continue;
+            }
+            let cols: Vec<&str> = trimmed.split(',').map(|s| s.trim()).collect();
+            if cols.len() < 8 {
+                return Err(MarketError::InvalidInput(format!(
+                    "Broker CSV line {} requires >= 8 columns",
+                    idx + 1
+                )));
+            }
+            let inv = match cols[3].to_lowercase().as_str() {
+                "foreign" | "asing" | "f" => InvestorType::Foreign,
+                "domestic" | "lokal" | "d" => InvestorType::Domestic,
+                _ => InvestorType::Unknown,
+            };
+            out.push(BrokerFlowRecord {
+                instrument_id: instrument.clone(),
+                provider_id: "idx_authorized_csv".into(),
+                session_date: cols[0].to_string(),
+                broker_code: cols[1].to_uppercase(),
+                segment: cols[2].to_uppercase(),
+                investor_type: inv,
+                revision: 1,
+                buy_volume: Decimal::from_str(cols[4])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                sell_volume: Decimal::from_str(cols[5])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                buy_value: Decimal::from_str(cols[6])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                sell_value: Decimal::from_str(cols[7])
+                    .map_err(|e| MarketError::InvalidInput(e.to_string()))?,
+                avg_buy_price: cols.get(8).and_then(|s| Decimal::from_str(s).ok()),
+                avg_sell_price: cols.get(9).and_then(|s| Decimal::from_str(s).ok()),
+                available_ts,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn parse_filing_bundle_json(
+        instrument: &InstrumentId,
+        json_text: &str,
+        received_ts: i64,
+    ) -> Result<(Filing, Vec<FinancialFact>), MarketError> {
+        #[derive(Deserialize)]
+        struct FactIn {
+            concept: String,
+            dimension: Option<String>,
+            period_start: String,
+            period_end: String,
+            value: Option<String>,
+            unit: String,
+            scale: Option<i64>,
+            page: Option<u32>,
+        }
+        #[derive(Deserialize)]
+        struct FilingIn {
+            id: String,
+            period_end: String,
+            published_ts: i64,
+            currency: String,
+            source_url: String,
+            facts: Vec<FactIn>,
+        }
+        let parsed: FilingIn = serde_json::from_str(json_text)
+            .map_err(|e| MarketError::InvalidInput(format!("Filing JSON invalid: {e}")))?;
+        let filing = Filing {
+            id: parsed.id.clone(),
+            instrument_id: instrument.clone(),
+            period_end: parsed.period_end,
+            published_ts: parsed.published_ts,
+            received_ts,
+            revision: 1,
+            currency: parsed.currency,
+            source_url: parsed.source_url,
+            content_hash: sha256_hex(json_text.as_bytes()),
+        };
+        let facts = parsed
+            .facts
+            .into_iter()
+            .map(|f| FinancialFact {
+                filing_id: parsed.id.clone(),
+                concept: f.concept,
+                dimension: f.dimension.unwrap_or_else(|| "default".into()),
+                period_start: f.period_start,
+                period_end: f.period_end,
+                value: f.value.and_then(|v| Decimal::from_str(&v).ok()),
+                unit: f.unit,
+                scale: f.scale.unwrap_or(1),
+                page: f.page,
+                confidence: 1.0,
+            })
+            .collect();
+        Ok((filing, facts))
+    }
+
+    pub fn parse_constituents_csv(
+        index_id: &str,
+        csv_text: &str,
+        available_ts: i64,
+    ) -> Result<Vec<IndexMembership>, MarketError> {
+        let mut out = Vec::new();
+        for (idx, line) in csv_text.lines().enumerate() {
+            let t = line.trim();
+            if t.is_empty() || (idx == 0 && t.to_lowercase().starts_with("symbol")) {
+                continue;
+            }
+            let cols: Vec<&str> = t.split(',').map(|s| s.trim()).collect();
+            if cols.len() < 2 {
+                continue;
+            }
+            let iid = InstrumentId::new("IDX", cols[0], AssetClass::Equity, "IDR")?;
+            let valid_from = chrono::NaiveDate::parse_from_str(cols[1], "%Y-%m-%d")
+                .map_err(|e| MarketError::InvalidInput(e.to_string()))?
+                .and_hms_opt(0, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp_millis();
+            let valid_to = cols
+                .get(2)
+                .filter(|s| !s.is_empty())
+                .and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+                .map(|d| d.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp_millis());
+            out.push(IndexMembership {
+                index_id: index_id.to_uppercase(),
+                instrument_id: iid,
+                valid_from,
+                valid_to,
+                available_ts,
+                source: "idx_authorized_csv".into(),
+            });
+        }
+        Ok(out)
+    }
+
+    pub async fn fetch_licensed_history(
+        &self,
+        _instrument: &InstrumentId,
+    ) -> Result<Vec<Bar>, MarketError> {
+        let _key = self
+            .secrets
+            .get_secret("idx_licensed_api_key")?
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| {
+                MarketError::Entitlement(
+                    "IDX live feed requires a licensed API key in OS Credential Manager. Import authorized IDX CSVs for local research.".into(),
+                )
+            })?;
+        Err(MarketError::Entitlement(
+            "IDX vendor endpoint URL not configured for supplied key; use authorized CSV import or configure licensed vendor base URL.".into(),
+        ))
+    }
+}
+
+/// Public Fear & Greed + RSS/Atom news parser with deduplication.
+pub struct NewsSentimentFeed {
+    client: Client,
+}
+
+impl Default for NewsSentimentFeed {
+    fn default() -> Self {
+        Self {
+            client: Client::builder()
+                .timeout(Duration::from_secs(10))
+                .user_agent("MarketPlus/0.1.0")
+                .build()
+                .unwrap_or_else(|_| Client::new()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FearGreedPoint {
+    pub value: u32,
+    pub classification: String,
+    pub timestamp_sec: i64,
+}
+
+impl NewsSentimentFeed {
+    pub async fn fetch_fear_and_greed(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<FearGreedPoint>, MarketError> {
+        #[derive(Deserialize)]
+        struct Entry {
+            value: String,
+            value_classification: String,
+            timestamp: String,
+        }
+        #[derive(Deserialize)]
+        struct Resp {
+            data: Vec<Entry>,
+        }
+        let url = format!(
+            "https://api.alternative.me/fng/?limit={}",
+            limit.clamp(1, 30)
+        );
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| MarketError::Offline(format!("Fear & Greed fetch failed: {e}")))?;
+        let parsed: Resp = resp
+            .json()
+            .await
+            .map_err(|e| MarketError::InvalidInput(format!("FNG JSON error: {e}")))?;
+        Ok(parsed
+            .data
+            .into_iter()
+            .filter_map(|e| {
+                Some(FearGreedPoint {
+                    value: e.value.parse().ok()?,
+                    classification: e.value_classification,
+                    timestamp_sec: e.timestamp.parse().ok()?,
+                })
+            })
+            .collect())
+    }
+
+    /// Parses simple RSS `<item>` feeds and deduplicates by normalized title+url hash.
+    pub fn parse_rss_items(
+        source_name: &str,
+        xml: &str,
+        language: &str,
+        received_ts: i64,
+    ) -> Vec<NewsDocument> {
+        let mut docs = Vec::new();
+        let mut seen_hashes = HashSet::new();
+        for chunk in xml.split("<item>").skip(1) {
+            let end = chunk.find("</item>").unwrap_or(chunk.len());
+            let item = &chunk[..end];
+            let title = extract_tag(item, "title").unwrap_or_default();
+            let link = extract_tag(item, "link").unwrap_or_default();
+            let desc = extract_tag(item, "description").unwrap_or_default();
+            if title.is_empty() {
+                continue;
+            }
+            let hash =
+                sha256_hex(format!("{}|{}", title.to_lowercase().trim(), link.trim()).as_bytes());
+            if !seen_hashes.insert(hash.clone()) {
+                continue;
+            }
+            docs.push(NewsDocument {
+                id: format!("news-{}", &hash[..16]),
+                title,
+                source_name: source_name.into(),
+                source_url: link,
+                published_ts: received_ts,
+                received_ts,
+                content_hash: hash,
+                summary_text: desc,
+                language: language.into(),
+                rights: "Authorized public RSS summary".into(),
+                instrument_tags: Vec::new(),
+            });
+        }
+        docs
+    }
+}
+
+fn extract_tag(xml: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let s = xml.find(&open)? + open.len();
+    let e = xml[s..].find(&close)? + s;
+    let raw = xml[s..e].trim();
+    let cleaned = raw
+        .trim_start_matches("<![CDATA[")
+        .trim_end_matches("]]>")
+        .trim();
+    Some(cleaned.to_string())
+}
+
+fn parse_dec_val(v: &serde_json::Value) -> Result<Decimal, MarketError> {
+    if let Some(s) = v.as_str() {
+        Decimal::from_str(s).map_err(|e| MarketError::InvalidInput(e.to_string()))
+    } else if let Some(f) = v.as_f64() {
+        Decimal::from_f64_retain(f)
+            .ok_or_else(|| MarketError::InvalidInput("Invalid float decimal".into()))
+    } else {
+        Err(MarketError::InvalidInput("Missing decimal value".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn event_bus_deduplicates_event_ids() {
+        let bus = EventBus::new(32);
+        let id = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let env = EventEnvelope {
+            event_id: "evt-1".into(),
+            schema_version: 1,
+            source: "binance".into(),
+            instrument: Some(id.clone()),
+            event_time: 100,
+            received_at: 101,
+            sequence: Some(1),
+            correlation_id: "corr-1".into(),
+            payload: MarketEvent::QuoteUpdated {
+                instrument_id: id,
+                price: Decimal::from(44000),
+                ts: 100,
+            },
+        };
+        assert!(bus.publish(env.clone()).unwrap());
+        assert!(!bus.publish(env).unwrap());
+        assert_eq!(bus.deduped_count(), 1);
+    }
+
+    #[test]
+    fn orderbook_sequence_gap_invalidates_until_snapshot_resync() {
+        let id = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let mut book = OrderBookReconstructor::default();
+        book.apply_snapshot(&OrderBookSnapshot {
+            instrument_id: id.clone(),
+            provider_id: "binance".into(),
+            sequence: 100,
+            event_ts: 1000,
+            received_ts: 1001,
+            bids: vec![BookLevel {
+                price: Decimal::from(43990),
+                quantity: Decimal::from(2),
+            }],
+            asks: vec![BookLevel {
+                price: Decimal::from(44000),
+                quantity: Decimal::from(3),
+            }],
+        });
+        assert!(book.is_valid());
+
+        // Contiguous delta succeeds
+        book.apply_delta(&OrderBookDelta {
+            instrument_id: id.clone(),
+            provider_id: "binance".into(),
+            first_sequence: 101,
+            final_sequence: 102,
+            event_ts: 1002,
+            received_ts: 1003,
+            bids: vec![BookLevel {
+                price: Decimal::from(43995),
+                quantity: Decimal::from(1),
+            }],
+            asks: vec![],
+        })
+        .unwrap();
+        assert_eq!(book.sequence(), Some(102));
+
+        // Gap (105 > 103) invalidates book
+        let err = book
+            .apply_delta(&OrderBookDelta {
+                instrument_id: id.clone(),
+                provider_id: "binance".into(),
+                first_sequence: 105,
+                final_sequence: 106,
+                event_ts: 1004,
+                received_ts: 1005,
+                bids: vec![],
+                asks: vec![],
+            })
+            .unwrap_err();
+        assert!(matches!(err, MarketError::Gap(_)));
+        assert!(!book.is_valid());
+
+        // Snapshot recovers
+        book.apply_snapshot(&OrderBookSnapshot {
+            instrument_id: id,
+            provider_id: "binance".into(),
+            sequence: 107,
+            event_ts: 1006,
+            received_ts: 1007,
+            bids: vec![],
+            asks: vec![],
+        });
+        assert!(book.is_valid());
+    }
+
+    #[test]
+    fn idx_entitlement_blocks_when_key_missing_and_parses_authorized_csv() {
+        let secrets = Arc::new(InMemorySecretStore::default());
+        let idx = IdxAdapter::new(secrets);
+        assert!(!idx.has_licensed_key());
+
+        let inst = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
+        let csv = "date,open,high,low,close,volume\n2026-12-04,9900,10150,9850,10125,48210000\n";
+        let bars = IdxAdapter::parse_ohlcv_csv(&inst, csv, 1_796_500_000_000).unwrap();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].close, Decimal::from(10125));
+    }
+
+    #[test]
+    fn rss_deduplicates_identical_articles() {
+        let xml = r#"<rss><channel>
+            <item><title>IDX Liquidity Update</title><link>https://example.com/1</link><description>Volume up</description></item>
+            <item><title>IDX Liquidity Update</title><link>https://example.com/1</link><description>Duplicate</description></item>
+        </channel></rss>"#;
+        let docs = NewsSentimentFeed::parse_rss_items("PublicRSS", xml, "en", 1000);
+        assert_eq!(docs.len(), 1);
+    }
+
+    #[test]
+    fn reconnect_backoff_is_bounded() {
+        let d0 = compute_reconnect_backoff_ms(0, 500, 30_000);
+        let d5 = compute_reconnect_backoff_ms(5, 500, 30_000);
+        let d20 = compute_reconnect_backoff_ms(20, 500, 30_000);
+        assert!((500..1000).contains(&d0));
+        assert!(d5 <= 30_000);
+        assert_eq!(d20, 30_000);
+    }
+}

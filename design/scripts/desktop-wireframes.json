@@ -1,0 +1,485 @@
+[
+  {
+    "command": "page.rename",
+    "params": {
+      "name": "01 - Information Architecture & Wireframes"
+    }
+  },
+  {
+    "command": "page.setBackground",
+    "params": {
+      "color": "#EDF1F7"
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Wireframe / Desktop 1440 / Chart Workstation",
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "fill": "#FFFFFF",
+        "stroke": "#94A3B8",
+        "strokeWeight": 2
+      },
+      "children": [
+        {
+          "type": "rectangle",
+          "name": "WF Topbar",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 52,
+          "props": {
+            "fill": "#F1F5F9",
+            "cornerRadius": 0,
+            "stroke": "#CBD5E1",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Top Bar: Market Selector | Searc",
+          "x": 20,
+          "y": 16,
+          "width": 900,
+          "text": "Top Bar: Market Selector | Search (/) | Timeframe | Freshness | Theme | SIMULATED Badge",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#1E293B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF LeftNav",
+          "x": 0,
+          "y": 52,
+          "width": 208,
+          "height": 848,
+          "props": {
+            "fill": "#F8FAFC",
+            "cornerRadius": 0,
+            "stroke": "#CBD5E1",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Left Nav (208px)\n- Markets\n- Cha",
+          "x": 16,
+          "y": 72,
+          "width": 176,
+          "text": "Left Nav (208px)\n- Markets\n- Chart\n- Screener\n- Fundamentals\n- IDX Flow\n- Crypto & FX\n- Sentiment\n- Backtest\n- Paper Trade\n- Local AI\n- Settings\n\nWatchlist Rows",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 13,
+            "fontWeight": 500,
+            "fill": "#334155",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF RightInspector",
+          "x": 1120,
+          "y": 52,
+          "width": 320,
+          "height": 848,
+          "props": {
+            "fill": "#F8FAFC",
+            "cornerRadius": 0,
+            "stroke": "#CBD5E1",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Right Inspector (320px)\n- Signal",
+          "x": 1136,
+          "y": 72,
+          "width": 288,
+          "text": "Right Inspector (320px)\n- Signal Score (-100..+100)\n- Factor Weights\n- Invalidation\n- Grounded AI Explanation\n- Evidence IDs\n- Export Action",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 13,
+            "fontWeight": 500,
+            "fill": "#334155",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF ChartArea",
+          "x": 224,
+          "y": 68,
+          "width": 880,
+          "height": 580,
+          "props": {
+            "fill": "#F8FAFC",
+            "cornerRadius": 8,
+            "stroke": "#64748B",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Primary Chart Canvas (Flexible W",
+          "x": 248,
+          "y": 92,
+          "width": 760,
+          "text": "Primary Chart Canvas (Flexible Width)\nDrawing Toolbar | Multi-Pane Candles + Volume + Oscillator | Replay",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 16,
+            "fontWeight": 600,
+            "fill": "#1E293B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF BottomDrawer",
+          "x": 224,
+          "y": 664,
+          "width": 880,
+          "height": 220,
+          "props": {
+            "fill": "#F1F5F9",
+            "cornerRadius": 8,
+            "stroke": "#94A3B8",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Bottom Resizable Drawer: Accessi",
+          "x": 248,
+          "y": 688,
+          "width": 820,
+          "text": "Bottom Resizable Drawer: Accessible OHLCV Data Table | Drawings Object List | Diagnostics Log",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#334155",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Wireframe / Desktop 1024 / Compact Mode",
+      "x": 1520,
+      "y": 0,
+      "width": 1024,
+      "height": 768,
+      "props": {
+        "fill": "#FFFFFF",
+        "stroke": "#94A3B8",
+        "strokeWeight": 2
+      },
+      "children": [
+        {
+          "type": "rectangle",
+          "name": "WF Compact Topbar",
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 52,
+          "props": {
+            "fill": "#F1F5F9",
+            "cornerRadius": 0,
+            "stroke": "#CBD5E1",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Compact Top Bar (1024px) — Toggl",
+          "x": 16,
+          "y": 16,
+          "width": 600,
+          "text": "Compact Top Bar (1024px) — Toggle Inspector Drawer",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#1E293B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF Compact Rail",
+          "x": 0,
+          "y": 52,
+          "width": 64,
+          "height": 716,
+          "props": {
+            "fill": "#F8FAFC",
+            "cornerRadius": 0,
+            "stroke": "#CBD5E1",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Icon\nRail\n64px",
+          "x": 12,
+          "y": 76,
+          "width": 40,
+          "text": "Icon\nRail\n64px",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 12,
+            "fontWeight": 600,
+            "fill": "#334155",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF Compact Chart",
+          "x": 80,
+          "y": 68,
+          "width": 928,
+          "height": 490,
+          "props": {
+            "fill": "#F8FAFC",
+            "cornerRadius": 8,
+            "stroke": "#64748B",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Expanded Chart Area (928px)",
+          "x": 104,
+          "y": 92,
+          "width": 500,
+          "text": "Expanded Chart Area (928px)",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 16,
+            "fontWeight": 600,
+            "fill": "#1E293B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF Compact Drawer",
+          "x": 80,
+          "y": 574,
+          "width": 928,
+          "height": 178,
+          "props": {
+            "fill": "#F1F5F9",
+            "cornerRadius": 8,
+            "stroke": "#94A3B8",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Bottom Accessible OHLCV & Signal",
+          "x": 104,
+          "y": 594,
+          "width": 600,
+          "text": "Bottom Accessible OHLCV & Signal Summary",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#334155",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "Wireframe / Android 360dp / Mobile Shell",
+      "x": 2624,
+      "y": 0,
+      "width": 360,
+      "height": 800,
+      "props": {
+        "fill": "#FFFFFF",
+        "stroke": "#94A3B8",
+        "strokeWeight": 2,
+        "cornerRadius": 20
+      },
+      "children": [
+        {
+          "type": "rectangle",
+          "name": "WF Mob Top",
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 56,
+          "props": {
+            "fill": "#F1F5F9",
+            "cornerRadius": 0,
+            "stroke": "#CBD5E1",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Symbol Header + SIMULATED",
+          "x": 16,
+          "y": 18,
+          "width": 328,
+          "text": "Symbol Header + SIMULATED",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#1E293B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF Mob Chart",
+          "x": 12,
+          "y": 68,
+          "width": 336,
+          "height": 400,
+          "props": {
+            "fill": "#F8FAFC",
+            "cornerRadius": 8,
+            "stroke": "#64748B",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Full-Screen Touch Chart\nPinch Zo",
+          "x": 28,
+          "y": 88,
+          "width": 290,
+          "text": "Full-Screen Touch Chart\nPinch Zoom · Long-Press Crosshair",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#1E293B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF Mob Sheet",
+          "x": 12,
+          "y": 480,
+          "width": 336,
+          "height": 240,
+          "props": {
+            "fill": "#F1F5F9",
+            "cornerRadius": 12,
+            "stroke": "#94A3B8",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Bottom Sheet (48dp Controls)\nInd",
+          "x": 28,
+          "y": 500,
+          "width": 290,
+          "text": "Bottom Sheet (48dp Controls)\nIndicators · Drawings · Evidence",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#334155",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        },
+        {
+          "type": "rectangle",
+          "name": "WF Mob Nav",
+          "x": 0,
+          "y": 736,
+          "width": 360,
+          "height": 64,
+          "props": {
+            "fill": "#F1F5F9",
+            "cornerRadius": 0,
+            "stroke": "#CBD5E1",
+            "strokeWeight": 1
+          }
+        },
+        {
+          "type": "text",
+          "name": "Markets | Chart | Research | Por",
+          "x": 16,
+          "y": 760,
+          "width": 328,
+          "text": "Markets | Chart | Research | Portfolio | Settings",
+          "props": {
+            "fontFamily": "Inter",
+            "fontSize": 12,
+            "fontWeight": 600,
+            "fill": "#1E293B",
+            "features": {
+              "tnum": true
+            },
+            "textAutoResize": "height"
+          }
+        }
+      ]
+    }
+  }
+]
