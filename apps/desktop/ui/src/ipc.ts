@@ -165,6 +165,9 @@ export interface ScreenerRow {
   sma50: number | null;
   bullish_alignment: boolean;
   latest_pattern: string | null;
+  provider_id?: string | null;
+  as_of_ts?: number | null;
+  relative_volume?: number | null;
 }
 
 export interface BacktestMetrics {

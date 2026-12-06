@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const uiDir = path.resolve(import.meta.dirname, '../../apps/desktop/ui');
-const outDir = path.resolve(import.meta.dirname, '../../docs/screenshots/desktop');
+const outDir = process.env.MARKETPLUS_E2E_SCREENSHOTS
+  ? path.resolve(process.env.MARKETPLUS_E2E_SCREENSHOTS)
+  : path.resolve(import.meta.dirname, '../../docs/screenshots/desktop');
 fs.mkdirSync(outDir, { recursive: true });
 
 const viteBin = path.join(uiDir, 'node_modules/vite/bin/vite.js');

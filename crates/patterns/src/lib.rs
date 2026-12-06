@@ -2,7 +2,7 @@
 //! candlestick patterns, and multi-timeframe screener (R05, IN-06..IN-08).
 //! No future bars are ever inspected to label historical confirmation.
 
-use market_plus_domain::{Bar, InstrumentId};
+use market_plus_domain::{Bar, InstrumentId, VolumeKind};
 use market_plus_indicators::{closes, ema, rsi, sma};
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
@@ -861,12 +861,38 @@ pub struct ScreenerRow {
     pub sma50: Option<f64>,
     pub bullish_alignment: bool,
     pub latest_pattern: Option<String>,
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    #[serde(default)]
+    pub as_of_ts: Option<i64>,
+    #[serde(default)]
+    pub relative_volume: Option<f64>,
 }
 
 pub fn evaluate_screener(instrument_id: &InstrumentId, bars: &[Bar]) -> Option<ScreenerRow> {
-    if bars.is_empty() {
-        return None;
-    }
+    let bars = &bars[..=bars.iter().rposition(|bar| bar.is_final)?];
+    let last = bars.last()?;
+    let relative_volume = bars
+        .len()
+        .checked_sub(21)
+        .filter(|_| last.volume_kind == VolumeKind::ExchangeVolume)
+        .and_then(|start| {
+            let prior = &bars[start..bars.len() - 1];
+            if prior.iter().any(|bar| {
+                !bar.is_final
+                    || bar.volume_kind != last.volume_kind
+                    || bar.provider_id != last.provider_id
+            }) {
+                return None;
+            }
+            let total = prior
+                .iter()
+                .map(|bar| bar.volume)
+                .sum::<rust_decimal::Decimal>();
+            (total > rust_decimal::Decimal::ZERO)
+                .then(|| (last.volume * rust_decimal::Decimal::from(20) / total).to_f64())
+                .flatten()
+        });
     let cs = closes(bars);
     let last_close = *cs.last()?;
     let prev_close = if cs.len() >= 2 {
@@ -898,14 +924,33 @@ pub fn evaluate_screener(instrument_id: &InstrumentId, bars: &[Bar]) -> Option<S
         sma50: s50,
         bullish_alignment,
         latest_pattern,
+        provider_id: Some(last.provider_id.clone()),
+        as_of_ts: Some(last.close_ts),
+        relative_volume,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use market_plus_domain::{AssetClass, Interval, VolumeKind};
+    use market_plus_domain::{AssetClass, Interval};
     use rust_decimal::Decimal;
+
+    #[test]
+    fn screener_reports_relative_exchange_volume_for_closed_bars_from_one_feed() {
+        let mut bars = mk_ohlc(&[(100.0, 102.0, 99.0, 101.0); 22]);
+        bars[20].volume = Decimal::from(2000);
+        bars[21].is_final = false;
+        let instrument = bars[0].instrument_id.clone();
+        let row = evaluate_screener(&instrument, &bars).unwrap();
+        let report = serde_json::to_value(&row).unwrap();
+        assert_eq!(report["relative_volume"].as_f64(), Some(2.0));
+        assert_eq!(report["as_of_ts"].as_i64(), Some(bars[20].close_ts));
+
+        bars[19].provider_id = "other_feed".into();
+        let row = evaluate_screener(&instrument, &bars).unwrap();
+        assert!(serde_json::to_value(row).unwrap()["relative_volume"].is_null());
+    }
 
     fn mk_ohlc(rows: &[(f64, f64, f64, f64)]) -> Vec<Bar> {
         let id = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();

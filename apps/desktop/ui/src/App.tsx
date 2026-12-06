@@ -109,7 +109,10 @@ export function App() {
   const [indicators, setIndicators] = useState<Record<string, Array<number | null>>>({});
   const [patterns, setPatterns] = useState<DetectedPattern[]>([]);
   const [clusters, setClusters] = useState<SupportResistanceCluster[]>([]);
-  const [screenerRows, setScreenerRows] = useState<ScreenerRow[]>([]);
+  const [screener, setScreener] = useState<{ interval: string; rows: ScreenerRow[] } | null>(null);
+  const [screening, setScreening] = useState(false);
+  const [screenMarket, setScreenMarket] = useState('all');
+  const [screenSort, setScreenSort] = useState('gainers');
   const [signal, setSignal] = useState<Signal | null>(null);
   const [explanation, setExplanation] = useState<GroundedExplanation | null>(null);
   const [ollamaHealth, setOllamaHealth] = useState<OllamaHealth | null>(null);
@@ -520,11 +523,24 @@ export function App() {
     }
   };
 
+  const screenSnapshot = screener?.interval === interval ? screener.rows : null;
+  const screenerRows = (screenSnapshot ?? []).filter(({ instrument_id: id }) =>
+    screenMarket === 'all' || id.asset_class === screenMarket ||
+    (screenMarket === 'equity' && id.asset_class === 'index')
+  ).sort((a, b) => {
+    if (screenSort === 'volume') return (b.relative_volume ?? -1) - (a.relative_volume ?? -1);
+    if (screenSort === 'losers') return a.change_pct - b.change_pct;
+    return b.change_pct - a.change_pct;
+  });
   const handleRunScreener = async () => {
+    setErrorMsg(null);
+    setScreening(true);
     try {
-      setScreenerRows(await api.screenInstruments(interval));
+      setScreener({ interval, rows: await api.screenInstruments(interval) });
     } catch (err) {
       setErrorMsg(String(err));
+    } finally {
+      setScreening(false);
     }
   };
 
@@ -1276,42 +1292,79 @@ export function App() {
 
           {tab === 'screener' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div className="mp-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                  <strong>Multi-Timeframe Screener & Causal Signals ({interval})</strong>
-                  <button className="mp-btn mp-btn-primary" onClick={handleRunScreener}>Run Screener</button>
+              <div className="mp-card" aria-busy={screening}>
+                <div className="mp-screen-controls">
+                  <strong>Market Screener ({interval})</strong>
+                  <button className="mp-btn mp-btn-primary" onClick={handleRunScreener} disabled={screening}>
+                    {screening ? 'Screening…' : 'Run Screener'}
+                  </button>
+                </div>
+                <div className="mp-screen-controls">
+                  <label>Market
+                    <select className="mp-input" value={screenMarket} onChange={event => setScreenMarket(event.target.value)}>
+                      <option value="all">All markets</option>
+                      <option value="equity">IDX</option>
+                      <option value="crypto">Crypto</option>
+                      <option value="fx">Forex</option>
+                    </select>
+                  </label>
+                  <label>Sort by
+                    <select className="mp-input" value={screenSort} onChange={event => setScreenSort(event.target.value)}>
+                      <option value="gainers">Top gainers</option>
+                      <option value="losers">Top losers</option>
+                      <option value="volume">Relative volume</option>
+                    </select>
+                  </label>
                 </div>
                 {screenerRows.length === 0 ? (
-                  <p className="mp-muted">Run screener after fetching/importing bars for one or more instruments.</p>
+                  <p className="mp-muted" role="status">
+                    {screenSnapshot?.length
+                      ? 'No cached instruments match this market.'
+                      : 'Load chart history for this timeframe, then run the screener.'}
+                  </p>
                 ) : (
+                  <div className="mp-screen-table" role="region" tabIndex={0} aria-label="Screener results">
                   <table className="mp-table">
                     <thead>
                       <tr>
                         <th>Symbol</th>
                         <th>Last Close</th>
                         <th>Change %</th>
+                        <th title="Latest closed bar vs. the preceding 20 from the same provider">Relative volume</th>
                         <th>RSI(14)</th>
                         <th>SMA20</th>
                         <th>MA Alignment</th>
                         <th>Latest Pattern</th>
+                        <th>Source</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {screenerRows.map((r) => (
+                      {screenerRows.map((r) => {
+                        const instrument = instruments.find(i => canonicalKey(i.id) === canonicalKey(r.instrument_id));
+                        return (
                         <tr key={canonicalKey(r.instrument_id)}>
-                          <td><strong>{r.instrument_id.symbol}</strong></td>
+                          <td>{instrument
+                            ? <button className="mp-btn-ghost" onClick={() => void handleSelectInstrument(instrument)}>{r.instrument_id.symbol}</button>
+                            : <strong>{r.instrument_id.symbol}</strong>}</td>
                           <td>{r.last_close.toFixed(2)}</td>
                           <td className={r.change_pct >= 0 ? 'mp-up' : 'mp-down'}>
                             {r.change_pct >= 0 ? '+' : ''}{r.change_pct.toFixed(2)}%
                           </td>
+                          <td>{r.relative_volume == null ? '—' : `${r.relative_volume.toFixed(2)}×`}</td>
                           <td>{r.rsi14?.toFixed(1) ?? '—'}</td>
                           <td>{r.sma20?.toFixed(2) ?? '—'}</td>
                           <td>{r.bullish_alignment ? 'Bullish' : 'Neutral'}</td>
                           <td>{r.latest_pattern ?? '—'}</td>
+                          <td>
+                            {r.provider_id ?? '—'}
+                            {r.as_of_ts != null && <div className="mp-muted">{new Date(r.as_of_ts).toLocaleString()}</div>}
+                          </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
 

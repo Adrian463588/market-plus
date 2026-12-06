@@ -353,6 +353,33 @@ a:focus-visible {
   opacity: 0.85;
 }
 
+.mp-screen-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.mp-screen-controls > strong {
+  margin-inline-end: auto;
+}
+
+.mp-screen-controls > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-screen-controls :is(button, select),
+.mp-screen-table button {
+  min-height: 44px;
+}
+
+.mp-screen-table {
+  overflow-x: auto;
+}
+
 .mp-table {
   width: 100%;
   border-collapse: collapse;

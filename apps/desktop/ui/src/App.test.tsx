@@ -1,9 +1,36 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import App from './App';
+import { api } from './ipc';
 
 describe('Market Plus Desktop UI', () => {
+  it('filters a screener snapshot by asset class and keeps the source visible', async () => {
+    const screenInstruments = vi.spyOn(api, 'screenInstruments').mockResolvedValue([
+      {
+        instrument_id: { venue: 'IDX', symbol: 'BBCA', asset_class: 'equity', quote_currency: 'IDR' },
+        last_close: 8700, change_pct: 0.2, rsi14: 55, sma20: 8500, sma50: 8200,
+        bullish_alignment: true, latest_pattern: null, relative_volume: 1.3, provider_id: 'yahoo_public',
+      },
+      {
+        instrument_id: { venue: 'BINANCE', symbol: 'SOLUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+        last_close: 125, change_pct: -0.4, rsi14: 48, sma20: 121, sma50: 119,
+        bullish_alignment: false, latest_pattern: null, relative_volume: 2.1, provider_id: 'binance_public',
+      },
+    ]);
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Run Screener' }));
+      expect(await screen.findByText('binance_public')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Market'), { target: { value: 'equity' } });
+      expect(screen.queryByText('binance_public')).not.toBeInTheDocument();
+      expect(screen.getByText('yahoo_public')).toBeInTheDocument();
+    } finally {
+      screenInstruments.mockRestore();
+    }
+  });
+
   it('renders workstation navigation, analysis badge, and language/theme toggles', () => {
     render(<App />);
     expect(screen.getByText('Market Plus')).toBeInTheDocument();
