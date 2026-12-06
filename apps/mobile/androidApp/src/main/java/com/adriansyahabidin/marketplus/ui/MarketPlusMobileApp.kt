@@ -567,19 +567,6 @@ fun MarketPlusMobileApp(
                                         )
                                     }
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    MobileMarketSort.entries.forEach { sortOpt ->
-                                        FilterChip(
-                                            selected = state.marketSort == sortOpt,
-                                            onClick = { onMarketSortChange(sortOpt) },
-                                            label = { Text("Sort: ${sortOpt.label}") },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                        )
-                                    }
-                                }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = onRefreshFeed,
@@ -592,6 +579,19 @@ fun MarketPlusMobileApp(
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                     ) {
                                         Text("+ Symbol")
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    MobileMarketSort.entries.forEach { sortOpt ->
+                                        FilterChip(
+                                            selected = state.marketSort == sortOpt,
+                                            onClick = { onMarketSortChange(sortOpt) },
+                                            label = { Text("Sort: ${sortOpt.label}") },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                        )
                                     }
                                 }
                                 CatalogStatus(state, sourceList.isEmpty(), onSearchQueryChange)
