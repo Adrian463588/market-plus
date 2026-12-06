@@ -12,16 +12,16 @@
 
 ## Download Market Plus
 
-[Download the latest published builds (v2.3.0)](https://github.com/Adrian463588/market-plus/releases/tag/v2.3.0)
+[Download the latest published builds (v2.4.0)](https://github.com/Adrian463588/market-plus/releases/tag/v2.4.0)
 
-> **Release Status (`v2.3.0` — GitHub `https://github.com/Adrian463588/market-plus`):**
-> **Sprint 11 Release**: Ships live Binance WebSocket kline streaming (`Live stream` event updates + reconnect/gap backfill), sourced Yahoo Finance & CoinTelegraph RSS news sentiment provenance indexed into SQLite FTS5, calibrated Rust L2 logistic regression `ModelCard` evaluation UI on Desktop & Android, original candlestick-plus launcher branding, KSEI/Binance/Indodax catalog browsing & cached-history Screener (`inco`, `antm`, `SHIBA`, `GOLDUSD -> XAUUSD`), SQLite security fix (`RUSTSEC-2026-0459`), and `1.0x`/`1.3x`/`2.0x` large-text Android layout reflow. Verified across `cargo test --workspace`, `LIVE_REALITY_GATE=1` (`20/20`), live WS & catalog e2e tests, Playwright E2E, installed Windows launch outside the repository (`1456x939`), and same-signature Android upgrade (`v2.2.0 -> v2.3.0`, `versionCode 230`) on physical Samsung `RRCN3008VYE` (`ADB_FATAL_COUNT=0`). See [Sprint 11 ledger](docs/EXECUTION_LEDGER.md#sprint-11--streaming-news-provenance-accessibility-and-signed-v230-release).
+> **Release Status (`v2.4.0` — GitHub `https://github.com/Adrian463588/market-plus`):**
+> **Sprint 12 Release**: Verified directly on **Samsung Galaxy S20 Ultra (`RRCN3008VYE`)** and installed Windows x64 Desktop. Adds Android drawing `Hide`/`Show` & `Saved Drawings` manager (`skipPartiallyExpanded` sheet), dedicated landscape chart canvas, `Markets` sort chips (`% Move`, `Price`), `48.dp` touch targets & TalkBack semantics, `1.0x`/`1.3x`/`2.0x` large-text verification, live `binance_public` `BTCUSDT` CVD & L2 depth reconciliation (`0.0` diff), HTTP `401`/offline SQLite recovery tests, `/favicon.svg`, Vite `manualChunks` (`0` chunk warnings), clean Vitest `9/9`, and Playwright `Console errors: 0` across `1440px`/`1366px`/`1024px`. See [Sprint 12 ledger](docs/EXECUTION_LEDGER.md#sprint-12--physical-s20-ultra-acceptance-venue-reconciliation--desktop-polish-v240).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v2.3.0-windows-x64-setup.exe` (NSIS, 4.48 MiB / `4,697,064` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `b5d76e202ac5199324c89559d76deb1ca4d7e2bb871f25b36b5c887cbb1106cf` |
-| **Android** | `MarketPlus-v2.3.0-android-arm64.apk` (34.67 MiB / `36,353,362` bytes, `versionCode 230`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `474f264d0ec6861987f46c43bd4af9d9eef680756688a414e57d44fc2a807101` |
-| **Manifests** | `SHA256SUMS.txt` (`289` bytes) · `sbom.spdx.json` (`211,041` bytes) | — | Generated from built binaries, Cargo, npm & Gradle deps (`984` SPDX packages · SHA-256: `9834da37cc86f8b97415666c482fd71257a79867386e63e5abec8a8a76af04c2`) |
+| **Windows** | `MarketPlus-v2.4.0-windows-x64-setup.exe` (NSIS, 4.48 MiB / `4,695,622` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `0f691a3442813a9ef9958385c0e3ea761aa91b74a970fecb9ceba36ae9599261` |
+| **Android** | `MarketPlus-v2.4.0-android-arm64.apk` (34.70 MiB / `36,386,130` bytes, `versionCode 240`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `25527104e2791ffe5a80a697da40f81c97646d23dfcdc843ee2ac1ba7bb9e309` |
+| **Manifests** | `SHA256SUMS.txt` (`289` bytes) · `sbom.spdx.json` (`211,041` bytes) | — | Generated from built binaries, Cargo, npm & Gradle deps (`984` SPDX packages · SHA-256: `953da009399dac42563f6306e72d357d8f21ce7778d1f6b626c9ef074320729b`) |
 
 ---
 

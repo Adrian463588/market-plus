@@ -1,4 +1,4 @@
-# Market Plus — Security Audit & Verification Summary (`v2.0.0-rc.1`)
+# Market Plus — Security Audit & Verification Summary (`v2.4.0`)
 
 Audited on `2026-12-06` against `ADR-006`, `ADR-007`, and `QUALITY.md`.
 
@@ -12,9 +12,10 @@ Audited on `2026-12-06` against `ADR-006`, `ADR-007`, and `QUALITY.md`.
 | File import bounds & extension check | `IdxAdapter::read_authorized_file` in `crates/market-data` | **PASS** — rejects `> 25 MB` and non-`.csv`/`.json` files |
 | Immutable signal & recommendation audit triggers | `migrations/0003_immutable_signal_triggers.sql` + `migrations/0004_recommendation_journal.sql` (`recommendation_log` update/delete triggers) | **PASS** — SQLite triggers block signal/recommendation mutation (`v3_to_v4_migration_preserves_existing_data`) |
 | TLS Verification & Security Hardening | `crates/market-data` enforces `reqwest` `rustls-tls` (`webpki-roots`), `connect_timeout(5s)`, `timeout(>=15s)`, 60s sliding rate budget | **PASS** — TLS certificate verification always enabled |
-| Supply chain SBOM | Generated SPDX 2.3 SBOM from `Cargo.lock` & `package-lock.json` | **887 packages** cataloged in `dist/release/sbom.spdx.json` (`160,649` bytes) |
-| Signing & advisory audit caveats | `apksigner verify` on `MarketPlus-v2.0.0-rc.1-android-arm64.apk` (`versionCode 200`); `npm audit` (`3` dev/transitive findings in Vite/Vitest build toolchain, `0` runtime browser impact); Windows Authenticode check; `cargo-audit` check | Android APK v2 **VERIFIED** (`1` signer); Windows EXE **UNSIGNED** (no commercial cert); `cargo-audit` & `gitleaks` CLIs absent locally (Python history scanner used) |
+| Invalid HTTP 401 & rate-limit recovery | `crates/application/tests/reconciliation_and_recovery.rs` (`readonly_key_validation_and_rate_budget_recovery`, `invalid_provider_key_http_401_and_offline_preserve_cached_sqlite_state`) | **PASS** — rejects `401`/offline cleanly, throttles & recovers 60s budget, preserves SQLite bars/drawings/journal |
+| Supply chain SBOM | Generated SPDX 2.3 SBOM from `Cargo.lock`, `package-lock.json`, and Gradle release dependencies | **984 packages** cataloged in `dist/release/sbom.spdx.json` (`211,041` bytes) |
+| Signing & advisory audit caveats | `apksigner verify` on `MarketPlus-v2.4.0-android-arm64.apk` (`versionCode 240`, signer `e30a28bda8...`); Windows Authenticode check; `secret_scan.py` & `no-mock-guard.sh` | Android APK v2 **VERIFIED** (`1` signer); Windows EXE **UNSIGNED** (no commercial cert); `cargo-audit`, `cargo-deny`, `gitleaks`, `ktlint`, `detekt` CLIs absent locally (`secret_scan.py`, Gradle lint & `clippy` used) |
 
 ## Remaining Security / Release Gates
 1. **Windows Authenticode Code Signing**: Commercial EV/OV certificate required before public Windows distribution.
-2. **GitHub Secret Scanning & Branch Protection**: Pending remote repository creation after `gh auth refresh -h github.com`.
+2. **Licensed Provider Credentials**: IDX Broker Summary API (`ADR-007`) and commercial FX Economic Calendar require user-supplied licensed keys.

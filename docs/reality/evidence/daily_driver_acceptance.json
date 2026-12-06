@@ -2,7 +2,7 @@
   "drawing_persistence_isolated": true,
   "failures": [],
   "failures_count": 0,
-  "generated_at_ms": 1796570490690,
+  "generated_at_ms": 1796576630269,
   "reports": [
     {
       "as_of_ts": 1796375646000,
@@ -77,9 +77,9 @@
       "key": "BINANCE:XRPUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 0.7759,
-      "quote2_price": 0.7759,
-      "quote2_retrieved_ts": 1796570485361,
+      "quote1_price": 0.7799,
+      "quote2_price": 0.7799,
+      "quote2_retrieved_ts": 1796576625505,
       "symbol": "XRPUSDT"
     },
     {
@@ -89,9 +89,9 @@
       "key": "BINANCE:SOLUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 61.65,
-      "quote2_price": 61.65,
-      "quote2_retrieved_ts": 1796570486048,
+      "quote1_price": 62.41,
+      "quote2_price": 62.41,
+      "quote2_retrieved_ts": 1796576626060,
       "symbol": "SOLUSDT"
     },
     {
@@ -101,9 +101,9 @@
       "key": "BINANCE:TRXUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 0.2624,
-      "quote2_price": 0.2624,
-      "quote2_retrieved_ts": 1796570486646,
+      "quote1_price": 0.2635,
+      "quote2_price": 0.2636,
+      "quote2_retrieved_ts": 1796576626624,
       "symbol": "TRXUSDT"
     },
     {
@@ -113,9 +113,9 @@
       "key": "BINANCE:DOGEUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 0.04895,
-      "quote2_price": 0.04895,
-      "quote2_retrieved_ts": 1796570487223,
+      "quote1_price": 0.04911,
+      "quote2_price": 0.04911,
+      "quote2_retrieved_ts": 1796576627185,
       "symbol": "DOGEUSDT"
     },
     {
@@ -125,9 +125,9 @@
       "key": "BINANCE:BTCUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 46311.49,
-      "quote2_price": 46311.49,
-      "quote2_retrieved_ts": 1796570487779,
+      "quote1_price": 46638.9,
+      "quote2_price": 46638.9,
+      "quote2_retrieved_ts": 1796576627771,
       "symbol": "BTCUSDT"
     },
     {
@@ -137,9 +137,9 @@
       "key": "BINANCE:ETHUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 1433.52,
-      "quote2_price": 1433.52,
-      "quote2_retrieved_ts": 1796570488351,
+      "quote1_price": 1450.62,
+      "quote2_price": 1450.7,
+      "quote2_retrieved_ts": 1796576628333,
       "symbol": "ETHUSDT"
     },
     {
@@ -149,9 +149,9 @@
       "key": "BINANCE:LTCUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 33.41,
-      "quote2_price": 33.41,
-      "quote2_retrieved_ts": 1796570488924,
+      "quote1_price": 34.05,
+      "quote2_price": 34.05,
+      "quote2_retrieved_ts": 1796576628891,
       "symbol": "LTCUSDT"
     },
     {
@@ -161,9 +161,9 @@
       "key": "BINANCE:BNBUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 455.6,
-      "quote2_price": 455.6,
-      "quote2_retrieved_ts": 1796570489518,
+      "quote1_price": 460.91,
+      "quote2_price": 460.9,
+      "quote2_retrieved_ts": 1796576629450,
       "symbol": "BNBUSDT"
     },
     {
