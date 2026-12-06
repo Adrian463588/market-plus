@@ -111,7 +111,9 @@ private fun VerdictBadge(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             fontWeight = FontWeight.Bold,
             style = MarketPlusTokens.tabular(MaterialTheme.typography.labelMedium),
-            color = fg
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -514,11 +516,7 @@ fun MarketPlusMobileApp(
                                 modifier = Modifier.padding(MarketPlusTokens.Space3),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(MobileStrings.researchHeading(state.locale), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     state.activeStatus()?.let { fresh ->
                                         Text(fresh, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -582,10 +580,10 @@ fun MarketPlusMobileApp(
                                 Column(modifier = Modifier.padding(MarketPlusTokens.Space4), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text("${activeEq.symbol} · ${formatWholeNumber(activeEq.latestClose)} IDR", style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
                                             Text("Updated ${activeEq.asOfDate} · Yahoo Finance (${activeEq.barsCount} bars)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -648,10 +646,10 @@ fun MarketPlusMobileApp(
                                 Column(modifier = Modifier.padding(MarketPlusTokens.Space4), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text("${activeCr.symbol} · %.2f USDT".format(activeCr.spotPrice), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
                                             Text("Order Flow: ${activeCr.wyckoffPhase}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -714,10 +712,10 @@ fun MarketPlusMobileApp(
                                 Column(modifier = Modifier.padding(MarketPlusTokens.Space4), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text("${activeFx.pair} M5 · %.3f".format(activeFx.lastClose), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
                                             Text("Technical M5 · ${activeFx.barsCount} bars · Spread %.1f pips".format(activeFx.spreadPips), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
