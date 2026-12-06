@@ -1,0 +1,996 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChartWorkspace } from './components/ChartWorkspace';
+import { Locale, STRINGS } from './i18n';
+import {
+  api,
+  BacktestReport,
+  Bar,
+  BrokerFlowSummary,
+  canonicalKey,
+  DcfValuation,
+  DetectedPattern,
+  DiagnosticsSnapshot,
+  FearGreedPoint,
+  FundamentalSnapshot,
+  GroundedExplanation,
+  Instrument,
+  isTauriRuntime,
+  OllamaHealth,
+  OrderBookBundle,
+  PaperPortfolioSnapshot,
+  ProviderStatus,
+  ScreenerRow,
+  Signal,
+  SupportResistanceCluster,
+} from './ipc';
+
+type NavTab =
+  | 'markets'
+  | 'chart'
+  | 'screener'
+  | 'fundamentals'
+  | 'flow'
+  | 'cryptofx'
+  | 'sentiment'
+  | 'backtest'
+  | 'paper'
+  | 'ai'
+  | 'settings';
+
+export function App() {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [locale, setLocale] = useState<Locale>('en');
+  const [tab, setTab] = useState<NavTab>('markets');
+  const [compact, setCompact] = useState(false);
+  const [search, setSearch] = useState('');
+  const [interval, setInterval] = useState('1d');
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
+  const [instruments, setInstruments] = useState<Instrument[]>([]);
+  const [selectedKey, setSelectedKey] = useState<string>('BINANCE:BTCUSDT:crypto:USDT');
+  const [bars, setBars] = useState<Bar[]>([]);
+  const [indicators, setIndicators] = useState<Record<string, Array<number | null>>>({});
+  const [patterns, setPatterns] = useState<DetectedPattern[]>([]);
+  const [clusters, setClusters] = useState<SupportResistanceCluster[]>([]);
+  const [screenerRows, setScreenerRows] = useState<ScreenerRow[]>([]);
+  const [signal, setSignal] = useState<Signal | null>(null);
+  const [explanation, setExplanation] = useState<GroundedExplanation | null>(null);
+  const [ollamaHealth, setOllamaHealth] = useState<OllamaHealth | null>(null);
+  const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot | null>(null);
+  const [fundamentals, setFundamentals] = useState<FundamentalSnapshot[]>([]);
+  const [dcf, setDcf] = useState<DcfValuation | null>(null);
+  const [brokerFlow, setBrokerFlow] = useState<BrokerFlowSummary | null>(null);
+  const [orderBook, setOrderBook] = useState<OrderBookBundle | null>(null);
+  const [fng, setFng] = useState<FearGreedPoint[]>([]);
+  const [backtest, setBacktest] = useState<BacktestReport | null>(null);
+  const [portfolio, setPortfolio] = useState<PaperPortfolioSnapshot | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Inputs
+  const [importKind, setImportKind] = useState('ohlcv_csv');
+  const [importPath, setImportPath] = useState('');
+  const [vaultKeyName, setVaultKeyName] = useState('idx_licensed_api_key');
+  const [vaultKeyVal, setVaultKeyVal] = useState('');
+  const [orderSide, setOrderSide] = useState<'buy' | 'sell'>('buy');
+  const [orderQty, setOrderQty] = useState('100');
+  const [orderPrice, setOrderPrice] = useState('10000');
+  const [aiQuery, setAiQuery] = useState('trend margin accumulation');
+  const [bundlePass, setBundlePass] = useState('');
+  const [exportedBundleJson, setExportedBundleJson] = useState('');
+  const [dcfBaseFcf, setDcfBaseFcf] = useState('50000000000000');
+  const [dcfGrowth, setDcfGrowth] = useState('0.08');
+  const [dcfWacc, setDcfWacc] = useState('0.105');
+
+  const t = STRINGS[locale];
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '?' && document.activeElement?.tagName !== 'INPUT') {
+        setShowShortcuts((v) => !v);
+      } else if (e.key === '/' && document.activeElement?.tagName !== 'INPUT') {
+        e.preventDefault();
+        document.getElementById('mp-symbol-search')?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const selectedInstrument = useMemo(() => {
+    return (
+      instruments.find((i) => canonicalKey(i.id) === selectedKey) ?? {
+        id: { venue: 'BINANCE', symbol: 'BTCUSDT', asset_class: 'crypto' as const, quote_currency: 'USDT' },
+        name: 'Bitcoin / Tether USD',
+        tick_size: '0.01',
+        lot_size: '0.00001',
+        timezone: 'UTC',
+        sector: 'Layer-1 Crypto',
+        active: true,
+      }
+    );
+  }, [instruments, selectedKey]);
+
+  const loadWorkspace = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      setStatusMsg('Standalone browser mode: launch Market Plus Tauri executable for live SQLite & Rust IPC.');
+      return;
+    }
+    try {
+      setErrorMsg(null);
+      const [insts, provs, diag, ol, port] = await Promise.all([
+        api.listInstruments(),
+        api.providerStatuses(),
+        api.diagnosticsSnapshot(),
+        api.ollamaHealth(),
+        api.paperPortfolio(),
+      ]);
+      setInstruments(insts);
+      setProviders(provs);
+      setDiagnostics(diag);
+      setOllamaHealth(ol);
+      setPortfolio(port);
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    loadWorkspace();
+  }, [loadWorkspace]);
+
+  const loadSymbolData = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const b = await api.getBars(selectedKey, interval, 500);
+      setBars(b);
+      if (b.length > 0) {
+        const [ind, patRes, sig] = await Promise.all([
+          api.calculateIndicators(selectedKey, interval),
+          api.detectPatterns(selectedKey, interval),
+          api.evaluateSignal(selectedKey, interval).catch(() => null),
+        ]);
+        setIndicators(ind);
+        setPatterns(patRes[0]);
+        setClusters(patRes[1]);
+        setSignal(sig);
+      } else {
+        setIndicators({});
+        setPatterns([]);
+        setClusters([]);
+        setSignal(null);
+      }
+      if (selectedInstrument.id.asset_class === 'equity') {
+        const [funds, fl] = await Promise.all([
+          api.getFundamentals(selectedKey, 123_275_000_000).catch(() => []),
+          api.getBrokerFlow(selectedKey).catch(() => null),
+        ]);
+        setFundamentals(funds);
+        setBrokerFlow(fl);
+      }
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedKey, interval, selectedInstrument.id.asset_class]);
+
+  useEffect(() => {
+    loadSymbolData();
+  }, [loadSymbolData]);
+
+  const handleRefreshFeed = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const fetched = await api.refreshBars(selectedKey, interval, 200);
+      setBars(fetched);
+      setStatusMsg(`Fetched ${fetched.length} authorized bars for ${selectedInstrument.id.symbol}.`);
+      await loadSymbolData();
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleImportFile = async () => {
+    if (!importPath.trim()) {
+      setErrorMsg('Enter full local path to an authorized .csv or .json file.');
+      return;
+    }
+    try {
+      const msg = await api.importAuthorizedFile(importKind, selectedKey, importPath.trim());
+      setStatusMsg(msg);
+      await loadSymbolData();
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleRunScreener = async () => {
+    try {
+      setScreenerRows(await api.screenInstruments(interval));
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleRunBacktest = async () => {
+    setErrorMsg(null);
+    try {
+      const rep = await api.runBacktest(selectedKey, interval);
+      setBacktest(rep);
+      setStatusMsg(`Walk-forward backtest completed (${rep.trades.length} simulated trades).`);
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleSubmitPaperOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    try {
+      const ord = await api.paperSubmit(
+        `web-${Date.now()}`,
+        selectedKey,
+        orderSide,
+        orderQty,
+        orderPrice
+      );
+      setStatusMsg(
+        ord.status === 'rejected'
+          ? `Simulated order rejected: ${ord.rejection_reason}`
+          : `Simulated order ${ord.id} filled.`
+      );
+      setPortfolio(await api.paperPortfolio());
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleExplainAi = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const exp = await api.explainGrounded(selectedKey, interval, aiQuery, locale);
+      setExplanation(exp);
+      setStatusMsg(exp.abstain ? 'Local AI abstained due to insufficient evidence.' : 'Grounded AI explanation updated.');
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleExportMdReport = async () => {
+    if (!signal || !explanation) {
+      setErrorMsg('Evaluate signal and generate grounded explanation first.');
+      return;
+    }
+    try {
+      const md = await api.exportAnalystReport('md', signal, explanation, signal.inputs_hash);
+      const blob = new Blob([md], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${selectedInstrument.id.symbol}-report.md`;
+      a.click();
+      setStatusMsg('Exported reproducible Markdown report.');
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const filteredInstruments = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return instruments;
+    return instruments.filter(
+      (i) => i.id.symbol.toLowerCase().includes(q) || i.name.toLowerCase().includes(q)
+    );
+  }, [instruments, search]);
+
+  const navItems: Array<{ id: NavTab; label: string }> = [
+    { id: 'markets', label: t.navMarkets },
+    { id: 'chart', label: t.navChart },
+    { id: 'screener', label: t.navScreener },
+    { id: 'fundamentals', label: t.navFundamentals },
+    { id: 'flow', label: t.navFlow },
+    { id: 'cryptofx', label: t.navCryptoFx },
+    { id: 'sentiment', label: t.navSentiment },
+    { id: 'backtest', label: t.navBacktest },
+    { id: 'paper', label: t.navPaper },
+    { id: 'ai', label: t.navAi },
+    { id: 'settings', label: t.navSettings },
+  ];
+
+  const lastBar = bars[bars.length - 1];
+
+  return (
+    <div className="mp-shell">
+      <header className="mp-topbar">
+        <button className="mp-btn" onClick={() => setCompact((v) => !v)} aria-label="Toggle compact sidebar">
+          ☰
+        </button>
+        <strong>{t.appName}</strong>
+        <input
+          id="mp-symbol-search"
+          aria-label="Search symbol"
+          className="mp-input"
+          placeholder="Search (/) — BBCA, BTCUSDT, USDIDR"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ width: '240px' }}
+        />
+        <select
+          aria-label="Select Timeframe"
+          className="mp-input"
+          value={interval}
+          onChange={(e) => setInterval(e.target.value)}
+        >
+          {['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M'].map((iv) => (
+            <option key={iv} value={iv}>
+              {iv}
+            </option>
+          ))}
+        </select>
+        <span className="mp-badge mp-badge-blue">
+          {selectedInstrument.id.symbol} · {selectedInstrument.timezone}
+        </span>
+        <span className="mp-badge mp-badge-sim" style={{ marginLeft: 'auto' }}>
+          SIMULATED ONLY
+        </span>
+        <button className="mp-btn" onClick={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}>
+          {locale.toUpperCase()}
+        </button>
+        <button className="mp-btn" onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}>
+          {theme === 'light' ? 'Dark' : 'Light'}
+        </button>
+        <button className="mp-btn" onClick={() => setShowShortcuts(true)}>
+          {t.shortcuts}
+        </button>
+      </header>
+
+      <div className={`mp-body ${compact ? 'compact' : ''}`}>
+        <nav className="mp-leftnav" aria-label="Primary navigation">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              className="mp-nav-btn"
+              aria-current={tab === item.id ? 'page' : undefined}
+              onClick={() => setTab(item.id)}
+            >
+              {compact ? item.label.slice(0, 2).toUpperCase() : item.label}
+            </button>
+          ))}
+          {!compact && (
+            <>
+              <hr style={{ width: '100%', border: 'none', borderTop: '1px solid var(--mp-border)', margin: '10px 0' }} />
+              <div style={{ fontSize: '12px', fontWeight: 600, padding: '0 8px' }} className="mp-muted">
+                {t.watchlist}
+              </div>
+              {filteredInstruments.map((inst) => {
+                const k = canonicalKey(inst.id);
+                return (
+                  <button
+                    key={k}
+                    className="mp-nav-btn"
+                    aria-current={selectedKey === k ? 'page' : undefined}
+                    onClick={() => setSelectedKey(k)}
+                    style={{ justifyContent: 'space-between', fontSize: '13px' }}
+                  >
+                    <span>{inst.id.symbol}</span>
+                    <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.id.venue}</span>
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </nav>
+
+        <main className="mp-main">
+          {errorMsg && (
+            <div role="alert" className="mp-card" style={{ background: 'var(--mp-pastel-rose)', borderColor: 'var(--mp-down)' }}>
+              <strong>Error:</strong> {errorMsg}
+            </div>
+          )}
+          {statusMsg && (
+            <div role="status" className="mp-card" style={{ background: 'var(--mp-pastel-blue)', padding: '10px 14px' }}>
+              {statusMsg}
+            </div>
+          )}
+
+          {tab === 'markets' && (
+            <>
+              <div className="mp-bento-grid">
+                <div className="mp-card" style={{ background: 'var(--mp-pastel-blue)' }}>
+                  <div className="mp-muted" style={{ fontSize: '12px', fontWeight: 600 }}>Active Instrument</div>
+                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '6px 0' }}>
+                    {selectedInstrument.id.symbol}
+                  </div>
+                  <div style={{ fontSize: '13px' }}>
+                    {lastBar ? `Close: ${lastBar.close} (${lastBar.provider_id})` : 'No cached bars yet'}
+                  </div>
+                </div>
+                <div className="mp-card" style={{ background: 'var(--mp-pastel-mint)' }}>
+                  <div className="mp-muted" style={{ fontSize: '12px', fontWeight: 600 }}>Authorized Providers</div>
+                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '6px 0' }}>
+                    {providers.filter((p) => p.healthy).length} / {providers.length || 3} Ready
+                  </div>
+                  <div style={{ fontSize: '13px' }}>Public Crypto & FX ready; IDX via CSV or key</div>
+                </div>
+                <div className="mp-card" style={{ background: 'var(--mp-pastel-lavender)' }}>
+                  <div className="mp-muted" style={{ fontSize: '12px', fontWeight: 600 }}>Local AI (Ollama)</div>
+                  <div style={{ fontSize: '22px', fontWeight: 700, margin: '6px 0' }}>
+                    {ollamaHealth?.model_ready ? ollamaHealth.configured_model : 'Deterministic Fallback'}
+                  </div>
+                  <div style={{ fontSize: '13px' }}>{ollamaHealth?.guidance ?? 'Checking local runtime...'}</div>
+                </div>
+              </div>
+
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <strong>Provider Health & Onboarding Actions</strong>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button className="mp-btn mp-btn-primary" onClick={handleRefreshFeed} disabled={loading}>
+                      {t.fetchLive}
+                    </button>
+                    <button className="mp-btn" onClick={() => setTab('chart')}>
+                      Open Chart
+                    </button>
+                  </div>
+                </div>
+                <table className="mp-table">
+                  <thead>
+                    <tr>
+                      <th>Provider</th>
+                      <th>Entitlement</th>
+                      <th>Status</th>
+                      <th>Delay / Scope</th>
+                      <th>Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {providers.map((p) => (
+                      <tr key={p.id}>
+                        <td><strong>{p.name}</strong></td>
+                        <td>{p.entitlement}</td>
+                        <td>
+                          <span className={`mp-badge ${p.configured ? 'mp-badge-up' : 'mp-badge-amber'}`}>
+                            {p.configured ? 'Configured' : 'Import / Key Needed'}
+                          </span>
+                        </td>
+                        <td>{p.delay_label}</td>
+                        <td className="mp-muted">{p.last_error ?? 'OK'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mp-card">
+                <strong>Import Authorized IDX CSV / JSON (No Fabricated Fallback)</strong>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+                  <select className="mp-input" value={importKind} onChange={(e) => setImportKind(e.target.value)} aria-label="Import file kind">
+                    <option value="ohlcv_csv">IDX Daily OHLCV (.csv)</option>
+                    <option value="broker_csv">IDX Broker Summary (.csv)</option>
+                    <option value="filing_json">IDX Filing Bundle (.json)</option>
+                    <option value="constituents_csv">LQ45/KOMPAS100 Constituents (.csv)</option>
+                  </select>
+                  <input
+                    className="mp-input"
+                    style={{ flex: 1, minWidth: '240px' }}
+                    placeholder="C:\path\to\authorized_idx_file.csv"
+                    value={importPath}
+                    onChange={(e) => setImportPath(e.target.value)}
+                  />
+                  <button className="mp-btn mp-btn-primary" onClick={handleImportFile}>
+                    {t.importCsv}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === 'chart' && (
+            <ChartWorkspace
+              instrument={selectedInstrument}
+              interval={interval}
+              bars={bars}
+              indicators={indicators}
+              patterns={patterns}
+              clusters={clusters}
+              theme={theme}
+              loading={loading}
+              onRefresh={handleRefreshFeed}
+              onStatusMessage={(m) => setStatusMsg(m)}
+            />
+          )}
+
+          {tab === 'screener' && (
+            <div className="mp-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <strong>Multi-Timeframe Screener & Causal Signals ({interval})</strong>
+                <button className="mp-btn mp-btn-primary" onClick={handleRunScreener}>Run Screener</button>
+              </div>
+              {screenerRows.length === 0 ? (
+                <p className="mp-muted">Run screener after fetching/importing bars for one or more instruments.</p>
+              ) : (
+                <table className="mp-table">
+                  <thead>
+                    <tr>
+                      <th>Symbol</th>
+                      <th>Last Close</th>
+                      <th>Change %</th>
+                      <th>RSI(14)</th>
+                      <th>SMA20</th>
+                      <th>MA Alignment</th>
+                      <th>Latest Pattern</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {screenerRows.map((r) => (
+                      <tr key={canonicalKey(r.instrument_id)}>
+                        <td><strong>{r.instrument_id.symbol}</strong></td>
+                        <td>{r.last_close.toFixed(2)}</td>
+                        <td className={r.change_pct >= 0 ? 'mp-up' : 'mp-down'}>
+                          {r.change_pct >= 0 ? '+' : ''}{r.change_pct.toFixed(2)}%
+                        </td>
+                        <td>{r.rsi14?.toFixed(1) ?? '—'}</td>
+                        <td>{r.sma20?.toFixed(2) ?? '—'}</td>
+                        <td>{r.bullish_alignment ? 'Bullish' : 'Neutral'}</td>
+                        <td>{r.latest_pattern ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {tab === 'fundamentals' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="mp-card">
+                <strong>Company Statements & Sector-Aware Ratios ({selectedInstrument.id.symbol})</strong>
+                {fundamentals.length === 0 ? (
+                  <p className="mp-muted">No filings imported yet. Use Markets → Import IDX Filing Bundle (.json).</p>
+                ) : (
+                  fundamentals.map((f) => (
+                    <div key={f.ratios.filing_id} style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--mp-border)' }}>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <strong>Period {f.ratios.period_end}</strong>
+                        <span className="mp-badge mp-badge-up">{f.rating.rating} ({f.rating.composite_score.toFixed(0)}/100)</span>
+                        <span className="mp-badge mp-badge-blue">
+                          {f.ratios.balance_sheet_reconciled ? 'Balance Sheet Reconciled' : 'Check Reconciliation'}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '13px', marginTop: '8px' }}>
+                        PE: {f.ratios.pe_ratio?.toFixed(2) ?? f.ratios.pe_note ?? 'N/A'} ·
+                        PBV: {f.ratios.pb_ratio?.toFixed(2) ?? 'N/A'} ·
+                        ROE: {f.ratios.roe_pct?.toFixed(1) ?? 'N/A'}% ·
+                        NIM: {f.ratios.nim_pct?.toFixed(2) ?? 'N/A'}% ·
+                        NPL: {f.ratios.npl_pct?.toFixed(2) ?? 'N/A'}% ·
+                        CAR: {f.ratios.car_pct?.toFixed(2) ?? 'N/A'}%
+                      </p>
+                      <div className="mp-muted" style={{ fontSize: '12px' }}>
+                        Drivers: {f.rating.drivers.join(' · ')} | Source: {f.source_url}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="mp-card">
+                <strong>DCF Sensitivity Grid (User Assumptions)</strong>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+                  <input className="mp-input" value={dcfBaseFcf} onChange={(e) => setDcfBaseFcf(e.target.value)} aria-label="Base FCF" />
+                  <input className="mp-input" value={dcfGrowth} onChange={(e) => setDcfGrowth(e.target.value)} aria-label="Growth Rate" />
+                  <input className="mp-input" value={dcfWacc} onChange={(e) => setDcfWacc(e.target.value)} aria-label="Discount Rate WACC" />
+                  <button
+                    className="mp-btn mp-btn-primary"
+                    onClick={async () => {
+                      try {
+                        const res = await api.computeDcf({
+                          base_fcf: Number(dcfBaseFcf),
+                          growth_rate: Number(dcfGrowth),
+                          discount_rate: Number(dcfWacc),
+                          terminal_growth: 0.03,
+                          projection_years: 5,
+                          net_debt: 0,
+                          shares_outstanding: 123_275_000_000,
+                          currency: 'IDR',
+                        });
+                        setDcf(res);
+                      } catch (err) {
+                        setErrorMsg(String(err));
+                      }
+                    }}
+                  >
+                    Compute DCF
+                  </button>
+                </div>
+                {dcf && (
+                  <div style={{ marginTop: '12px' }}>
+                    <strong>Intrinsic Value / Share: {dcf.intrinsic_per_share.toFixed(0)} {dcf.currency}</strong>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginTop: '8px' }}>
+                      {dcf.sensitivity_grid.map((c, idx) => (
+                        <div key={idx} style={{ padding: '6px', background: 'var(--mp-surface-alt)', borderRadius: '6px', fontSize: '12px' }}>
+                          WACC {(c.discount_rate * 100).toFixed(1)}% / g {(c.terminal_growth * 100).toFixed(1)}%: <strong>{c.intrinsic_per_share?.toFixed(0) ?? 'N/A'}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'flow' && (
+            <div className="mp-card">
+              <strong>IDX Broker Summary & Accumulation Proxy ({selectedInstrument.id.symbol})</strong>
+              {!brokerFlow || brokerFlow.window_sessions === 0 ? (
+                <p className="mp-muted">No authorized IDX broker summary rows imported yet.</p>
+              ) : (
+                <div style={{ marginTop: '12px' }}>
+                  <div className="mp-badge mp-badge-amber" style={{ marginBottom: '10px', whiteSpace: 'normal' }}>
+                    {brokerFlow.disclaimer}
+                  </div>
+                  <p>
+                    <strong>Phase:</strong> {brokerFlow.phase_label} (Proxy {brokerFlow.accumulation_proxy.toFixed(3)}) ·
+                    <strong> HHI:</strong> {brokerFlow.hhi_concentration.toFixed(3)} ·
+                    <strong> Foreign Net:</strong> {brokerFlow.foreign_net_value.toLocaleString()}
+                  </p>
+                  <table className="mp-table">
+                    <thead>
+                      <tr><th>Broker</th><th>Type</th><th>Buy Value</th><th>Sell Value</th><th>Net Value</th></tr>
+                    </thead>
+                    <tbody>
+                      {[...brokerFlow.top_buyers, ...brokerFlow.top_sellers].map((b) => (
+                        <tr key={b.broker_code}>
+                          <td><strong>{b.broker_code}</strong></td>
+                          <td>{b.investor_type}</td>
+                          <td>{b.buy_value.toLocaleString()}</td>
+                          <td>{b.sell_value.toLocaleString()}</td>
+                          <td className={b.net_value >= 0 ? 'mp-up' : 'mp-down'}>{b.net_value.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'cryptofx' && (
+            <div className="mp-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong>Crypto Order-Book Depth & Imbalance ({selectedInstrument.id.symbol})</strong>
+                <button
+                  className="mp-btn mp-btn-primary"
+                  onClick={async () => {
+                    try {
+                      setOrderBook(await api.getOrderBook(selectedKey));
+                    } catch (err) {
+                      setErrorMsg(String(err));
+                    }
+                  }}
+                >
+                  Fetch Live Depth
+                </button>
+              </div>
+              {orderBook?.metrics && (
+                <p style={{ marginTop: '10px' }}>
+                  Best Bid: <strong>{orderBook.metrics.best_bid}</strong> · Best Ask: <strong>{orderBook.metrics.best_ask}</strong> ·
+                  Spread: <strong>{orderBook.metrics.spread_bps.toFixed(2)} bps</strong> ·
+                  Imbalance: <strong>{orderBook.metrics.imbalance.toFixed(3)}</strong>
+                </p>
+              )}
+              {orderBook && (
+                <table className="mp-table" style={{ marginTop: '8px' }}>
+                  <thead><tr><th>Bid Price</th><th>Bid Qty</th><th>Ask Price</th><th>Ask Qty</th></tr></thead>
+                  <tbody>
+                    {orderBook.snapshot.bids.slice(0, 10).map((b, idx) => (
+                      <tr key={idx}>
+                        <td className="mp-up">{b.price}</td>
+                        <td>{b.quantity}</td>
+                        <td className="mp-down">{orderBook.snapshot.asks[idx]?.price ?? '—'}</td>
+                        <td>{orderBook.snapshot.asks[idx]?.quantity ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {tab === 'sentiment' && (
+            <div className="mp-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong>Market Sentiment & Fear/Greed Index</strong>
+                <button
+                  className="mp-btn mp-btn-primary"
+                  onClick={async () => {
+                    try {
+                      setFng(await api.getFearAndGreed());
+                    } catch (err) {
+                      setErrorMsg(String(err));
+                    }
+                  }}
+                >
+                  Fetch Fear & Greed
+                </button>
+              </div>
+              {fng.length > 0 && (
+                <table className="mp-table" style={{ marginTop: '12px' }}>
+                  <thead><tr><th>Timestamp</th><th>Value (0–100)</th><th>Classification</th></tr></thead>
+                  <tbody>
+                    {fng.map((pt) => (
+                      <tr key={pt.timestamp_sec}>
+                        <td>{new Date(pt.timestamp_sec * 1000).toISOString().slice(0, 10)}</td>
+                        <td><strong>{pt.value}</strong></td>
+                        <td>{pt.classification}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {tab === 'backtest' && (
+            <div className="mp-card">
+              <div className="mp-badge mp-badge-sim" style={{ marginBottom: '12px' }}>{t.simulatedBanner}</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong>Walk-Forward Backtest Lab ({selectedInstrument.id.symbol} · {interval})</strong>
+                <button className="mp-btn mp-btn-primary" onClick={handleRunBacktest}>
+                  Run Walk-Forward Backtest
+                </button>
+              </div>
+              {backtest && (
+                <div style={{ marginTop: '12px' }}>
+                  <p className="mp-muted" style={{ fontSize: '12px' }}>{backtest.assumptions}</p>
+                  <table className="mp-table">
+                    <thead>
+                      <tr><th>Split</th><th>Return %</th><th>CAGR %</th><th>Sharpe</th><th>Sortino</th><th>Max DD %</th><th>Win Rate</th><th>Trades</th><th>Benchmark</th></tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        { label: 'In-Sample', m: backtest.in_sample },
+                        { label: 'Out-of-Sample', m: backtest.out_of_sample },
+                      ].map((row) => (
+                        <tr key={row.label}>
+                          <td><strong>{row.label}</strong></td>
+                          <td>{row.m.total_return_pct.toFixed(2)}%</td>
+                          <td>{row.m.cagr_pct.toFixed(2)}%</td>
+                          <td>{row.m.sharpe.toFixed(2)}</td>
+                          <td>{row.m.sortino.toFixed(2)}</td>
+                          <td className="mp-down">{row.m.max_drawdown_pct.toFixed(2)}%</td>
+                          <td>{row.m.win_rate_pct.toFixed(1)}%</td>
+                          <td>{row.m.trade_count}</td>
+                          <td>{row.m.benchmark_buy_hold_pct.toFixed(2)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'paper' && (
+            <div className="mp-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <span className="mp-badge mp-badge-sim">{t.simulatedBanner}</span>
+                <button
+                  className="mp-btn mp-btn-danger"
+                  onClick={async () => {
+                    const next = !(portfolio?.kill_switch_active ?? false);
+                    await api.paperKillSwitch(next);
+                    setPortfolio(await api.paperPortfolio());
+                  }}
+                >
+                  {t.killSwitch}: {portfolio?.kill_switch_active ? 'ACTIVE (Click to Reset)' : 'ARMED'}
+                </button>
+              </div>
+              {portfolio && (
+                <p>
+                  <strong>Cash:</strong> {portfolio.cash} {portfolio.currency} ·
+                  <strong> Equity:</strong> {portfolio.equity} {portfolio.currency} ·
+                  <strong> Realized PnL:</strong> {portfolio.realized_pnl}
+                </p>
+              )}
+              <form onSubmit={handleSubmitPaperOrder} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
+                <select className="mp-input" value={orderSide} onChange={(e) => setOrderSide(e.target.value as 'buy' | 'sell')}>
+                  <option value="buy">BUY (Simulated)</option>
+                  <option value="sell">SELL (Simulated)</option>
+                </select>
+                <input className="mp-input" value={orderQty} onChange={(e) => setOrderQty(e.target.value)} aria-label="Order quantity" />
+                <input className="mp-input" value={orderPrice} onChange={(e) => setOrderPrice(e.target.value)} aria-label="Next eligible price" />
+                <button type="submit" className="mp-btn mp-btn-primary">Submit Paper Order</button>
+              </form>
+            </div>
+          )}
+
+          {tab === 'ai' && (
+            <div className="mp-card">
+              <strong>Local AI Research Assistant (Advisory Only)</strong>
+              <p className="mp-muted" style={{ fontSize: '12px' }}>
+                {ollamaHealth?.guidance ?? 'Checking Ollama...'}
+              </p>
+              <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                <input className="mp-input" style={{ flex: 1 }} value={aiQuery} onChange={(e) => setAiQuery(e.target.value)} aria-label="Research query" />
+                <button className="mp-btn mp-btn-primary" onClick={handleExplainAi} disabled={loading}>
+                  {t.explainAction}
+                </button>
+              </div>
+              {explanation && (
+                <div style={{ marginTop: '14px', padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                  {explanation.abstain && (
+                    <div className="mp-badge mp-badge-amber" style={{ marginBottom: '8px' }}>ABSTAINED — Insufficient Evidence</div>
+                  )}
+                  <p>{explanation.thesis}</p>
+                  <div style={{ fontSize: '12px' }}>
+                    <strong>Citations:</strong> {explanation.evidence_ids.join(', ') || 'None'}
+                  </div>
+                  <div style={{ fontSize: '12px', marginTop: '4px' }}>
+                    <strong>Risks:</strong> {explanation.risks.join('; ')}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'settings' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="mp-card">
+                <strong>OS Credential Vault (No Keys Logged or Stored in SQLite)</strong>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+                  <select className="mp-input" value={vaultKeyName} onChange={(e) => setVaultKeyName(e.target.value)}>
+                    <option value="idx_licensed_api_key">idx_licensed_api_key</option>
+                    <option value="oanda_v20_api_key">oanda_v20_api_key</option>
+                    <option value="coingecko_api_key">coingecko_api_key</option>
+                  </select>
+                  <input
+                    type="password"
+                    className="mp-input"
+                    placeholder="Enter API token"
+                    value={vaultKeyVal}
+                    onChange={(e) => setVaultKeyVal(e.target.value)}
+                  />
+                  <button
+                    className="mp-btn mp-btn-primary"
+                    onClick={async () => {
+                      await api.setProviderCredential(vaultKeyName, vaultKeyVal);
+                      setVaultKeyVal('');
+                      setProviders(await api.providerStatuses());
+                      setStatusMsg(`Saved '${vaultKeyName}' to OS Credential Vault.`);
+                    }}
+                  >
+                    Save to Vault
+                  </button>
+                </div>
+              </div>
+
+              <div className="mp-card">
+                <strong>Encrypted Workspace Export (AES-256-GCM · Secrets Excluded)</strong>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                  <input
+                    type="password"
+                    className="mp-input"
+                    placeholder="Passphrase (>= 8 chars)"
+                    value={bundlePass}
+                    onChange={(e) => setBundlePass(e.target.value)}
+                  />
+                  <button
+                    className="mp-btn"
+                    onClick={async () => {
+                      const env = await api.exportEncryptedBundle(bundlePass);
+                      setExportedBundleJson(JSON.stringify(env, null, 2));
+                    }}
+                  >
+                    Generate Encrypted Bundle
+                  </button>
+                </div>
+                {exportedBundleJson && (
+                  <textarea readOnly rows={5} className="mp-input" style={{ width: '100%', marginTop: '8px' }} value={exportedBundleJson} />
+                )}
+              </div>
+
+              {diagnostics && (
+                <div className="mp-card">
+                  <strong>Diagnostics</strong>
+                  <p className="mp-muted">
+                    SQLite Migration v{diagnostics.migration_version} · Instruments: {diagnostics.instrument_count} ·
+                    Bus Deduped: {diagnostics.bus_deduped_events} · Ollama: {diagnostics.ollama_endpoint} ({diagnostics.ollama_model})
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+
+        <aside className="mp-inspector" aria-label={t.inspectorTitle}>
+          <strong>{t.inspectorTitle}</strong>
+          {signal ? (
+            <>
+              <span
+                className={`mp-badge ${
+                  signal.direction === 'buy'
+                    ? 'mp-badge-up'
+                    : signal.direction === 'sell'
+                    ? 'mp-badge-down'
+                    : 'mp-badge-amber'
+                }`}
+              >
+                {signal.direction.toUpperCase()} ({signal.score >= 0 ? '+' : ''}{signal.score}) · {signal.strategy_version}
+              </span>
+              <div style={{ padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '13px' }}>
+                <div><strong>Reason:</strong> {signal.reason}</div>
+                {signal.invalidation_price && (
+                  <div className="mp-down" style={{ marginTop: '4px' }}>
+                    Invalidation: {signal.invalidation_price}
+                  </div>
+                )}
+                {signal.evidence.map((ev) => (
+                  <div key={ev.evidence_id} style={{ marginTop: '6px', fontSize: '12px' }}>
+                    <code>{ev.evidence_id}</code>: {ev.explanation}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="mp-muted" style={{ fontSize: '13px' }}>
+              Fetch or import market bars to compute deterministic factor breakdown.
+            </div>
+          )}
+
+          <button className="mp-btn mp-btn-primary" onClick={handleExplainAi} disabled={loading}>
+            {t.explainAction}
+          </button>
+          <button className="mp-btn" onClick={handleExportMdReport}>
+            {t.exportReport}
+          </button>
+        </aside>
+      </div>
+
+      {showShortcuts && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard Shortcuts"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(17,24,39,0.45)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 50,
+          }}
+        >
+          <div className="mp-card" style={{ width: '360px' }}>
+            <strong>Keyboard Shortcuts</strong>
+            <ul style={{ fontSize: '13px', paddingLeft: '18px' }}>
+              <li><code>/</code> — Focus symbol search</li>
+              <li><code>?</code> — Toggle shortcuts modal</li>
+              <li><code>Tab</code> — Navigate controls with visible focus ring</li>
+            </ul>
+            <button className="mp-btn mp-btn-primary" onClick={() => setShowShortcuts(false)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,30 @@
+[package]
+name = "market-plus-desktop"
+version = "0.1.0"
+description = "Market Plus — Local-first multi-asset market intelligence & quantitative research workstation"
+authors = ["Adrian Syah Abidin"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+tracing = "0.1"
+market-plus-domain = { path = "../../../crates/domain" }
+market-plus-application = { path = "../../../crates/application" }
+market-plus-market-data = { path = "../../../crates/market-data" }
+market-plus-storage = { path = "../../../crates/storage" }
+market-plus-indicators = { path = "../../../crates/indicators" }
+market-plus-patterns = { path = "../../../crates/patterns" }
+market-plus-fundamentals = { path = "../../../crates/fundamentals" }
+market-plus-flow = { path = "../../../crates/flow" }
+market-plus-strategy = { path = "../../../crates/strategy" }
+market-plus-backtest = { path = "../../../crates/backtest" }
+market-plus-risk = { path = "../../../crates/risk" }
+market-plus-ml = { path = "../../../crates/ml" }
+market-plus-retrieval = { path = "../../../crates/retrieval" }
