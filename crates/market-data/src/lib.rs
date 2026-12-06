@@ -3380,6 +3380,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn binance_stream_validates_origin_and_uses_the_exchange_close_flag() {
+        let symbol = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let mut packet = serde_json::json!({
+            "e": "kline", "E": 1700000040000_i64, "s": "BTCUSDT",
+            "k": {
+                "s": "BTCUSDT", "i": "1m", "t": 1699999980000_i64, "T": 1700000039999_i64,
+                "o": "100", "h": "103", "l": "99", "c": "102", "v": "30.5", "x": false
+            }
+        });
+        let received_ts = 1700000040001;
+        let update = BinanceProvider::parse_stream_kline(
+            &symbol, Interval::M1, &packet.to_string(), received_ts,
+        ).unwrap();
+        assert_eq!(update.event_ts, 1700000040000);
+        assert_eq!(update.bar.received_ts, received_ts);
+        assert_eq!(update.bar.close, Decimal::from(102));
+        assert_eq!(update.bar.provider_id, "binance_public");
+        assert!(!update.bar.is_final);
+
+        packet["k"]["x"] = true.into();
+        let closed = BinanceProvider::parse_stream_kline(
+            &symbol, Interval::M1, &packet.to_string(), received_ts,
+        ).unwrap();
+        assert!(closed.bar.is_final);
+        assert!(BinanceProvider::parse_stream_kline(
+            &symbol, Interval::M5, &packet.to_string(), received_ts,
+        ).is_err());
+        packet["k"]["s"] = "ETHUSDT".into();
+        assert!(BinanceProvider::parse_stream_kline(
+            &symbol, Interval::M1, &packet.to_string(), received_ts,
+        ).is_err());
+    }
+
+    #[test]
     fn event_bus_deduplicates_event_ids() {
         let bus = EventBus::new(32);
         let id = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
