@@ -4,6 +4,7 @@
 
 use market_plus_backtest::{run_walk_forward_backtest, BacktestConfig, BacktestReport};
 use market_plus_domain::{
+    idx_calendar::{idx_session_status, IdxMarketStatus},
     AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval,
     MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder,
     ProviderEntitlement, ProviderStatus, SecretStore, Signal,
@@ -85,6 +86,7 @@ pub struct EquityResearchReport {
     pub symbol: String,
     pub instrument_key: String,
     pub as_of_date: String,
+    pub retrieved_ts: i64,
     pub bars_count: usize,
     pub latest_open: f64,
     pub latest_high: f64,
@@ -92,6 +94,8 @@ pub struct EquityResearchReport {
     pub latest_close: f64,
     pub latest_volume: f64,
     pub price_source: String,
+    pub idx_session_status: Option<IdxMarketStatus>,
+    pub corporate_actions_count: usize,
     pub fundamentals_period_end: String,
     pub fundamentals_source: String,
     pub shares_outstanding: Option<f64>,
@@ -237,12 +241,30 @@ impl MarketPlusEngine {
                 active: true,
             },
             Instrument {
+                id: InstrumentId::new("FX_REF", "EURUSD", AssetClass::Fx, "USD")?,
+                name: "Euro / US Dollar".into(),
+                tick_size: Decimal::new(1, 4),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("Major FX".into()),
+                active: true,
+            },
+            Instrument {
                 id: InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR")?,
                 name: "Bank Central Asia Tbk".into(),
                 tick_size: Decimal::from(25),
                 lot_size: Decimal::from(100),
                 timezone: "Asia/Jakarta".into(),
                 sector: Some("Banking".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("IDX", "TLKM", AssetClass::Equity, "IDR")?,
+                name: "Telkom Indonesia (Persero) Tbk".into(),
+                tick_size: Decimal::from(10),
+                lot_size: Decimal::from(100),
+                timezone: "Asia/Jakarta".into(),
+                sector: Some("Telecommunications".into()),
                 active: true,
             },
             Instrument {
@@ -1011,6 +1033,20 @@ impl MarketPlusEngine {
         Ok(events)
     }
 
+    pub fn idx_market_status(&self) -> IdxMarketStatus {
+        idx_session_status(chrono::Utc::now().timestamp_millis())
+    }
+
+    pub fn query_index_constituents(
+        &self,
+        index_id: &str,
+        as_of_ts: Option<i64>,
+    ) -> Result<Vec<InstrumentId>, MarketError> {
+        let ts = as_of_ts.unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+        self.store
+            .query_index_constituents_as_of(&index_id.to_uppercase(), ts)
+    }
+
     pub async fn analyze_equity_live(
         &self,
         instrument_id: &InstrumentId,
@@ -1020,11 +1056,21 @@ impl MarketPlusEngine {
         } else {
             instrument_id.symbol.clone()
         };
-        let bars = self
+        let (bars, actions) = self
             .yahoo
-            .fetch_chart(instrument_id, &y_sym, Interval::D1, "2y")
+            .fetch_chart_with_events(instrument_id, &y_sym, Interval::D1, "2y")
             .await?;
         self.store.upsert_bars(&bars)?;
+        for ca in &actions {
+            let _ = self.store.insert_corporate_action(ca);
+        }
+        let stored_cas = self
+            .store
+            .query_corporate_actions(instrument_id)
+            .map(|v| v.len())
+            .unwrap_or(actions.len());
+        let retrieved_ts = chrono::Utc::now().timestamp_millis();
+        let idx_session = (instrument_id.venue == "IDX").then(|| idx_session_status(retrieved_ts));
 
         let (filing, facts, shares_outstanding) = self
             .yahoo
@@ -1084,6 +1130,7 @@ impl MarketPlusEngine {
             symbol: instrument_id.symbol.clone(),
             instrument_key: instrument_id.canonical_key(),
             as_of_date,
+            retrieved_ts,
             bars_count: bars.len(),
             latest_open,
             latest_high,
@@ -1091,6 +1138,8 @@ impl MarketPlusEngine {
             latest_close,
             latest_volume,
             price_source: format!("Yahoo Finance Public Chart ({y_sym})"),
+            idx_session_status: idx_session,
+            corporate_actions_count: stored_cas,
             fundamentals_period_end: filing.period_end,
             fundamentals_source: filing.source_url,
             shares_outstanding,

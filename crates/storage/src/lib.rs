@@ -590,6 +590,48 @@ impl SqliteResearchStore {
         Ok(())
     }
 
+    pub fn query_corporate_actions(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<Vec<CorporateAction>, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, action_type, effective_ts, available_ts, ratio, cash_amount, source
+                 FROM corporate_action
+                 WHERE instrument_id = ?1
+                 ORDER BY effective_ts DESC",
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut rows = stmt
+            .query(params![instrument_id.canonical_key()])
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut out = Vec::new();
+        while let Some(r) = rows
+            .next()
+            .map_err(|e| MarketError::Internal(e.to_string()))?
+        {
+            out.push(CorporateAction {
+                id: r.get(0).map_err(|e| MarketError::Internal(e.to_string()))?,
+                instrument_id: instrument_id.clone(),
+                action_type: r.get(1).map_err(|e| MarketError::Internal(e.to_string()))?,
+                effective_ts: r.get(2).map_err(|e| MarketError::Internal(e.to_string()))?,
+                available_ts: r.get(3).map_err(|e| MarketError::Internal(e.to_string()))?,
+                ratio: Decimal::from_str(&r.get::<_, String>(4).unwrap_or_else(|_| "1".into()))
+                    .unwrap_or(Decimal::ONE),
+                cash_amount: Decimal::from_str(
+                    &r.get::<_, String>(5).unwrap_or_else(|_| "0".into()),
+                )
+                .unwrap_or(Decimal::ZERO),
+                source: r.get(6).map_err(|e| MarketError::Internal(e.to_string()))?,
+            });
+        }
+        Ok(out)
+    }
+
     pub fn upsert_index_membership(&self, m: &IndexMembership) -> Result<(), MarketError> {
         let conn = self
             .conn

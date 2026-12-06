@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use thiserror::Error;
 
+pub mod idx_calendar;
+
 /// Asset class supported across desktop and mobile research workstations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -3,10 +3,10 @@
 
 use async_trait::async_trait;
 use market_plus_domain::{
-    sha256_hex, AssetClass, Bar, BookLevel, BrokerFlowRecord, EventEnvelope, Filing, FinancialFact,
-    IndexMembership, Instrument, InstrumentId, Interval, InvestorType, MarketDataProvider,
-    MarketError, MarketEvent, NewsDocument, OrderBookDelta, OrderBookSnapshot, ProviderEntitlement,
-    ProviderStatus, SecretStore, VolumeKind,
+    sha256_hex, AssetClass, Bar, BookLevel, BrokerFlowRecord, CorporateAction, EventEnvelope,
+    Filing, FinancialFact, IndexMembership, Instrument, InstrumentId, Interval, InvestorType,
+    MarketDataProvider, MarketError, MarketEvent, NewsDocument, OrderBookDelta, OrderBookSnapshot,
+    ProviderEntitlement, ProviderStatus, SecretStore, VolumeKind,
 };
 use reqwest::Client;
 use rust_decimal::Decimal;
@@ -1898,13 +1898,82 @@ impl YahooPublicProvider {
         Ok(bars)
     }
 
-    pub async fn fetch_chart(
+    pub fn parse_chart_events_json(
+        instrument: &InstrumentId,
+        yahoo_symbol: &str,
+        json_text: &str,
+        received_ts: i64,
+    ) -> Vec<CorporateAction> {
+        let Ok(root) = serde_json::from_str::<serde_json::Value>(json_text) else {
+            return Vec::new();
+        };
+        let Some(events) = root.pointer("/chart/result/0/events") else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        if let Some(divs) = events.get("dividends").and_then(|d| d.as_object()) {
+            for (ts_key, entry) in divs {
+                let sec = entry
+                    .get("date")
+                    .and_then(|x| x.as_i64())
+                    .or_else(|| ts_key.parse::<i64>().ok())
+                    .unwrap_or(0);
+                let amt = entry
+                    .get("amount")
+                    .and_then(|x| x.as_f64())
+                    .and_then(Decimal::from_f64_retain)
+                    .unwrap_or(Decimal::ZERO);
+                if sec > 0 && amt > Decimal::ZERO {
+                    let eff = sec * 1000;
+                    out.push(CorporateAction {
+                        id: format!("yf-div-{}-{sec}", instrument.symbol.to_lowercase()),
+                        instrument_id: instrument.clone(),
+                        action_type: "dividend".into(),
+                        effective_ts: eff,
+                        available_ts: eff.min(received_ts),
+                        ratio: Decimal::ONE,
+                        cash_amount: amt,
+                        source: format!("yahoo_chart_events:{yahoo_symbol}"),
+                    });
+                }
+            }
+        }
+        if let Some(splits) = events.get("splits").and_then(|s| s.as_object()) {
+            for (ts_key, entry) in splits {
+                let sec = entry
+                    .get("date")
+                    .and_then(|x| x.as_i64())
+                    .or_else(|| ts_key.parse::<i64>().ok())
+                    .unwrap_or(0);
+                let num = entry.get("numerator").and_then(|x| x.as_f64()).unwrap_or(1.0);
+                let den = entry.get("denominator").and_then(|x| x.as_f64()).unwrap_or(1.0);
+                if sec > 0 && den > 0.0 && num > 0.0 {
+                    let eff = sec * 1000;
+                    let ratio = Decimal::from_f64_retain(num / den).unwrap_or(Decimal::ONE);
+                    out.push(CorporateAction {
+                        id: format!("yf-split-{}-{sec}", instrument.symbol.to_lowercase()),
+                        instrument_id: instrument.clone(),
+                        action_type: "split".into(),
+                        effective_ts: eff,
+                        available_ts: eff.min(received_ts),
+                        ratio,
+                        cash_amount: Decimal::ZERO,
+                        source: format!("yahoo_chart_events:{yahoo_symbol}"),
+                    });
+                }
+            }
+        }
+        out.sort_by_key(|c| c.effective_ts);
+        out
+    }
+
+    pub async fn fetch_chart_with_events(
         &self,
         instrument: &InstrumentId,
         yahoo_symbol: &str,
         interval: Interval,
         range: &str,
-    ) -> Result<Vec<Bar>, MarketError> {
+    ) -> Result<(Vec<Bar>, Vec<CorporateAction>), MarketError> {
         let iv_str = match interval {
             Interval::M1 => "1m",
             Interval::M5 => "5m",
@@ -1916,13 +1985,20 @@ impl YahooPublicProvider {
             Interval::H4 => "60m",
         };
         let url = format!(
-            "{}/v8/finance/chart/{}?interval={}&range={}",
+            "{}/v8/finance/chart/{}?interval={}&range={}&events=div,split",
             self.base_url, yahoo_symbol, iv_str, range
         );
         let t0 = std::time::Instant::now();
-        let resp = send_get_with_retry(&self.client, &url)
-            .await
-            .map_err(|e| MarketError::Offline(format!("Yahoo chart error: {e}")))?;
+        let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
+            let msg = format!("Yahoo chart error: {e}");
+            if let Ok(mut st) = self.last_status.lock() {
+                st.healthy = false;
+                st.last_latency_ms = Some(t0.elapsed().as_millis() as u64);
+                st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+                st.last_error = Some(msg.clone());
+            }
+            MarketError::Offline(msg)
+        })?;
         let status = resp.status();
         let body = resp
             .text()
@@ -1942,12 +2018,23 @@ impl YahooPublicProvider {
         if !status.is_success() {
             return Err(MarketError::Internal(format!("Yahoo HTTP {status}")));
         }
-        Self::parse_chart_json(
-            instrument,
-            interval,
-            &body,
-            chrono::Utc::now().timestamp_millis(),
-        )
+        let now = chrono::Utc::now().timestamp_millis();
+        let bars = Self::parse_chart_json(instrument, interval, &body, now)?;
+        let actions = Self::parse_chart_events_json(instrument, yahoo_symbol, &body, now);
+        Ok((bars, actions))
+    }
+
+    pub async fn fetch_chart(
+        &self,
+        instrument: &InstrumentId,
+        yahoo_symbol: &str,
+        interval: Interval,
+        range: &str,
+    ) -> Result<Vec<Bar>, MarketError> {
+        let (bars, _) = self
+            .fetch_chart_with_events(instrument, yahoo_symbol, interval, range)
+            .await?;
+        Ok(bars)
     }
 
     pub fn parse_fundamentals_timeseries_json(
@@ -1964,7 +2051,7 @@ impl YahooPublicProvider {
             .and_then(|v| v.as_array())
             .ok_or_else(|| MarketError::InvalidInput("Missing timeseries result array".into()))?;
 
-        let mut period_end = String::from("2025-12-31");
+        let mut period_end: Option<String> = None;
         let mut shares_outstanding: Option<f64> = None;
         let mut facts = Vec::new();
         let mut q3_notes = Vec::new();
@@ -1979,11 +2066,14 @@ impl YahooPublicProvider {
             let Some(latest) = arr.last() else {
                 continue;
             };
-            let as_of = latest
+            let Some(as_of) = latest
                 .get("asOfDate")
                 .and_then(|v| v.as_str())
-                .unwrap_or("2025-12-31")
-                .to_string();
+                .filter(|s| s.len() >= 10)
+                .map(str::to_string)
+            else {
+                continue;
+            };
             let raw = latest
                 .pointer("/reportedValue/raw")
                 .and_then(|v| v.as_f64());
@@ -2009,9 +2099,9 @@ impl YahooPublicProvider {
                 "annualOperatingCashFlow" => "operating_cash_flow",
                 _ => continue,
             };
-            period_end = as_of.clone();
+            period_end = Some(as_of.clone());
             facts.push(FinancialFact {
-                filing_id: format!("yf-{}-{}", instrument.symbol.to_lowercase(), period_end),
+                filing_id: format!("yf-{}-{}", instrument.symbol.to_lowercase(), as_of),
                 concept: concept.into(),
                 dimension: "default".into(),
                 period_start: if concept.contains("total_") {
@@ -2028,6 +2118,12 @@ impl YahooPublicProvider {
             });
         }
 
+        let resolved_period_end = period_end
+            .or_else(|| q3_notes.first().map(|(_, d, _)| d.clone()))
+            .ok_or_else(|| {
+                MarketError::InvalidInput("No valid asOfDate in Yahoo fundamentals response".into())
+            })?;
+
         for (qtype, qdate, qval) in q3_notes {
             let concept = if qtype == "quarterlyTotalRevenue" {
                 "quarterly_revenue"
@@ -2035,7 +2131,11 @@ impl YahooPublicProvider {
                 "quarterly_net_income"
             };
             facts.push(FinancialFact {
-                filing_id: format!("yf-{}-{}", instrument.symbol.to_lowercase(), period_end),
+                filing_id: format!(
+                    "yf-{}-{}",
+                    instrument.symbol.to_lowercase(),
+                    resolved_period_end
+                ),
                 concept: concept.into(),
                 dimension: "quarterly".into(),
                 period_start: qdate.clone(),
@@ -2054,10 +2154,10 @@ impl YahooPublicProvider {
             ));
         }
 
-        let published_ts = chrono::NaiveDate::parse_from_str(&period_end, "%Y-%m-%d")
+        // Use exact reported period_end UTC date capped at received_ts (never fabricate +60d offset).
+        let published_ts = chrono::NaiveDate::parse_from_str(&resolved_period_end, "%Y-%m-%d")
             .map(|d| {
-                (d + chrono::Duration::days(60))
-                    .and_hms_opt(9, 0, 0)
+                d.and_hms_opt(0, 0, 0)
                     .unwrap()
                     .and_utc()
                     .timestamp_millis()
@@ -2066,9 +2166,13 @@ impl YahooPublicProvider {
             .min(received_ts);
 
         let filing = Filing {
-            id: format!("yf-{}-{}", instrument.symbol.to_lowercase(), period_end),
+            id: format!(
+                "yf-{}-{}",
+                instrument.symbol.to_lowercase(),
+                resolved_period_end
+            ),
             instrument_id: instrument.clone(),
-            period_end,
+            period_end: resolved_period_end,
             published_ts,
             received_ts,
             revision: 1,
@@ -2594,6 +2698,22 @@ mod tests {
         assert!(partial_snap.latest_oi.is_none());
         assert!(partial_snap.funding_rate_pct.is_none());
         assert!(partial_snap.lsr_account.is_none());
+
+        let ev_json = r#"{"chart":{"result":[{"events":{"dividends":{"1790000000":{"amount":50.0,"date":1790000000}},"splits":{"1780000000":{"date":1780000000,"numerator":5,"denominator":1}}}}]}}"#;
+        let cas = YahooPublicProvider::parse_chart_events_json(&bbca, "BBCA.JK", ev_json, 1_796_600_000_000);
+        assert_eq!(cas.len(), 2);
+        assert_eq!(cas[0].action_type, "split");
+        assert_eq!(cas[1].action_type, "dividend");
+        assert_eq!(cas[1].cash_amount, Decimal::from(50));
+
+        let no_date_fund = r#"{"timeseries":{"result":[{"meta":{"type":["annualTotalRevenue"]},"annualTotalRevenue":[{"reportedValue":{"raw":100.0}}]}]}}"#;
+        assert!(YahooPublicProvider::parse_fundamentals_timeseries_json(
+            &bbca,
+            "BBCA.JK",
+            no_date_fund,
+            1_796_600_000_000
+        )
+        .is_err());
     }
 
     #[test]
