@@ -11,6 +11,7 @@ use market_plus_domain::{
 };
 use market_plus_flow::{BrokerFlowSummary, CryptoMicrostructureAnalysis};
 use market_plus_fundamentals::{DcfInputs, DcfValuation};
+use market_plus_indicators::FibonacciLevels;
 use market_plus_market_data::{FearGreedPoint, OsSecretStore};
 use market_plus_ml::ModelCard;
 use market_plus_patterns::{DetectedPattern, ScreenerRow, SupportResistanceCluster};
@@ -151,6 +152,20 @@ fn detect_patterns(
     let iid = InstrumentId::parse_canonical(&instrument_key)?;
     let iv = parse_interval(&interval)?;
     engine.detect_patterns(&iid, iv, 500).map_err(Into::into)
+}
+
+#[tauri::command]
+fn fibonacci_levels(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    interval: String,
+    lookback: Option<usize>,
+) -> CmdResult<Option<FibonacciLevels>> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let iv = parse_interval(&interval)?;
+    engine
+        .fibonacci_levels(&iid, iv, lookback.unwrap_or(120))
+        .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -517,6 +532,7 @@ pub fn run() {
             calculate_indicators,
             eval_custom_indicator,
             detect_patterns,
+            fibonacci_levels,
             screen_instruments,
             save_drawing,
             list_drawings,

@@ -83,6 +83,68 @@ pub struct VolumeProfileBin {
     pub volume: f64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FibonacciLevels {
+    pub swing_high: f64,
+    pub swing_low: f64,
+    pub is_uptrend: bool,
+    pub level_0: f64,
+    pub level_236: f64,
+    pub level_382: f64,
+    pub level_500: f64,
+    pub level_618: f64,
+    pub level_786: f64,
+    pub level_1000: f64,
+}
+
+/// Computes standard Fibonacci retracement ratios across the trailing `lookback` closed bars.
+pub fn fibonacci_retracements(bars: &[Bar], lookback: usize) -> Option<FibonacciLevels> {
+    if bars.is_empty() || lookback == 0 {
+        return None;
+    }
+    let slice = &bars[bars.len().saturating_sub(lookback)..];
+    let mut hi = f64::NEG_INFINITY;
+    let mut lo = f64::INFINITY;
+    let mut hi_idx = 0usize;
+    let mut lo_idx = 0usize;
+    for (idx, b) in slice.iter().enumerate() {
+        let bh = b.high.to_f64().unwrap_or(0.0);
+        let bl = b.low.to_f64().unwrap_or(0.0);
+        if bh >= hi {
+            hi = bh;
+            hi_idx = idx;
+        }
+        if bl <= lo {
+            lo = bl;
+            lo_idx = idx;
+        }
+    }
+    if !hi.is_finite() || !lo.is_finite() || hi <= lo {
+        return None;
+    }
+    let span = hi - lo;
+    let is_uptrend = lo_idx <= hi_idx;
+    let level_for = |ratio: f64| {
+        if is_uptrend {
+            hi - span * ratio
+        } else {
+            lo + span * ratio
+        }
+    };
+    Some(FibonacciLevels {
+        swing_high: hi,
+        swing_low: lo,
+        is_uptrend,
+        level_0: level_for(0.0),
+        level_236: level_for(0.236),
+        level_382: level_for(0.382),
+        level_500: level_for(0.500),
+        level_618: level_for(0.618),
+        level_786: level_for(0.786),
+        level_1000: level_for(1.0),
+    })
+}
+
 pub fn closes(bars: &[Bar]) -> Vec<f64> {
     bars.iter()
         .map(|b| b.close.to_f64().unwrap_or(0.0))
@@ -1108,6 +1170,7 @@ where
 pub fn compute_bundle(bars: &[Bar]) -> Result<BTreeMap<String, Vec<Option<f64>>>, MarketError> {
     let cs = closes(bars);
     let mut map = BTreeMap::new();
+    map.insert("sma7".into(), sma(&cs, 7)?);
     map.insert("sma20".into(), sma(&cs, 20)?);
     map.insert("sma30".into(), sma(&cs, 30)?);
     map.insert("sma45".into(), sma(&cs, 45)?);
@@ -1132,6 +1195,12 @@ pub fn compute_bundle(bars: &[Bar]) -> Result<BTreeMap<String, Vec<Option<f64>>>
     map.insert("atr14".into(), atr(bars, 14)?);
     map.insert("vwap".into(), session_vwap(bars));
     map.insert("obv".into(), obv(bars));
+    map.insert(
+        "volume".into(),
+        bars.iter()
+            .map(|b| Some(b.volume.to_f64().unwrap_or(0.0)))
+            .collect(),
+    );
     map.insert("adx14".into(), adx(bars, 14)?);
     Ok(map)
 }
@@ -1249,5 +1318,22 @@ mod tests {
         let expected_wp = (110.0 + 90.0 + 2.0 * 105.0) / 4.0;
         assert!((wp.pivot - expected_wp).abs() < 1e-9);
         assert!((wp.r1 - (2.0 * expected_wp - 90.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn bundle_includes_ma7_ma30_ma50_volume_and_fibonacci_retracements() {
+        let prices: Vec<f64> = (0..60).map(|i| 100.0 + i as f64 * 2.0).collect();
+        let bars = mk_bars(&prices);
+        let bundle = compute_bundle(&bars).unwrap();
+        assert!(bundle["sma7"][59].is_some());
+        assert!(bundle["sma30"][59].is_some());
+        assert!(bundle["sma50"][59].is_some());
+        assert!(bundle["macd"][59].is_some());
+        assert!(bundle["bb_upper"][59].unwrap() > bundle["bb_lower"][59].unwrap());
+        assert!(bundle["volume"][59].is_some());
+        let fib = fibonacci_retracements(&bars, 60).unwrap();
+        assert!(fib.is_uptrend);
+        assert!(fib.level_236 > fib.level_382 && fib.level_382 > fib.level_500);
+        assert!(fib.level_500 > fib.level_618 && fib.level_618 > fib.level_786);
     }
 }

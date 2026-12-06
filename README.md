@@ -12,14 +12,14 @@
 
 ## Download Market Plus
 
-> **Release Status (`v1.1.0` Live Market Intelligence Release Candidate):**
-> Verified `v1.1.0` installers and live multi-asset acceptance outputs have been built and checksummed locally under `dist/release/` (see [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)). Remote GitHub release publication awaits owner GitHub authentication (`gh auth refresh -h github.com`) and optional Windows Authenticode signing.
+> **Release Status (`v1.2.0` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
+> Verified `v1.2.0` installers, full causal indicators (`MA7`/`MA30`/`MA50`/`MACD`/`Bollinger`/`Volume`/`Fibonacci`), structural/harmonic/Elliott/Wolfe Wave `BUY`/`SELL` Point-5 signals, and live multi-asset acceptance outputs have been built, verified, and published cleanly (see [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.1.0-windows-x64-setup.exe` (NSIS, 4.06 MiB / `4,257,940` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `3ae8a2e9fd86ad2c41ee5f2fbcc758edb241349d010677d99b021d1b40c4160f` |
-| **Android** | `MarketPlus-v1.1.0-android-arm64.apk` (24.30 MiB / `25,477,288` bytes, `versionCode 110`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `b6f90fb936d277fa15a8082f12d3ff69d1067e91d7b1100afd15cbd034d8f14c` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `a7f679afa65d79ad1749302ade124de70d98028f2355046ea62effc9992bb85f`) |
+| **Windows** | `MarketPlus-v1.2.0-windows-x64-setup.exe` (NSIS, 4.07 MiB / `4,267,633` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `4ec2611048340bdef284fcfb91b3e0a024079cca180f35d369f83e61abe2c6be` |
+| **Android** | `MarketPlus-v1.2.0-android-arm64.apk` (24.37 MiB / `25,559,208` bytes, `versionCode 120`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `3824abcc8d2588668e91706ea32ad8322f794607e27417fae701ce482316f718` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `799c8f245e84f1721879a71e52b4f6b435f61a107fa51dac8799f33201dbcd58`) |
 
 ---
 
@@ -52,10 +52,10 @@ Actual runtime captures from the built desktop UI bundle (`tests/e2e/desktop-ui.
 | ![Android Markets](docs/screenshots/android/android-markets.png) | ![Android Chart](docs/screenshots/android/android-chart.png) | ![Android Research](docs/screenshots/android/android-research.png) | ![Android Portfolio](docs/screenshots/android/android-portfolio.png) |
 | **Markets** — Rust SQLite watchlist | **Touch Chart** — 120 live BTCUSDT bars | **Research** — Deterministic signal + RAM check | **Portfolio** — `SIMULATED` ledger & Kill Switch |
 
-| Android Live BBCA | Android Live LTCUSDT Flow | Android Live BNBUSDT Flow | Android Live USD/JPY M5 |
-|---|---|---|---|
-| ![Android Live BBCA](docs/screenshots/android/live-bbca.png) | ![Android Live LTCUSDT](docs/screenshots/android/live-ltc.png) | ![Android Live BNBUSDT](docs/screenshots/android/live-bnb.png) | ![Android Live USDJPY M5](docs/screenshots/android/live-usdjpy.png) |
-| **IDX BBCA Live** — 476 bars (`2026-12-04`), fundamentals & tick targets | **LTCUSDT Live Flow** — CVD, Gate.io OI, Accumulation/Distribution zones | **BNBUSDT Live Flow** — L2 imbalance, Wyckoff phase, setup | **USD/JPY M5 Live** — 1,416 M5 bars, pip targets & causal replay |
+| Android Live BBCA | Android Live LTCUSDT Flow | Android Live BNBUSDT Flow | Android Live USD/JPY M5 | Android Live Chart Overlay |
+|---|---|---|---|---|
+| ![Android Live BBCA](docs/screenshots/android/live-bbca.png) | ![Android Live LTCUSDT](docs/screenshots/android/live-ltc.png) | ![Android Live BNBUSDT](docs/screenshots/android/live-bnb.png) | ![Android Live USDJPY M5](docs/screenshots/android/live-usdjpy.png) | ![Android Live Chart](docs/screenshots/android/live-chart.png) |
+| **IDX BBCA Live** — 476 bars (`2026-12-04`), fundamentals & tick targets | **LTCUSDT Live Flow** — CVD, Gate.io OI, Accumulation/Distribution zones | **BNBUSDT Live Flow** — L2 imbalance, Wyckoff phase, setup | **USD/JPY M5 Live** — 1,416 M5 bars, pip targets & causal replay | **Live Chart Overlay** — MA7/30/50 + green BUY / red SELL Wolfe P5 triangles |
 
 > Editable FigCraft wireframes and high-fidelity design frames are archived separately under [`design/figcraft/`](design/figcraft/) and [`design/exports/`](design/exports/). See [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md) for full real-data acceptance outputs.
 

@@ -2,6 +2,16 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [1.2.0] - 2026-12-06 (Full Pattern Recognition, Fibonacci, Wolfe Wave Signals & Public Release)
+### Added
+- **Indicators & Fibonacci (`crates/indicators`)**: Added `"sma7"` (`MA7`) and `"volume"` to `compute_bundle`, plus `FibonacciLevels` / `fibonacci_retracements` (`0%`–`100%` ratios across lookback closed bars).
+- **Zero-Repainting Reversal, Continuation, Harmonic, Elliott & Wolfe Wave Engine (`crates/patterns`)**:
+  - Added causal structural detection for **Reversals** (`Head and Shoulders`, `Inverse Head and Shoulders`, `Double Top/Bottom`), **Continuations** (`Bull/Bear Flag`, `Bullish/Bearish Pennant`, `Ascending/Descending Triangle`), **Harmonics** (`Gartley`, `Butterfly`, `Bat`, `Crab`), **Elliott Wave Impulse** (`0–5` bullish/bearish), and **Wolfe Wave Point-5** (`BUY` / `SELL` signal markers & EPA targets), verified non-repainting across all prefixes.
+- **Desktop & Android Chart Visualization (`apps/desktop`, `crates/ffi`, `apps/mobile`)**:
+  - Added `fibonacci_levels` Tauri IPC command and `calculate_indicators_json` / `detect_patterns_json` / `fibonacci_levels_json` FFI bindings.
+  - Plotted **MA7 / MA30 / MA50**, **Bollinger Bands**, **Fibonacci** dashed retracements, and **green BUY / red SELL triangles at Wolfe Wave Point 5** via Lightweight Charts `createSeriesMarkers` on Desktop and native Canvas `Path` triangles on Android Compose, plus active-card-first Research tab ordering.
+- **Release & DevSecOps Ship**: Verified `38/38` Rust workspace tests (`0` clippy warnings, `cargo fmt --check` clean), full secret & Git history scan (`0` exposed tokens/keys), signed `v1.2.0` APK (`RRCN3008VYE` `ADB_FATAL_COUNT=0`), Windows NSIS EXE, and published `https://github.com/Adrian463588/market-plus`.
+
 ## [1.1.0] - 2026-12-06 (Live Multi-Asset Market Intelligence)
 ### Added
 - **Live Market Providers (`crates/market-data`)**: Added `YahooPublicProvider` (public IDX `.JK` & intraday FX `=X` charts plus `fundamentals-timeseries` financial statement ingestion), `BinanceProvider::fetch_agg_trades` (real executed aggressor trades), and `GateDerivativesProvider` (Gate.io USDT-M perpetual Open Interest, OI Delta, Funding Rate, and Long/Short Ratios), with unified TLS CA bundle support (`SSL_CERT_FILE`).

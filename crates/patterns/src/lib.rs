@@ -25,6 +25,14 @@ pub struct DetectedPattern {
     pub tolerance_pct: f64,
     pub rule_explanation: String,
     pub causal: bool,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub marker_index: Option<usize>,
+    #[serde(default)]
+    pub signal_marker: Option<String>,
+    #[serde(default)]
+    pub target_price: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -118,7 +126,394 @@ pub fn cluster_support_resistance(
     clusters
 }
 
-/// Causal candlestick + structural chart patterns evaluated bar-by-bar using only `bars[0..=i]`.
+#[allow(clippy::too_many_arguments)]
+fn make_pattern(
+    name: impl Into<String>,
+    category: impl Into<String>,
+    bias: PatternBias,
+    detected_at_index: usize,
+    confirmed_ts: i64,
+    invalidation_price: f64,
+    tolerance_pct: f64,
+    rule_explanation: impl Into<String>,
+) -> DetectedPattern {
+    DetectedPattern {
+        name: name.into(),
+        bias,
+        detected_at_index,
+        confirmed_ts,
+        invalidation_price,
+        tolerance_pct,
+        rule_explanation: rule_explanation.into(),
+        causal: true,
+        category: category.into(),
+        marker_index: None,
+        signal_marker: None,
+        target_price: None,
+    }
+}
+
+fn check_structural_suffix(
+    alt: &[SwingPivot],
+    conf_idx: usize,
+    conf_ts: i64,
+    bars: &[Bar],
+    out: &mut Vec<DetectedPattern>,
+) {
+    let m = alt.len();
+    // 4-pivot alternating windows: Triangles & Pennants (handles ending on high or low)
+    if m >= 4 {
+        let q = &alt[(m - 4)..];
+        let (q0, q1, q2, q3) = (&q[0], &q[1], &q[2], &q[3]);
+        if q3.index.saturating_sub(q0.index) <= 65 {
+            let (h1, h2, l1, l2) = if q0.is_high {
+                (q0.price, q2.price, q1.price, q3.price)
+            } else {
+                (q1.price, q3.price, q0.price, q2.price)
+            };
+            let hi_diff = (h2 - h1).abs() / h1.max(1e-9);
+            let lo_diff = (l2 - l1).abs() / l1.max(1e-9);
+            let prior_close = bars[q0.index.saturating_sub(6)]
+                .close
+                .to_f64()
+                .unwrap_or(q0.price);
+            if hi_diff <= 0.015 && l2 > l1 * 1.005 {
+                let mut pat = make_pattern(
+                    "Ascending Triangle",
+                    "continuation",
+                    PatternBias::Bullish,
+                    conf_idx,
+                    conf_ts,
+                    l2 * 0.99,
+                    0.015,
+                    "Flat upper resistance with rising swing lows",
+                );
+                pat.target_price = Some(h2 + (h1 - l1).max(0.0));
+                out.push(pat);
+            } else if lo_diff <= 0.015 && h2 < h1 * 0.995 {
+                let mut pat = make_pattern(
+                    "Descending Triangle",
+                    "continuation",
+                    PatternBias::Bearish,
+                    conf_idx,
+                    conf_ts,
+                    h2 * 1.01,
+                    0.015,
+                    "Flat lower support with falling swing highs",
+                );
+                pat.target_price = Some((l2 - (h1 - l1).max(0.0)).max(0.0));
+                out.push(pat);
+            } else if h2 < h1 * 0.995 && l2 > l1 * 1.005 {
+                if q0.price > prior_close * 1.03 {
+                    out.push(make_pattern(
+                        "Bullish Pennant",
+                        "continuation",
+                        PatternBias::Bullish,
+                        conf_idx,
+                        conf_ts,
+                        l2 * 0.99,
+                        0.03,
+                        "Converging pennant consolidation following bullish leg",
+                    ));
+                } else if q0.price < prior_close * 0.97 {
+                    out.push(make_pattern(
+                        "Bearish Pennant",
+                        "continuation",
+                        PatternBias::Bearish,
+                        conf_idx,
+                        conf_ts,
+                        h2 * 1.01,
+                        0.03,
+                        "Converging pennant consolidation following bearish leg",
+                    ));
+                }
+            }
+        }
+    }
+
+    // 5-pivot alternating windows: H&S, Inv H&S, Harmonics (XABCD), Wolfe Wave (1-5)
+    if m >= 5 {
+        let p = &alt[(m - 5)..];
+        let (p0, p1, p2, p3, p4) = (&p[0], &p[1], &p[2], &p[3], &p[4]);
+        let same_side_tol = 0.04;
+
+        // 1. Head & Shoulders (H-L-H-L-H) and Inverse Head & Shoulders (L-H-L-H-L)
+        if p0.is_high && !p1.is_high && p2.is_high && !p3.is_high && p4.is_high {
+            let shoulder_diff = (p0.price - p4.price).abs() / p0.price.max(1e-9);
+            if p2.price > p0.price * 1.01
+                && p2.price > p4.price * 1.01
+                && shoulder_diff <= same_side_tol
+            {
+                let neckline = (p1.price + p3.price) * 0.5;
+                let mut pat = make_pattern(
+                    "Head and Shoulders",
+                    "reversal",
+                    PatternBias::Bearish,
+                    conf_idx,
+                    conf_ts,
+                    p4.price * 1.005,
+                    same_side_tol,
+                    format!(
+                        "Head {:.2} above symmetric shoulders ({:.2} / {:.2}), neckline {:.2}",
+                        p2.price, p0.price, p4.price, neckline
+                    ),
+                );
+                pat.target_price = Some((neckline - (p2.price - neckline)).max(0.0));
+                out.push(pat);
+            }
+        } else if !p0.is_high && p1.is_high && !p2.is_high && p3.is_high && !p4.is_high {
+            let shoulder_diff = (p0.price - p4.price).abs() / p0.price.max(1e-9);
+            if p2.price < p0.price * 0.99
+                && p2.price < p4.price * 0.99
+                && shoulder_diff <= same_side_tol
+            {
+                let neckline = (p1.price + p3.price) * 0.5;
+                let mut pat = make_pattern(
+                    "Inverse Head and Shoulders",
+                    "reversal",
+                    PatternBias::Bullish,
+                    conf_idx,
+                    conf_ts,
+                    p4.price * 0.995,
+                    same_side_tol,
+                    format!(
+                        "Head {:.2} below symmetric shoulders ({:.2} / {:.2}), neckline {:.2}",
+                        p2.price, p0.price, p4.price, neckline
+                    ),
+                );
+                pat.target_price = Some(neckline + (neckline - p2.price));
+                out.push(pat);
+            }
+        }
+
+        // 3. Harmonics (X-A-B-C-D: Gartley, Butterfly, Bat, Crab)
+        let is_bull_xabcd = !p0.is_high
+            && p1.is_high
+            && !p2.is_high
+            && p3.is_high
+            && !p4.is_high
+            && p1.price > p0.price
+            && p2.price < p1.price
+            && p3.price > p2.price
+            && p4.price < p3.price;
+        let is_bear_xabcd = p0.is_high
+            && !p1.is_high
+            && p2.is_high
+            && !p3.is_high
+            && p4.is_high
+            && p1.price < p0.price
+            && p2.price > p1.price
+            && p3.price < p2.price
+            && p4.price > p3.price;
+        if is_bull_xabcd || is_bear_xabcd {
+            let xa = (p1.price - p0.price).abs().max(1e-9);
+            let ab = (p2.price - p1.price).abs();
+            let bc = (p3.price - p2.price).abs().max(1e-9);
+            let xd = (p4.price - p0.price).abs();
+            let r_ab = ab / xa;
+            let r_bc = bc / ab.max(1e-9);
+            // Signed XD ratio: if D stays between X and A => retracement < 1.0; if D extends beyond X => > 1.0
+            let extends_beyond_x = if is_bull_xabcd {
+                p4.price < p0.price
+            } else {
+                p4.price > p0.price
+            };
+            let ad_ratio = if extends_beyond_x {
+                1.0 + xd / xa
+            } else {
+                1.0 - (xd / xa)
+            };
+            let harm_bias = if is_bull_xabcd {
+                PatternBias::Bullish
+            } else {
+                PatternBias::Bearish
+            };
+            let side_label = if is_bull_xabcd { "Bullish" } else { "Bearish" };
+            let target_382 = if is_bull_xabcd {
+                p4.price + (p1.price - p4.price).abs() * 0.382
+            } else {
+                p4.price - (p4.price - p1.price).abs() * 0.382
+            };
+
+            let matched_name = if (0.35..=0.95).contains(&r_bc) {
+                if (0.55..=0.68).contains(&r_ab) && (0.72..=0.84).contains(&ad_ratio) {
+                    Some("Gartley")
+                } else if (0.35..=0.55).contains(&r_ab) && (0.84..=0.94).contains(&ad_ratio) {
+                    Some("Bat")
+                } else if (0.72..=0.84).contains(&r_ab) && (1.20..=1.68).contains(&ad_ratio) {
+                    Some("Butterfly")
+                } else if (0.35..=0.66).contains(&r_ab) && (1.50..=1.72).contains(&ad_ratio) {
+                    Some("Crab")
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if let Some(hname) = matched_name {
+                let mut pat = make_pattern(
+                    format!("{side_label} {hname}"),
+                    "harmonic",
+                    harm_bias,
+                    conf_idx,
+                    conf_ts,
+                    if is_bull_xabcd {
+                        p4.price * 0.985
+                    } else {
+                        p4.price * 1.015
+                    },
+                    0.04,
+                    format!(
+                        "XABCD harmonic ratio AB/XA={r_ab:.3}, BC/AB={r_bc:.3}, AD/XA={ad_ratio:.3}"
+                    ),
+                );
+                pat.target_price = Some(target_382);
+                out.push(pat);
+            }
+        }
+
+        // 4. Wolfe Wave (1-2-3-4-5) with BUY / SELL triangle marker at Point 5
+        // Bullish P5: L1 - H2 - L3 - H4 - L5 wedge down
+        if !p0.is_high && p1.is_high && !p2.is_high && p3.is_high && !p4.is_high {
+            let dt13 = (p2.index.saturating_sub(p0.index)).max(1) as f64;
+            let dt24 = (p3.index.saturating_sub(p1.index)).max(1) as f64;
+            let slope13 = (p2.price - p0.price) / dt13;
+            let slope24 = (p3.price - p1.price) / dt24;
+            let line13_at_5 = p0.price + slope13 * (p4.index.saturating_sub(p0.index) as f64);
+            if p2.price < p0.price
+                && p3.price < p1.price
+                && p3.price > p0.price
+                && slope24 < slope13
+                && p4.price <= line13_at_5 * 1.012
+            {
+                let dt14 = (p3.index.saturating_sub(p0.index)).max(1) as f64;
+                let epa_target =
+                    p0.price + ((p3.price - p0.price) / dt14) * ((p4.index - p0.index + 6) as f64);
+                let mut pat = make_pattern(
+                    "Wolfe Wave (Bullish P5)",
+                    "wolfe_wave",
+                    PatternBias::Bullish,
+                    conf_idx,
+                    conf_ts,
+                    p4.price * 0.99,
+                    0.012,
+                    format!(
+                        "Converging 1-5 wedge complete at P5 ({:.2}); BUY signal targeting EPA ~{:.2}",
+                        p4.price, epa_target
+                    ),
+                );
+                pat.marker_index = Some(p4.index);
+                pat.signal_marker = Some("BUY".into());
+                pat.target_price = Some(epa_target.max(p3.price));
+                out.push(pat);
+            }
+        }
+        // Bearish P5: H1 - L2 - H3 - L4 - H5 wedge up
+        if p0.is_high && !p1.is_high && p2.is_high && !p3.is_high && p4.is_high {
+            let dt13 = (p2.index.saturating_sub(p0.index)).max(1) as f64;
+            let dt24 = (p3.index.saturating_sub(p1.index)).max(1) as f64;
+            let slope13 = (p2.price - p0.price) / dt13;
+            let slope24 = (p3.price - p1.price) / dt24;
+            let line13_at_5 = p0.price + slope13 * (p4.index.saturating_sub(p0.index) as f64);
+            if p2.price > p0.price
+                && p3.price > p1.price
+                && p3.price < p0.price
+                && slope24 > slope13
+                && p4.price >= line13_at_5 * 0.988
+            {
+                let dt14 = (p3.index.saturating_sub(p0.index)).max(1) as f64;
+                let epa_target =
+                    p0.price + ((p3.price - p0.price) / dt14) * ((p4.index - p0.index + 6) as f64);
+                let mut pat = make_pattern(
+                    "Wolfe Wave (Bearish P5)",
+                    "wolfe_wave",
+                    PatternBias::Bearish,
+                    conf_idx,
+                    conf_ts,
+                    p4.price * 1.01,
+                    0.012,
+                    format!(
+                        "Converging 1-5 wedge complete at P5 ({:.2}); SELL signal targeting EPA ~{:.2}",
+                        p4.price, epa_target
+                    ),
+                );
+                pat.marker_index = Some(p4.index);
+                pat.signal_marker = Some("SELL".into());
+                pat.target_price = Some(epa_target.min(p3.price).max(0.0));
+                out.push(pat);
+            }
+        }
+    }
+
+    // 5. 6-pivot Elliott Wave Impulse (0-1-2-3-4-5)
+    if m >= 6 {
+        let e = &alt[(m - 6)..];
+        let (w0, w1, w2, w3, w4, w5) = (&e[0], &e[1], &e[2], &e[3], &e[4], &e[5]);
+        if !w0.is_high && w1.is_high && !w2.is_high && w3.is_high && !w4.is_high && w5.is_high {
+            let l1 = w1.price - w0.price;
+            let l3 = w3.price - w2.price;
+            let l5 = w5.price - w4.price;
+            if l1 > 0.0
+                && w2.price > w0.price
+                && w3.price > w1.price
+                && w4.price > w1.price
+                && w5.price > w3.price * 0.99
+                && l3 > l1.min(l5)
+            {
+                let mut pat = make_pattern(
+                    "Elliott Wave Impulse (Bullish)",
+                    "elliott_wave",
+                    PatternBias::Bullish,
+                    conf_idx,
+                    conf_ts,
+                    w4.price,
+                    0.01,
+                    format!(
+                        "Valid 5-wave bullish impulse ({:.2} -> {:.2}), W2 above W0, W4 above W1",
+                        w0.price, w5.price
+                    ),
+                );
+                pat.target_price = Some(w4.price);
+                out.push(pat);
+            }
+        } else if w0.is_high
+            && !w1.is_high
+            && w2.is_high
+            && !w3.is_high
+            && w4.is_high
+            && !w5.is_high
+        {
+            let l1 = w0.price - w1.price;
+            let l3 = w2.price - w3.price;
+            let l5 = w4.price - w5.price;
+            if l1 > 0.0
+                && w2.price < w0.price
+                && w3.price < w1.price
+                && w4.price < w1.price
+                && w5.price < w3.price * 1.01
+                && l3 > l1.min(l5)
+            {
+                let mut pat = make_pattern(
+                    "Elliott Wave Impulse (Bearish)",
+                    "elliott_wave",
+                    PatternBias::Bearish,
+                    conf_idx,
+                    conf_ts,
+                    w4.price,
+                    0.01,
+                    format!(
+                        "Valid 5-wave bearish impulse ({:.2} -> {:.2}), W2 below W0, W4 below W1",
+                        w0.price, w5.price
+                    ),
+                );
+                pat.target_price = Some(w4.price);
+                out.push(pat);
+            }
+        }
+    }
+}
+
+/// Causal candlestick + structural/harmonic/Elliott/Wolfe chart patterns evaluated strictly on `bars[0..=i]`.
 pub fn detect_causal_patterns(bars: &[Bar]) -> Vec<DetectedPattern> {
     let mut out = Vec::new();
     let n = bars.len();
@@ -136,57 +531,57 @@ pub fn detect_causal_patterns(bars: &[Bar]) -> Vec<DetectedPattern> {
 
         // Doji
         if body / range <= 0.12 {
-            out.push(DetectedPattern {
-                name: "Doji".into(),
-                bias: PatternBias::Neutral,
-                detected_at_index: i,
-                confirmed_ts: curr.close_ts,
-                invalidation_price: cl,
-                tolerance_pct: 0.12,
-                rule_explanation: "Body <= 12% of high-low bar range".into(),
-                causal: true,
-            });
+            out.push(make_pattern(
+                "Doji",
+                "candlestick",
+                PatternBias::Neutral,
+                i,
+                curr.close_ts,
+                cl,
+                0.12,
+                "Body <= 12% of high-low bar range",
+            ));
         }
 
         // Hammer (long lower shadow >= 2x body, close near high)
         let lower_shadow = co.min(cc) - cl;
         let upper_shadow = ch - co.max(cc);
         if body > 0.0 && lower_shadow >= 2.0 * body && upper_shadow <= 0.5 * body {
-            out.push(DetectedPattern {
-                name: "Hammer".into(),
-                bias: PatternBias::Bullish,
-                detected_at_index: i,
-                confirmed_ts: curr.close_ts,
-                invalidation_price: cl,
-                tolerance_pct: 0.02,
-                rule_explanation: "Lower shadow >= 2x body with small upper wick".into(),
-                causal: true,
-            });
+            out.push(make_pattern(
+                "Hammer",
+                "candlestick",
+                PatternBias::Bullish,
+                i,
+                curr.close_ts,
+                cl,
+                0.02,
+                "Lower shadow >= 2x body with small upper wick",
+            ));
         }
 
         // Bullish / Bearish Engulfing
         if pc < po && cc > co && co <= pc && cc >= po {
-            out.push(DetectedPattern {
-                name: "Bullish Engulfing".into(),
-                bias: PatternBias::Bullish,
-                detected_at_index: i,
-                confirmed_ts: curr.close_ts,
-                invalidation_price: cl,
-                tolerance_pct: 0.01,
-                rule_explanation: "Bullish candle body engulfs prior bearish candle body".into(),
-                causal: true,
-            });
+            out.push(make_pattern(
+                "Bullish Engulfing",
+                "candlestick",
+                PatternBias::Bullish,
+                i,
+                curr.close_ts,
+                cl,
+                0.01,
+                "Bullish candle body engulfs prior bearish candle body",
+            ));
         } else if pc > po && cc < co && co >= pc && cc <= po {
-            out.push(DetectedPattern {
-                name: "Bearish Engulfing".into(),
-                bias: PatternBias::Bearish,
-                detected_at_index: i,
-                confirmed_ts: curr.close_ts,
-                invalidation_price: ch,
-                tolerance_pct: 0.01,
-                rule_explanation: "Bearish candle body engulfs prior bullish candle body".into(),
-                causal: true,
-            });
+            out.push(make_pattern(
+                "Bearish Engulfing",
+                "candlestick",
+                PatternBias::Bearish,
+                i,
+                curr.close_ts,
+                ch,
+                0.01,
+                "Bearish candle body engulfs prior bullish candle body",
+            ));
         }
 
         // Morning / Evening Star (3-bar causal)
@@ -197,27 +592,27 @@ pub fn detect_causal_patterns(bars: &[Bar]) -> Vec<DetectedPattern> {
             let p_body = (pc - po).abs();
             let b0_body = (b0c - b0o).abs();
             if b0c < b0o && p_body < 0.35 * b0_body && cc > co && cc > (b0o + b0c) / 2.0 {
-                out.push(DetectedPattern {
-                    name: "Morning Star".into(),
-                    bias: PatternBias::Bullish,
-                    detected_at_index: i,
-                    confirmed_ts: curr.close_ts,
-                    invalidation_price: prev.low.to_f64().unwrap_or(cl).min(cl),
-                    tolerance_pct: 0.02,
-                    rule_explanation: "3-bar bullish reversal closing above bar-0 midpoint".into(),
-                    causal: true,
-                });
+                out.push(make_pattern(
+                    "Morning Star",
+                    "candlestick",
+                    PatternBias::Bullish,
+                    i,
+                    curr.close_ts,
+                    prev.low.to_f64().unwrap_or(cl).min(cl),
+                    0.02,
+                    "3-bar bullish reversal closing above bar-0 midpoint",
+                ));
             } else if b0c > b0o && p_body < 0.35 * b0_body && cc < co && cc < (b0o + b0c) / 2.0 {
-                out.push(DetectedPattern {
-                    name: "Evening Star".into(),
-                    bias: PatternBias::Bearish,
-                    detected_at_index: i,
-                    confirmed_ts: curr.close_ts,
-                    invalidation_price: prev.high.to_f64().unwrap_or(ch).max(ch),
-                    tolerance_pct: 0.02,
-                    rule_explanation: "3-bar bearish reversal closing below bar-0 midpoint".into(),
-                    causal: true,
-                });
+                out.push(make_pattern(
+                    "Evening Star",
+                    "candlestick",
+                    PatternBias::Bearish,
+                    i,
+                    curr.close_ts,
+                    prev.high.to_f64().unwrap_or(ch).max(ch),
+                    0.02,
+                    "3-bar bearish reversal closing below bar-0 midpoint",
+                ));
             }
         }
 
@@ -240,70 +635,96 @@ pub fn detect_causal_patterns(bars: &[Bar]) -> Vec<DetectedPattern> {
                 .map(|b| b.low.to_f64().unwrap_or(0.0))
                 .fold(f64::INFINITY, f64::min);
             if pole_ret >= 0.04 && cc > cons_hi && (cons_hi - cons_lo) / cons_hi.max(1e-9) <= 0.05 {
-                out.push(DetectedPattern {
-                    name: "Bull Flag".into(),
-                    bias: PatternBias::Bullish,
-                    detected_at_index: i,
-                    confirmed_ts: curr.close_ts,
-                    invalidation_price: cons_lo,
-                    tolerance_pct: 0.05,
-                    rule_explanation: "Impulse >= +4% followed by <=5% consolidation breakout"
-                        .into(),
-                    causal: true,
-                });
+                out.push(make_pattern(
+                    "Bull Flag",
+                    "continuation",
+                    PatternBias::Bullish,
+                    i,
+                    curr.close_ts,
+                    cons_lo,
+                    0.05,
+                    "Impulse >= +4% followed by <=5% consolidation breakout",
+                ));
             } else if pole_ret <= -0.04
                 && cc < cons_lo
                 && (cons_hi - cons_lo) / cons_hi.max(1e-9) <= 0.05
             {
-                out.push(DetectedPattern {
-                    name: "Bear Flag".into(),
-                    bias: PatternBias::Bearish,
-                    detected_at_index: i,
-                    confirmed_ts: curr.close_ts,
-                    invalidation_price: cons_hi,
-                    tolerance_pct: 0.05,
-                    rule_explanation: "Impulse <= -4% followed by <=5% consolidation breakdown"
-                        .into(),
-                    causal: true,
-                });
+                out.push(make_pattern(
+                    "Bear Flag",
+                    "continuation",
+                    PatternBias::Bearish,
+                    i,
+                    curr.close_ts,
+                    cons_hi,
+                    0.05,
+                    "Impulse <= -4% followed by <=5% consolidation breakdown",
+                ));
             }
         }
     }
 
-    // Causal Double Top / Double Bottom from confirmed swing pivots
+    // Strictly causal Double Top / Bottom + Structural / Harmonic / Elliott / Wolfe Wave forward pass
     let pivots = causal_swing_pivots(bars, 2, 2);
     let highs: Vec<&SwingPivot> = pivots.iter().filter(|p| p.is_high).collect();
     for w in highs.windows(2) {
         let diff_pct = (w[0].price - w[1].price).abs() / w[0].price.max(1e-9);
         if diff_pct <= 0.025 && w[1].index > w[0].index + 2 {
-            out.push(DetectedPattern {
-                name: "Double Top".into(),
-                bias: PatternBias::Bearish,
-                detected_at_index: w[1].confirmed_at_index,
-                confirmed_ts: w[1].ts,
-                invalidation_price: w[1].price * 1.01,
-                tolerance_pct: 0.025,
-                rule_explanation: "Two confirmed swing highs within 2.5% tolerance".into(),
-                causal: true,
-            });
+            out.push(make_pattern(
+                "Double Top",
+                "reversal",
+                PatternBias::Bearish,
+                w[1].confirmed_at_index,
+                w[1].ts,
+                w[1].price * 1.01,
+                0.025,
+                "Two confirmed swing highs within 2.5% tolerance",
+            ));
         }
     }
     let lows: Vec<&SwingPivot> = pivots.iter().filter(|p| !p.is_high).collect();
     for w in lows.windows(2) {
         let diff_pct = (w[0].price - w[1].price).abs() / w[0].price.max(1e-9);
         if diff_pct <= 0.025 && w[1].index > w[0].index + 2 {
-            out.push(DetectedPattern {
-                name: "Double Bottom".into(),
-                bias: PatternBias::Bullish,
-                detected_at_index: w[1].confirmed_at_index,
-                confirmed_ts: w[1].ts,
-                invalidation_price: w[1].price * 0.99,
-                tolerance_pct: 0.025,
-                rule_explanation: "Two confirmed swing lows within 2.5% tolerance".into(),
-                causal: true,
-            });
+            out.push(make_pattern(
+                "Double Bottom",
+                "reversal",
+                PatternBias::Bullish,
+                w[1].confirmed_at_index,
+                w[1].ts,
+                w[1].price * 0.99,
+                0.025,
+                "Two confirmed swing lows within 2.5% tolerance",
+            ));
         }
     }
+
+    // Forward-only alternating pivot scanner (never mutates prior confirmation history -> zero-repaint)
+    let mut alt: Vec<SwingPivot> = Vec::new();
+    for piv in pivots {
+        let updated = match alt.last_mut() {
+            None => {
+                alt.push(piv.clone());
+                true
+            }
+            Some(last) if last.is_high != piv.is_high => {
+                alt.push(piv.clone());
+                true
+            }
+            Some(last) if piv.is_high && piv.price > last.price => {
+                *last = piv.clone();
+                true
+            }
+            Some(last) if !piv.is_high && piv.price < last.price => {
+                *last = piv.clone();
+                true
+            }
+            _ => false,
+        };
+        if updated {
+            check_structural_suffix(&alt, piv.confirmed_at_index, piv.ts, bars, &mut out);
+        }
+    }
+
     out.sort_by_key(|p| p.detected_at_index);
     out
 }
@@ -412,6 +833,212 @@ mod tests {
                 .map(|p| (&p.name, p.detected_at_index))
                 .collect();
             assert_eq!(actual, expected, "Repaint detected at prefix length {t}");
+        }
+    }
+
+    fn bars_from_anchors(anchors: &[(usize, f64)]) -> Vec<Bar> {
+        let last_idx = anchors.last().unwrap().0 + 3;
+        let mut pts = vec![anchors[0].1; last_idx + 1];
+        for w in anchors.windows(2) {
+            let (i0, v0) = w[0];
+            let (i1, v1) = w[1];
+            let steps = (i1 - i0).max(1) as f64;
+            for k in 0..=(i1 - i0) {
+                pts[i0 + k] = v0 + (v1 - v0) * (k as f64 / steps);
+            }
+        }
+        for i in (anchors.last().unwrap().0 + 1)..=last_idx {
+            let prev = anchors[anchors.len() - 2].1;
+            let last = anchors[anchors.len() - 1].1;
+            let step = if last < prev { 1.5 } else { -1.5 };
+            pts[i] = pts[i - 1] + step;
+        }
+        let rows: Vec<(f64, f64, f64, f64)> =
+            pts.iter().map(|&p| (p, p + 0.2, p - 0.2, p)).collect();
+        mk_ohlc(&rows)
+    }
+
+    #[test]
+    fn detects_reversals_continuations_harmonics_elliott_and_wolfe_markers() {
+        // 1. Head and Shoulders + Wolfe Bearish? Keep dedicated series per pattern for clarity.
+        let hs = bars_from_anchors(&[
+            (0, 95.0),
+            (4, 110.0),
+            (8, 100.0),
+            (12, 120.0),
+            (16, 100.0),
+            (20, 110.5),
+            (24, 96.0),
+        ]);
+        let hs_pats = detect_causal_patterns(&hs);
+        assert!(hs_pats.iter().any(|p| p.name == "Head and Shoulders"));
+
+        // 2. Inverse Head and Shoulders
+        let ihs = bars_from_anchors(&[
+            (0, 115.0),
+            (4, 100.0),
+            (8, 110.0),
+            (12, 90.0),
+            (16, 110.0),
+            (20, 100.2),
+            (24, 116.0),
+        ]);
+        assert!(detect_causal_patterns(&ihs)
+            .iter()
+            .any(|p| p.name == "Inverse Head and Shoulders"));
+
+        // 3. Ascending Triangle
+        let asc = bars_from_anchors(&[
+            (0, 98.0),
+            (4, 110.0),
+            (8, 100.0),
+            (12, 110.2),
+            (16, 104.0),
+            (20, 110.0),
+        ]);
+        assert!(detect_causal_patterns(&asc)
+            .iter()
+            .any(|p| p.name == "Ascending Triangle"));
+
+        // 4. Descending Triangle
+        let dsc = bars_from_anchors(&[
+            (0, 112.0),
+            (4, 100.0),
+            (8, 110.0),
+            (12, 100.1),
+            (16, 106.0),
+            (20, 100.2),
+        ]);
+        assert!(detect_causal_patterns(&dsc)
+            .iter()
+            .any(|p| p.name == "Descending Triangle"));
+
+        // 4b. Bullish & Bearish Pennant
+        let bpen =
+            bars_from_anchors(&[(0, 90.0), (6, 112.0), (10, 102.0), (14, 109.0), (18, 104.0)]);
+        assert!(detect_causal_patterns(&bpen)
+            .iter()
+            .any(|p| p.name == "Bullish Pennant"));
+        let rpen =
+            bars_from_anchors(&[(0, 120.0), (6, 98.0), (10, 108.0), (14, 101.0), (18, 106.0)]);
+        assert!(detect_causal_patterns(&rpen)
+            .iter()
+            .any(|p| p.name == "Bearish Pennant"));
+
+        // 5. Bullish Gartley (X=100, A=200, B=138.2, C=175, D=121.4 -> AB/XA=0.618, AD/XA=0.786)
+        let gartley = bars_from_anchors(&[
+            (0, 105.0),
+            (4, 100.0),
+            (10, 200.0),
+            (15, 138.2),
+            (20, 175.0),
+            (25, 121.4),
+        ]);
+        assert!(detect_causal_patterns(&gartley)
+            .iter()
+            .any(|p| p.name == "Bullish Gartley"));
+
+        // 6. Bullish Bat (X=100, A=200, B=155, C=180, D=111.4 -> AB/XA=0.45, AD/XA=0.886)
+        let bat = bars_from_anchors(&[
+            (0, 105.0),
+            (4, 100.0),
+            (10, 200.0),
+            (15, 155.0),
+            (20, 180.0),
+            (25, 111.4),
+        ]);
+        assert!(detect_causal_patterns(&bat)
+            .iter()
+            .any(|p| p.name == "Bullish Bat"));
+
+        // 7. Bullish Butterfly (X=100, A=200, B=121.4, C=175, D=73.0 -> AB/XA=0.786, AD/XA=1.27)
+        let bfly = bars_from_anchors(&[
+            (0, 105.0),
+            (4, 100.0),
+            (10, 200.0),
+            (15, 121.4),
+            (20, 175.0),
+            (25, 73.0),
+        ]);
+        assert!(detect_causal_patterns(&bfly)
+            .iter()
+            .any(|p| p.name == "Bullish Butterfly"));
+
+        // 8. Bullish Crab (X=100, A=200, B=140, C=180, D=38.2 -> AB/XA=0.60, AD/XA=1.618)
+        let crab = bars_from_anchors(&[
+            (0, 105.0),
+            (4, 100.0),
+            (10, 200.0),
+            (15, 140.0),
+            (20, 180.0),
+            (25, 38.2),
+        ]);
+        assert!(detect_causal_patterns(&crab)
+            .iter()
+            .any(|p| p.name == "Bullish Crab"));
+
+        // 9. Elliott Wave Impulse Bullish (W0=100, W1=120, W2=110, W3=145, W4=130, W5=155)
+        let elliott = bars_from_anchors(&[
+            (0, 105.0),
+            (4, 100.0),
+            (8, 120.0),
+            (12, 110.0),
+            (17, 145.0),
+            (21, 130.0),
+            (26, 155.0),
+        ]);
+        assert!(detect_causal_patterns(&elliott)
+            .iter()
+            .any(|p| p.name == "Elliott Wave Impulse (Bullish)"));
+
+        // 10. Bullish Wolfe Wave (P1=100@4, P2=120@9, P3=95@14, P4=112@19, P5=90@24 -> BUY triangle at idx 24)
+        let wolfe_bull = bars_from_anchors(&[
+            (0, 110.0),
+            (4, 100.0),
+            (9, 120.0),
+            (14, 95.0),
+            (19, 112.0),
+            (24, 90.0),
+        ]);
+        let wb_pats = detect_causal_patterns(&wolfe_bull);
+        let wb = wb_pats
+            .iter()
+            .find(|p| p.name == "Wolfe Wave (Bullish P5)")
+            .expect("missing bullish wolfe wave");
+        assert_eq!(wb.signal_marker.as_deref(), Some("BUY"));
+        assert_eq!(wb.marker_index, Some(24));
+
+        // 11. Bearish Wolfe Wave (P1=120@4, P2=100@9, P3=125@14, P4=108@19, P5=130@24 -> SELL triangle at idx 24)
+        let wolfe_bear = bars_from_anchors(&[
+            (0, 110.0),
+            (4, 120.0),
+            (9, 100.0),
+            (14, 125.0),
+            (19, 108.0),
+            (24, 130.0),
+        ]);
+        let ws_pats = detect_causal_patterns(&wolfe_bear);
+        let ws = ws_pats
+            .iter()
+            .find(|p| p.name == "Wolfe Wave (Bearish P5)")
+            .expect("missing bearish wolfe wave");
+        assert_eq!(ws.signal_marker.as_deref(), Some("SELL"));
+        assert_eq!(ws.marker_index, Some(24));
+
+        // 12. Verify zero repainting across every prefix of a rich series
+        for t in 1..=elliott.len() {
+            let pref = detect_causal_patterns(&elliott[..t]);
+            let full = detect_causal_patterns(&elliott);
+            let exp: Vec<_> = full
+                .iter()
+                .filter(|p| p.detected_at_index < t)
+                .map(|p| (&p.name, p.detected_at_index))
+                .collect();
+            let act: Vec<_> = pref
+                .iter()
+                .map(|p| (&p.name, p.detected_at_index))
+                .collect();
+            assert_eq!(act, exp, "Repaint detected in rich series at prefix {t}");
         }
     }
 }

@@ -42,11 +42,11 @@ Author: Adrian Syah Abidin.
 | R20 | P1 | 8 | VERIFIED | `crates/ffi`, `apps/mobile` | `apksigner verify`, physical device `RRCN3008VYE` | `dist/release/MarketPlus-v1.0.0-android-arm64.apk` |
 | R21 | P1 | 9 | PARTIAL (Local artifacts verified; GitHub release BLOCKED) | `README.md`, `dist/release/` | `SHA256SUMS.txt`, `sbom.spdx.json` | `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md` |
 
-## Release Candidate Artifacts (`dist/release/` — v1.1.0)
-- `MarketPlus-v1.1.0-windows-x64-setup.exe` (`4,257,940` bytes / `4.06 MiB`): SHA-256 `3ae8a2e9fd86ad2c41ee5f2fbcc758edb241349d010677d99b021d1b40c4160f` (unsigned NSIS installer)
-- `MarketPlus-v1.1.0-android-arm64.apk` (`25,477,288` bytes, `versionCode 110`): SHA-256 `b6f90fb936d277fa15a8082f12d3ff69d1067e91d7b1100afd15cbd034d8f14c` (v2-signed arm64-v8a APK; live verified on `RRCN3008VYE`)
-- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `a7f679afa65d79ad1749302ade124de70d98028f2355046ea62effc9992bb85f`)
-- Live Market Acceptance Report (`docs/LIVE_ACCEPTANCE_REPORT.md`): Verified IDX `BBCA` (`476` bars through `2026-12-04`, FY2025/Q3-2026 fundamentals), `LTCUSDT` & `BNBUSDT` (Binance Vision spot/`aggTrades` CVD/L2 + Gate.io Perpetual OI/Funding/LSR + Accumulation/Distribution zones), and `USDJPY` M5 (`1,416` bars + non-leaky replay). Rust workspace `36/36` tests passed; clippy `-D warnings` & `cargo fmt --check` clean.
+## Release Candidate Artifacts (`dist/release/` — v1.2.0)
+- `MarketPlus-v1.2.0-windows-x64-setup.exe` (`4,267,633` bytes / `4.07 MiB`): SHA-256 `4ec2611048340bdef284fcfb91b3e0a024079cca180f35d369f83e61abe2c6be` (unsigned NSIS installer)
+- `MarketPlus-v1.2.0-android-arm64.apk` (`25,559,208` bytes, `versionCode 120`): SHA-256 `3824abcc8d2588668e91706ea32ad8322f794607e27417fae701ce482316f718` (v2-signed arm64-v8a APK; live verified on `RRCN3008VYE` with `ADB_FATAL_COUNT=0`)
+- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `799c8f245e84f1721879a71e52b4f6b435f61a107fa51dac8799f33201dbcd58`)
+- Live Market Acceptance & Pattern Report (`docs/LIVE_ACCEPTANCE_REPORT.md`): Verified IDX `BBCA`, Crypto `LTCUSDT` & `BNBUSDT`, Forex `USDJPY` `M5` + replay, `MA7/30/50`, `MACD`, `Bollinger`, `Volume`, `Fibonacci` retracements, Reversals/Continuations/Harmonics (`Gartley`/`Butterfly`/`Bat`/`Crab`)/Elliott Wave, and Wolfe Wave Point-5 `BUY`/`SELL` chart triangles across Desktop & Android. Rust workspace `38/38` tests passed; clippy `-D warnings` & `cargo fmt --check` clean; public repository `https://github.com/Adrian463588/market-plus`.
 
 ## Active External Blockers (Recorded Truthfully)
 1. **GitHub CLI authentication (`gh auth status`)**: Stored token for `Adrian463588` in keyring is invalid. User must run `gh auth refresh -h github.com`, confirm repository visibility (`private` vs `public`), confirm code license (Apache-2.0 candidate), and authorize `gh repo create` / `gh release create v1.0.0`.

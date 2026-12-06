@@ -275,8 +275,24 @@ fun MarketPlusMobileApp(
                     } else {
                         TouchCandlestickCanvas(
                             bars = state.bars,
+                            ma7 = state.ma7,
+                            ma30 = state.ma30,
+                            ma50 = state.ma50,
+                            patterns = state.patterns,
                             darkTheme = state.darkTheme,
                             modifier = Modifier.fillMaxWidth().weight(1f)
+                        )
+                        val waveOrStruct = state.patterns.filter { it.category != "candlestick" || it.signal != null }
+                        Text(
+                            text = if (waveOrStruct.isEmpty()) {
+                                "MA7 Teal · MA30 Blue · MA50 Amber"
+                            } else {
+                                "MA7 · MA30 · MA50 | Patterns: " + waveOrStruct.takeLast(3).joinToString(" · ") {
+                                    if (it.signal != null) "${it.name} [${it.signal}]" else it.name
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -341,132 +357,146 @@ fun MarketPlusMobileApp(
                             }
                         }
 
-                        state.liveEquity?.let { eq ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = cardBorder
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("${eq.symbol} · Close %.0f IDR".format(eq.latestClose), fontWeight = FontWeight.Bold)
+                        val equitySection: @Composable () -> Unit = {
+                            state.liveEquity?.let { eq ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = cardBorder
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("${eq.symbol} · Close %.0f IDR".format(eq.latestClose), fontWeight = FontWeight.Bold)
+                                            Text(
+                                                "${eq.signal} (%.0f%%)".format(eq.confidence * 100.0),
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (eq.signal == "Buy") MarketPlusPalette.LightUp else if (eq.signal == "Sell") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Text("As of ${eq.asOfDate} (${eq.barsCount} bars) · Fundamental ${eq.rating} (%.0f/100)".format(eq.ratingScore), style = MaterialTheme.typography.bodySmall)
                                         Text(
-                                            "${eq.signal} (%.0f%%)".format(eq.confidence * 100.0),
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (eq.signal == "Buy") MarketPlusPalette.LightUp else if (eq.signal == "Sell") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
+                                            "Entry %.0f–%.0f · SL %.0f · TP1 %.0f (%.2fR) · TP2 %.0f (%.2fR)".format(
+                                                eq.entryLow, eq.entryHigh, eq.stopLoss, eq.target1, eq.rr1, eq.target2, eq.rr2
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold
                                         )
-                                    }
-                                    Text("As of ${eq.asOfDate} (${eq.barsCount} bars) · Fundamental ${eq.rating} (%.0f/100)".format(eq.ratingScore), style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        "Entry %.0f–%.0f · SL %.0f · TP1 %.0f (%.2fR) · TP2 %.0f (%.2fR)".format(
-                                            eq.entryLow, eq.entryHigh, eq.stopLoss, eq.target1, eq.rr1, eq.target2, eq.rr2
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        "P/E %.2fx · P/B %.2fx · ROE %.1f%% · Net Margin %.1f%%".format(
-                                            eq.peRatio ?: 0.0, eq.pbRatio ?: 0.0, eq.roePct ?: 0.0, eq.netMarginPct ?: 0.0
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(eq.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-
-                        state.liveCrypto?.let { cr ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = cardBorder
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("${cr.symbol} · Spot %.2f USDT".format(cr.spotPrice), fontWeight = FontWeight.Bold)
-                                        Text(cr.direction, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    Text(cr.wyckoffPhase, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "CVD (${cr.tradeCount} trades): %.2f (%s) · Spread %.2f bps · Book %+.1f%%".format(
-                                            cr.cvdNet, cr.cvdBias, cr.spreadBps, cr.obImbalancePct
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    Text(
-                                        "VAL %.2f · POC %.2f · VAH %.2f".format(cr.valPrice, cr.pocPrice, cr.vahPrice),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    Text(
-                                        "Accumulation: ${cr.accRange}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MarketPlusPalette.LightUp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        "Distribution: ${cr.distRange}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MarketPlusPalette.LightDown,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    cr.openInterest?.let { oi ->
                                         Text(
-                                            "Perp OI %.0f (Δ %+.2f%%) · Funding %+.4f%%".format(oi, cr.oiDeltaPct ?: 0.0, cr.fundingPct ?: 0.0),
+                                            "P/E %.2fx · P/B %.2fx · ROE %.1f%% · Net Margin %.1f%%".format(
+                                                eq.peRatio ?: 0.0, eq.pbRatio ?: 0.0, eq.roePct ?: 0.0, eq.netMarginPct ?: 0.0
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Text(eq.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Text(
-                                        "Entry ${cr.entryRange} · SL %.2f · TP1 %.2f · TP2 %.2f (${cr.rrSummary})".format(
-                                            cr.stopLoss, cr.tp1, cr.tp2
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
                                 }
                             }
                         }
 
-                        state.liveForex?.let { fx ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = cardBorder
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("${fx.pair} (M5) · %.3f".format(fx.lastClose), fontWeight = FontWeight.Bold)
+                        val cryptoSection: @Composable () -> Unit = {
+                            state.liveCrypto?.let { cr ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = cardBorder
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("${cr.symbol} · Spot %.2f USDT".format(cr.spotPrice), fontWeight = FontWeight.Bold)
+                                            Text(cr.direction, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Text(cr.wyckoffPhase, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            "${fx.direction} (%.0f%%)".format(fx.confidence * 100.0),
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (fx.direction == "Long") MarketPlusPalette.LightUp else if (fx.direction == "Short") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
+                                            "CVD (${cr.tradeCount} trades): %.2f (%s) · Spread %.2f bps · Book %+.1f%%".format(
+                                                cr.cvdNet, cr.cvdBias, cr.spreadBps, cr.obImbalancePct
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(
+                                            "VAL %.2f · POC %.2f · VAH %.2f".format(cr.valPrice, cr.pocPrice, cr.vahPrice),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(
+                                            "Accumulation: ${cr.accRange}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MarketPlusPalette.LightUp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "Distribution: ${cr.distRange}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MarketPlusPalette.LightDown,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        cr.openInterest?.let { oi ->
+                                            Text(
+                                                "Perp OI %.0f (Δ %+.2f%%) · Funding %+.4f%%".format(oi, cr.oiDeltaPct ?: 0.0, cr.fundingPct ?: 0.0),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            "Entry ${cr.entryRange} · SL %.2f · TP1 %.2f · TP2 %.2f (${cr.rrSummary})".format(
+                                                cr.stopLoss, cr.tp1, cr.tp2
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
-                                    Text("${fx.barsCount} M5 bars · Spread %.1f pips".format(fx.spreadPips), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(
-                                        "Entry %.3f · SL %.3f (%.1fp) · TP1 %.3f (+%.1fp) · TP2 %.3f (+%.1fp)".format(
-                                            fx.entryPrice, fx.stopLoss, fx.stopPips, fx.tp1, fx.tp1Pips, fx.tp2, fx.tp2Pips
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(fx.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("M5 Replay: ${fx.replaySummary}", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
+                        }
+
+                        val forexSection: @Composable () -> Unit = {
+                            state.liveForex?.let { fx ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = cardBorder
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("${fx.pair} (M5) · %.3f".format(fx.lastClose), fontWeight = FontWeight.Bold)
+                                            Text(
+                                                "${fx.direction} (%.0f%%)".format(fx.confidence * 100.0),
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (fx.direction == "Long") MarketPlusPalette.LightUp else if (fx.direction == "Short") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Text("${fx.barsCount} M5 bars · Spread %.1f pips".format(fx.spreadPips), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            "Entry %.3f · SL %.3f (%.1fp) · TP1 %.3f (+%.1fp) · TP2 %.3f (+%.1fp)".format(
+                                                fx.entryPrice, fx.stopLoss, fx.stopPips, fx.tp1, fx.tp1Pips, fx.tp2, fx.tp2Pips
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(fx.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("M5 Replay: ${fx.replaySummary}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (state.selectedKey.contains(":fx:")) {
+                            forexSection(); cryptoSection(); equitySection()
+                        } else if (state.selectedKey.contains(":crypto:")) {
+                            cryptoSection(); forexSection(); equitySection()
+                        } else {
+                            equitySection(); cryptoSection(); forexSection()
                         }
 
                         Card(
@@ -656,6 +686,10 @@ fun MarketPlusMobileApp(
 @Composable
 fun TouchCandlestickCanvas(
     bars: List<MobileBar>,
+    ma7: List<Double?> = emptyList(),
+    ma30: List<Double?> = emptyList(),
+    ma50: List<Double?> = emptyList(),
+    patterns: List<MobilePatternMarker> = emptyList(),
     darkTheme: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -709,6 +743,53 @@ fun TouchCandlestickCanvas(
                 val bodyH = max(4f, kotlin.math.abs(yClose - yOpen))
                 val bodyW = max(3f, stepX * 0.65f)
                 drawRect(col, Offset(x - bodyW / 2f, top), Size(bodyW, bodyH))
+            }
+
+            fun drawMa(series: List<Double?>, lineCol: Color) {
+                if (series.size < bars.size) return
+                val maPath = Path()
+                var started = false
+                for (idx in slice.indices) {
+                    val v = series.getOrNull(startIdx + idx) ?: continue
+                    val x = idx * stepX + stepX / 2f
+                    val y = ((maxHigh - v) / range * size.height).toFloat()
+                    if (!started) {
+                        maPath.moveTo(x, y)
+                        started = true
+                    } else {
+                        maPath.lineTo(x, y)
+                    }
+                }
+                if (started) drawPath(maPath, color = lineCol, style = Stroke(width = 2.4f))
+            }
+            drawMa(ma7, Color(0xFF0D9488))
+            drawMa(ma30, Color(0xFF3455A4))
+            drawMa(ma50, Color(0xFFD97706))
+
+            // Draw Wolfe Wave Point 5 BUY (green up) / SELL (red down) triangles
+            val triHalf = max(7f, stepX * 0.55f).coerceAtMost(14f)
+            patterns.filter { it.signal == "BUY" || it.signal == "SELL" }.forEach { pat ->
+                val relIdx = pat.barIndex - startIdx
+                if (relIdx in slice.indices) {
+                    val b = slice[relIdx]
+                    val x = relIdx * stepX + stepX / 2f
+                    val triPath = Path()
+                    if (pat.signal == "BUY") {
+                        val baseY = (((maxHigh - b.low) / range * size.height).toFloat() + 14f).coerceAtMost(size.height - 2f)
+                        triPath.moveTo(x, baseY - triHalf * 1.4f)
+                        triPath.lineTo(x - triHalf, baseY)
+                        triPath.lineTo(x + triHalf, baseY)
+                        triPath.close()
+                        drawPath(triPath, color = Color(0xFF16A34A))
+                    } else {
+                        val baseY = (((maxHigh - b.high) / range * size.height).toFloat() - 14f).coerceAtLeast(2f)
+                        triPath.moveTo(x, baseY + triHalf * 1.4f)
+                        triPath.lineTo(x - triHalf, baseY)
+                        triPath.lineTo(x + triHalf, baseY)
+                        triPath.close()
+                        drawPath(triPath, color = Color(0xFFDC2626))
+                    }
+                }
             }
         }
     }
