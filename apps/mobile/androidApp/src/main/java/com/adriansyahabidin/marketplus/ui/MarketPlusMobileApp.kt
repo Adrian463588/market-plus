@@ -24,12 +24,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.adriansyahabidin.marketplus.shared.*
@@ -227,6 +229,46 @@ private fun CatalogStatus(state: MobileUiState, empty: Boolean, search: (String)
 }
 
 @Composable
+private fun MarketPlusNavigation(
+    activeTab: MobileNavTab,
+    locale: AppLocale,
+    onSelectTab: (MobileNavTab) -> Unit,
+) {
+    val tabs = MobileNavTab.entries.map { it to MobileStrings.tabLabel(it, locale) }
+    val labelStyle = MaterialTheme.typography.labelMedium
+    val textMeasurer = rememberTextMeasurer()
+    val widestLabel = with(LocalDensity.current) {
+        tabs.maxOf { (_, label) -> textMeasurer.measure(label, labelStyle).size.width }.toDp()
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val tabWidth = maxOf(48.dp, widestLabel + 16.dp)
+        val columns = (maxWidth / tabWidth).toInt().coerceIn(1, tabs.size)
+        Column {
+            tabs.chunked(columns).forEach { row ->
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                ) {
+                    row.forEach { (tab, label) ->
+                        val selected = activeTab == tab
+                        val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { onSelectTab(tab) },
+                            icon = { TabIcon(tab = tab, tint = tint) },
+                            label = { Text(label, style = labelStyle) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = "Open $label tab" },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TabIcon(tab: MobileNavTab, tint: Color) {
     Canvas(modifier = Modifier.size(20.dp)) {
         val w = size.width
@@ -310,6 +352,8 @@ fun MarketPlusMobileApp(
     onToggleMagnetSnap: () -> Unit = {},
     onToggleFullscreenChart: () -> Unit = {},
     onTogglePlanOnChart: () -> Unit = {},
+    onRefreshNewsSentiment: () -> Unit = {},
+    onEvaluateMlBaseline: () -> Unit = {},
 ) {
     var showChartSheet by remember { mutableStateOf(false) }
     var showDrawToolsSheet by remember { mutableStateOf(false) }
@@ -328,12 +372,12 @@ fun MarketPlusMobileApp(
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp,
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         val topSym = state.selectedKey.split(":").getOrNull(1) ?: "BTCUSDT"
                         val dataStateLabel = when {
@@ -348,7 +392,8 @@ fun MarketPlusMobileApp(
                             onClick = { showSymbolSearchSheet = true },
                             color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
                                 Text(
@@ -363,7 +408,11 @@ fun MarketPlusMobileApp(
                                 )
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow(
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Surface(
                                 color = when (dataStateLabel) {
                                     "LIVE" -> MarketPlusTokens.upColor(state.darkTheme).copy(alpha = 0.16f)
@@ -397,29 +446,7 @@ fun MarketPlusMobileApp(
         },
         bottomBar = {
             if (!state.fullscreenChart) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    MobileNavTab.entries.forEach { tab ->
-                        val label = MobileStrings.tabLabel(tab, state.locale)
-                        val selected = state.tab == tab
-                        val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { onSelectTab(tab) },
-                            icon = { TabIcon(tab = tab, tint = tint) },
-                            label = {
-                                Text(
-                                    text = label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Open $label tab" }
-                        )
-                    }
-                }
+                MarketPlusNavigation(state.tab, state.locale, onSelectTab)
             }
         }
     ) { padding ->
@@ -428,7 +455,12 @@ fun MarketPlusMobileApp(
                 .padding(padding)
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(16.dp),
+                .padding(
+                    start = 16.dp,
+                    top = 12.dp,
+                    end = 16.dp,
+                    bottom = if (state.tab == MobileNavTab.Markets) 0.dp else 12.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val activeErr = state.activeError()
@@ -489,50 +521,58 @@ fun MarketPlusMobileApp(
 
             when (state.tab) {
                 MobileNavTab.Markets -> {
-                    OutlinedTextField(
-                        value = state.searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        label = { Text("Search any symbol (IDX, Crypto, FX)") },
-                        placeholder = { Text("BMRI, SOLUSDT, XRPUSDT, AUDJPY, IHSG...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            "all" to "All",
-                            "watchlist" to "Watchlist",
-                            "equity" to "IDX",
-                            "crypto" to "Crypto",
-                            "fx" to "FX"
-                        ).forEach { (id, lbl) ->
-                            FilterChip(
-                                selected = state.assetFilter == id,
-                                onClick = { onAssetFilterChange(id) },
-                                label = { Text(lbl) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                            )
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onRefreshFeed,
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text(if (state.loading) "Updating..." else if (state.searching) "Searching..." else "Refresh")
-                        }
-                        OutlinedButton(
-                            onClick = { showSymbolSearchSheet = true },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text("+ Symbol")
-                        }
-                    }
                     val sourceList = state.catalogRows()
-                    CatalogStatus(state, sourceList.isEmpty(), onSearchQueryChange)
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item(key = "market-controls") {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OutlinedTextField(
+                                    value = state.searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    label = { Text("Search any symbol (IDX, Crypto, FX)") },
+                                    placeholder = { Text("BMRI, SOLUSDT, XRPUSDT, AUDJPY, IHSG...") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        "all" to "All",
+                                        "watchlist" to "Watchlist",
+                                        "equity" to "IDX",
+                                        "crypto" to "Crypto",
+                                        "fx" to "FX"
+                                    ).forEach { (id, lbl) ->
+                                        FilterChip(
+                                            selected = state.assetFilter == id,
+                                            onClick = { onAssetFilterChange(id) },
+                                            label = { Text(lbl) },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                        )
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = onRefreshFeed,
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text(if (state.loading) "Updating..." else if (state.searching) "Searching..." else "Refresh")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showSymbolSearchSheet = true },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text("+ Symbol")
+                                    }
+                                }
+                                CatalogStatus(state, sourceList.isEmpty(), onSearchQueryChange)
+                            }
+                        }
                         items(sourceList, key = { it.canonicalKey }) { inst ->
                             val selected = inst.canonicalKey == state.selectedKey
                             val cachedQuote = state.quoteByKey[inst.canonicalKey]
@@ -1286,6 +1326,96 @@ fun MarketPlusMobileApp(
                                     }
                                     Text(exp.thesis, style = MaterialTheme.typography.bodyMedium)
                                     Text("Sources: ${exp.evidenceIds.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+
+                        val activeNews = state.activeNews()
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("News & Sentiment ($activeSym)", fontWeight = FontWeight.Bold)
+                                OutlinedButton(
+                                    onClick = onRefreshNewsSentiment,
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Refresh News")
+                                }
+                                if (activeNews.isEmpty()) {
+                                    Text(
+                                        "No matching public RSS headlines stored yet — abstaining from news sentiment.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    activeNews.take(5).forEach { item ->
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                        Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        val dateStr = runCatching { java.time.Instant.ofEpochMilli(item.publishedTs).toString().take(16).replace('T', ' ') }.getOrDefault("")
+                                        val scoreLabel = item.score?.let { "%+.2f".format(it) } ?: "N/A"
+                                        Text(
+                                            "${item.sourceName} · $dateStr UTC · Score $scoreLabel",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if ((item.score ?: 0.0) > 0) upCol else if ((item.score ?: 0.0) < 0) downCol else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (item.sourceUrl.isNotBlank()) {
+                                            Text(
+                                                item.sourceUrl,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val activeMl = state.activeModelCard()
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Rust ML Evaluation", fontWeight = FontWeight.Bold)
+                                OutlinedButton(
+                                    onClick = onEvaluateMlBaseline,
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Evaluate ML Baseline")
+                                }
+                                if (activeMl != null) {
+                                    Text(
+                                        "${activeMl.modelName} v${activeMl.version} · Train ${activeMl.trainSamples} / Purged ${activeMl.embargoBars} / Test ${activeMl.testSamples}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        "Brier: %.4f (baseline %.4f) · LogLoss: %s (baseline %s) · BalAcc: %s".format(
+                                            activeMl.modelBrier,
+                                            activeMl.baselineBrier,
+                                            activeMl.modelLogLoss?.let { "%.4f".format(it) } ?: "—",
+                                            activeMl.baselineLogLoss?.let { "%.4f".format(it) } ?: "—",
+                                            activeMl.modelBalancedAccuracy?.let { "%.3f".format(it) } ?: "—"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        if (activeMl.modelBrier >= activeMl.baselineBrier)
+                                            "Naive baseline outperformed or tied this model — production signals remain deterministic."
+                                        else
+                                            "Advisory calibration only; deterministic strategy rules remain authoritative.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }

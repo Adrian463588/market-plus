@@ -194,6 +194,32 @@ data class ProviderStatusCard(
     val lastError: String?,
 )
 
+data class MobileNewsSentiment(
+    val id: String,
+    val title: String,
+    val sourceName: String,
+    val sourceUrl: String,
+    val publishedTs: Long,
+    val score: Double?,
+    val uncertainty: Double?,
+    val evidenceSpans: List<String> = emptyList(),
+)
+
+data class MobileModelCard(
+    val modelName: String,
+    val version: String,
+    val trainSamples: Int,
+    val testSamples: Int,
+    val embargoBars: Int,
+    val modelBrier: Double,
+    val baselineBrier: Double,
+    val modelLogLoss: Double?,
+    val baselineLogLoss: Double?,
+    val modelBalancedAccuracy: Double?,
+    val baselineBalancedAccuracy: Double?,
+    val psiDrift: Double,
+)
+
 enum class UiErrorKind {
     Offline,
     RateLimited,
@@ -405,6 +431,8 @@ data class MobileUiState(
     val signalByKey: Map<String, MobileSignal> = emptyMap(),
     val statusByKey: Map<String, String> = emptyMap(),
     val errorByKey: Map<String, UiError> = emptyMap(),
+    val newsByKey: Map<String, List<MobileNewsSentiment>> = emptyMap(),
+    val modelCardByKey: Map<String, MobileModelCard> = emptyMap(),
     val journalTrackRecord: JournalTrackRecordCard? = null,
     val journalEntries: List<JournalEntryCard> = emptyList(),
     val manualPositions: List<ManualPositionCard> = emptyList(),
@@ -424,6 +452,8 @@ data class MobileUiState(
     fun activeStatus(): String? = statusByKey[selectedKey]
     fun activeError(): UiError? = errorByKey[selectedKey]
     fun activeCachedStale(): String? = cachedStaleByKey[selectedKey]
+    fun activeNews(): List<MobileNewsSentiment> = newsByKey[selectedKey].orEmpty()
+    fun activeModelCard(): MobileModelCard? = modelCardByKey[selectedKey]
 
     fun catalogRows(): List<MobileInstrument> {
         val query = searchQuery.trim()

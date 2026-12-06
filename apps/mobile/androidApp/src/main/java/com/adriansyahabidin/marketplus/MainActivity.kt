@@ -116,6 +116,51 @@ class MainActivity : ComponentActivity() {
         return List(arr.length()) { idx -> if (arr.isNull(idx)) null else arr.optDouble(idx) }
     }
 
+    private fun parseNewsSentimentJson(raw: String): List<MobileNewsSentiment> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val doc = item.optJSONObject("document") ?: continue
+                val sent = if (item.isNull("sentiment")) null else item.optJSONObject("sentiment")
+                val spansArr = sent?.optJSONArray("evidence_spans")
+                val spans = if (spansArr != null) {
+                    List(spansArr.length()) { idx -> spansArr.optString(idx) }.filter { it.isNotBlank() }
+                } else emptyList()
+                add(
+                    MobileNewsSentiment(
+                        id = doc.optString("id"),
+                        title = doc.optString("title"),
+                        sourceName = doc.optString("source_name"),
+                        sourceUrl = doc.optString("source_url"),
+                        publishedTs = doc.optLong("published_ts"),
+                        score = sent?.let { if (it.isNull("score")) null else it.optDouble("score") },
+                        uncertainty = sent?.let { if (it.isNull("uncertainty")) null else it.optDouble("uncertainty") },
+                        evidenceSpans = spans,
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseModelCardJson(raw: String): MobileModelCard? = runCatching {
+        val o = JSONObject(raw)
+        MobileModelCard(
+            modelName = o.optString("model_name"),
+            version = o.optString("version"),
+            trainSamples = o.optInt("train_samples"),
+            testSamples = o.optInt("test_samples"),
+            embargoBars = o.optInt("embargo_bars"),
+            modelBrier = o.optDouble("model_brier_score"),
+            baselineBrier = o.optDouble("naive_baseline_brier_score"),
+            modelLogLoss = if (o.isNull("model_log_loss")) null else o.optDouble("model_log_loss"),
+            baselineLogLoss = if (o.isNull("naive_baseline_log_loss")) null else o.optDouble("naive_baseline_log_loss"),
+            modelBalancedAccuracy = if (o.isNull("model_balanced_accuracy")) null else o.optDouble("model_balanced_accuracy"),
+            baselineBalancedAccuracy = if (o.isNull("naive_baseline_balanced_accuracy")) null else o.optDouble("naive_baseline_balanced_accuracy"),
+            psiDrift = o.optDouble("psi_drift"),
+        )
+    }.getOrNull()
+
     private fun parseInstrumentsJson(raw: String): List<MobileInstrument> = runCatching {
         val arr = JSONArray(raw)
         buildList {
@@ -408,11 +453,6 @@ class MainActivity : ComponentActivity() {
                             state.selectedKey,
                             runCatching { eng.listDrawingsJson(state.selectedKey, null) }.getOrDefault("[]")
                         )
-                        val initialQuote = runCatching { eng.fetchLiveQuoteJson(state.selectedKey) }
-                            .getOrNull()?.let { parseQuoteJson(state.selectedKey, it) }
-                        val batchQuotes = parseBatchQuotesJson(
-                            runCatching { eng.fetchBatchQuotesJson(insts.take(24).map { it.canonicalKey }) }.getOrDefault("[]")
-                        )
                         val track = parseJournalTrack(eng)
                         val recs = parseJournalEntries(eng)
                         val positions = parseManualPositions(eng)
@@ -421,11 +461,6 @@ class MainActivity : ComponentActivity() {
                         val staleMap = if (cachedBars.isNotEmpty()) {
                             mapOf(state.selectedKey to "Cached (as of ${Instant.ofEpochMilli(cachedBars.last().closeTs)}) — Stale until refreshed")
                         } else emptyMap()
-                        val mergedQuotes = buildMap {
-                            putAll(state.quoteByKey)
-                            putAll(batchQuotes)
-                            if (initialQuote != null) put(state.selectedKey, initialQuote)
-                        }
                         withContext(Dispatchers.Main) {
                             state = state.copy(
                                 instruments = insts,
@@ -437,7 +472,6 @@ class MainActivity : ComponentActivity() {
                                 ma50 = overlays.ma50,
                                 patterns = overlays.patterns,
                                 drawingsByKey = state.drawingsByKey + (state.selectedKey to initialDrawings),
-                                quoteByKey = mergedQuotes,
                                 journalTrackRecord = track,
                                 journalEntries = recs,
                                 manualPositions = positions,
@@ -445,6 +479,21 @@ class MainActivity : ComponentActivity() {
                                 watchlistKeys = wl,
                                 cachedStaleByKey = staleMap
                             )
+                        }
+                        val initialQuote = runCatching { eng.fetchLiveQuoteJson(state.selectedKey) }
+                            .getOrNull()?.let { parseQuoteJson(state.selectedKey, it) }
+                        val batchQuotes = parseBatchQuotesJson(
+                            runCatching { eng.fetchBatchQuotesJson(insts.take(24).map { it.canonicalKey }) }.getOrDefault("[]")
+                        )
+                        val mergedQuotes = buildMap {
+                            putAll(state.quoteByKey)
+                            putAll(batchQuotes)
+                            if (initialQuote != null) put(state.selectedKey, initialQuote)
+                        }
+                        if (mergedQuotes.isNotEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                state = state.copy(quoteByKey = mergedQuotes)
+                            }
                         }
                     } catch (t: Throwable) {
                         withContext(Dispatchers.Main) {
@@ -510,6 +559,9 @@ class MainActivity : ComponentActivity() {
                                 targetKey,
                                 runCatching { eng.listDrawingsJson(targetKey, null) }.getOrDefault("[]")
                             )
+                            val cachedNews = parseNewsSentimentJson(
+                                runCatching { eng.listNewsSentimentJson(targetKey, 20u) }.getOrDefault("[]")
+                            )
                             val batchQuotes = if (forceRefresh) {
                                 val keys = state.instruments.take(24).map { it.canonicalKey }
                                 if (keys.isNotEmpty()) {
@@ -536,6 +588,7 @@ class MainActivity : ComponentActivity() {
                                         ma50 = overlays.ma50,
                                         patterns = overlays.patterns,
                                         drawingsByKey = cur.drawingsByKey + (targetKey to drawings),
+                                        newsByKey = cur.newsByKey + (targetKey to cachedNews),
                                         quoteByKey = cur.quoteByKey + batchQuotes + (if (quote != null) mapOf(targetKey to quote) else emptyMap()),
                                         signal = mobSig,
                                         signalByKey = if (mobSig != null) cur.signalByKey + (targetKey to mobSig) else cur.signalByKey,
@@ -1149,6 +1202,53 @@ class MainActivity : ComponentActivity() {
                             .getOrElse { "{\"error\":\"${it.message}\"}" }
                     },
                     onRunLiveAnalysis = triggerLiveAnalysis,
+                    onRefreshNewsSentiment = {
+                        val key = state.selectedKey
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                val rows = parseNewsSentimentJson(eng.refreshNewsSentimentJson(key))
+                                withContext(Dispatchers.Main) {
+                                    updateState { cur ->
+                                        cur.copy(
+                                            newsByKey = cur.newsByKey + (key to rows),
+                                            statusMessage = "Loaded ${rows.size} sourced headline(s) for ${key.split(":").getOrNull(1) ?: key}."
+                                        )
+                                    }
+                                }
+                            } catch (t: Throwable) {
+                                val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(errorByKey = it.errorByKey + (key to mapped)) }
+                                }
+                            }
+                        }
+                    },
+                    onEvaluateMlBaseline = {
+                        val key = state.selectedKey
+                        val iv = state.interval
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                val card = parseModelCardJson(eng.trainEvalMlBaselineJson(key, iv))
+                                withContext(Dispatchers.Main) {
+                                    if (card != null) {
+                                        updateState { cur ->
+                                            cur.copy(
+                                                modelCardByKey = cur.modelCardByKey + (key to card),
+                                                statusMessage = "Evaluated ${card.modelName} (${card.trainSamples}/${card.testSamples})."
+                                            )
+                                        }
+                                    }
+                                }
+                            } catch (t: Throwable) {
+                                val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(errorByKey = it.errorByKey + (key to mapped)) }
+                                }
+                            }
+                        }
+                    },
                     onRetry = {
                         if (state.tab == MobileNavTab.Research) {
                             triggerLiveAnalysis(state.selectedKey)

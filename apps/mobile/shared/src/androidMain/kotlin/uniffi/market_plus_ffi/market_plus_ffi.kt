@@ -796,6 +796,12 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -873,6 +879,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_list_manual_positions_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_list_news_sentiment_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_list_recommendations_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_list_watchlist(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -885,6 +893,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_refresh_bars_range(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`rangeCode`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_refresh_news_sentiment_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_save_drawing_json(`ptr`: Pointer,`drawingJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_market_plus_ffi_fn_method_mobileengine_save_trendline(`ptr`: Pointer,`id`: RustBuffer.ByValue,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`ts1`: Long,`price1`: RustBuffer.ByValue,`ts2`: Long,`price2`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -896,6 +906,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_fn_method_mobileengine_set_provider_credential(`ptr`: Pointer,`keyName`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_market_plus_ffi_fn_method_mobileengine_test_provider_connection_json(`ptr`: Pointer,`providerId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_train_eval_ml_baseline_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_upsert_watchlist(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`sortOrder`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1063,6 +1075,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_list_manual_positions_json(
     ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_list_news_sentiment_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_list_recommendations_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_list_watchlist(
@@ -1075,6 +1089,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_refresh_bars_range(
     ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_refresh_news_sentiment_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_save_drawing_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_save_trendline(
@@ -1086,6 +1102,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_set_provider_credential(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_test_provider_connection_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_train_eval_ml_baseline_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_upsert_watchlist(
     ): Short
@@ -1186,6 +1204,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_list_manual_positions_json() != 2188.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_list_news_sentiment_json() != 9734.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_list_recommendations_json() != 39795.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1204,6 +1225,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_refresh_bars_range() != 1761.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_refresh_news_sentiment_json() != 21330.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_save_drawing_json() != 63410.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1220,6 +1244,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_test_provider_connection_json() != 14516.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_train_eval_ml_baseline_json() != 24967.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_upsert_watchlist() != 64696.toShort()) {
@@ -1663,6 +1690,8 @@ public interface MobileEngineInterface {
     
     fun `listManualPositionsJson`(): kotlin.String
     
+    fun `listNewsSentimentJson`(`instrumentKey`: kotlin.String, `limit`: kotlin.UInt): kotlin.String
+    
     fun `listRecommendationsJson`(`instrumentKey`: kotlin.String, `limit`: kotlin.UInt): kotlin.String
     
     fun `listWatchlist`(): List<kotlin.String>
@@ -1675,6 +1704,8 @@ public interface MobileEngineInterface {
     
     fun `refreshBarsRange`(`instrumentKey`: kotlin.String, `interval`: kotlin.String, `rangeCode`: kotlin.String?, `limit`: kotlin.UInt): List<FfiBar>
     
+    fun `refreshNewsSentimentJson`(`instrumentKey`: kotlin.String): kotlin.String
+    
     fun `saveDrawingJson`(`drawingJson`: kotlin.String)
     
     fun `saveTrendline`(`id`: kotlin.String, `instrumentKey`: kotlin.String, `interval`: kotlin.String, `ts1`: kotlin.Long, `price1`: kotlin.String, `ts2`: kotlin.Long, `price2`: kotlin.String)
@@ -1686,6 +1717,8 @@ public interface MobileEngineInterface {
     fun `setProviderCredential`(`keyName`: kotlin.String, `value`: kotlin.String)
     
     fun `testProviderConnectionJson`(`providerId`: kotlin.String): kotlin.String
+    
+    fun `trainEvalMlBaselineJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
     
     fun `upsertWatchlist`(`instrumentKey`: kotlin.String, `sortOrder`: kotlin.Int)
     
@@ -2112,6 +2145,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     
 
     
+    @Throws(FfiMarketException::class)override fun `listNewsSentimentJson`(`instrumentKey`: kotlin.String, `limit`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_list_news_sentiment_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiMarketException::class)override fun `listRecommendationsJson`(`instrumentKey`: kotlin.String, `limit`: kotlin.UInt): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -2190,6 +2236,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     
 
     
+    @Throws(FfiMarketException::class)override fun `refreshNewsSentimentJson`(`instrumentKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_refresh_news_sentiment_json(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiMarketException::class)override fun `saveDrawingJson`(`drawingJson`: kotlin.String)
         = 
     callWithPointer {
@@ -2257,6 +2316,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     uniffiRustCallWithError(FfiMarketException) { _status ->
     UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_test_provider_connection_json(
         it, FfiConverterString.lower(`providerId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `trainEvalMlBaselineJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_train_eval_ml_baseline_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`interval`),_status)
 }
     }
     )

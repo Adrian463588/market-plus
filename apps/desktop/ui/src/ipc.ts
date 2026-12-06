@@ -382,6 +382,67 @@ export interface FearGreedPoint {
   timestamp_sec: number;
 }
 
+export interface NewsDocument {
+  id: string;
+  title: string;
+  source_name: string;
+  source_url: string;
+  published_ts: number;
+  received_ts: number;
+  content_hash: string;
+  summary_text: string;
+  language: string;
+  rights: string;
+  instrument_tags: string[];
+}
+
+export interface SentimentRecord {
+  document_id: string;
+  model_version: string;
+  score: number;
+  uncertainty: number;
+  language: string;
+  evidence_spans: string[];
+}
+
+export interface StoredNewsSentiment {
+  document: NewsDocument;
+  sentiment: SentimentRecord | null;
+}
+
+export interface CalibrationBin {
+  bin_lower: number;
+  bin_upper: number;
+  count: number;
+  mean_pred: number;
+  empirical_rate: number;
+}
+
+export interface ModelCard {
+  model_name: string;
+  version: string;
+  license: string;
+  features: string[];
+  target_definition: string;
+  train_samples: number;
+  embargo_bars: number;
+  test_samples: number;
+  model_brier_score: number;
+  naive_baseline_brier_score: number;
+  model_accuracy: number;
+  naive_baseline_accuracy: number;
+  psi_drift: number;
+  calibration_bins: CalibrationBin[];
+  dataset_sha256: string;
+  weights: number[];
+  bias: number;
+  prediction_horizon_bars?: number | null;
+  model_log_loss?: number | null;
+  naive_baseline_log_loss?: number | null;
+  model_balanced_accuracy?: number | null;
+  naive_baseline_balanced_accuracy?: number | null;
+}
+
 export interface DiagnosticsSnapshot {
   migration_version: number;
   instrument_count: number;
@@ -452,6 +513,12 @@ export const api = {
   getBrokerFlow: (instrumentKey: string) => call<BrokerFlowSummary>('get_broker_flow', { instrumentKey }),
   getOrderBook: (instrumentKey: string) => call<OrderBookBundle>('get_order_book', { instrumentKey }),
   getFearAndGreed: () => call<FearGreedPoint[]>('get_fear_and_greed', { limit: 7 }),
+  refreshNewsSentiment: (instrumentKey: string) =>
+    call<StoredNewsSentiment[]>('refresh_news_sentiment', { instrumentKey }),
+  listNewsSentiment: (instrumentKey?: string, limit = 20) =>
+    call<StoredNewsSentiment[]>('list_news_sentiment', { instrumentKey, limit }),
+  trainEvalMlBaseline: (instrumentKey: string, interval: string) =>
+    call<ModelCard>('train_eval_ml_baseline', { instrumentKey, interval }),
   evaluateSignal: (instrumentKey: string, interval: string) =>
     call<Signal>('evaluate_signal', { instrumentKey, interval }),
   runBacktest: (instrumentKey: string, interval: string) =>
@@ -496,7 +563,18 @@ export const api = {
     call<CryptoMicrostructureAnalysis>('analyze_crypto_microstructure_live', { instrumentKey }),
   analyzeForexM5Live: (instrumentKey: string) =>
     call<ForexM5Report>('analyze_forex_m5_live', { instrumentKey }),
+  startCryptoStream: (instrumentKey: string, interval: string) =>
+    call<string>('start_crypto_stream', { instrumentKey, interval }),
+  stopCryptoStream: () => call<boolean>('stop_crypto_stream'),
 };
+
+export interface LiveKlinePush {
+  instrument_key: string;
+  interval: string;
+  stream_state: 'live_stream' | 'gap_recovered' | string;
+  event_ts: number;
+  bar: Bar;
+}
 
 export interface EquityResearchReport {
   symbol: string;

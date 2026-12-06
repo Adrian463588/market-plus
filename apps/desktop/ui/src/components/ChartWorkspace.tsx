@@ -808,7 +808,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
             </div>
             <div className="mp-muted" style={{ fontSize: '11px' }}>
               {instrument.id.venue} · {instrument.id.quote_currency} · {quote?.provider_id ?? lastBar?.provider_id ?? 'Cached / Pending'}
-              {quote ? ` · Updated ${new Date(quote.as_of_ts).toISOString().slice(11, 19)} UTC` : ''}
+              {quote && Number.isFinite(quote.as_of_ts) ? ` · Updated ${new Date(quote.as_of_ts).toISOString().slice(11, 19)} UTC` : ''}
             </div>
           </div>
 
@@ -829,9 +829,9 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
           {quote && (
             <span
               className={`mp-badge ${
-                quote.market_state === 'LIVE'
+                quote.market_state === 'LIVE' || quote.market_state === 'Live stream'
                   ? 'mp-badge-up'
-                  : quote.market_state === 'DELAYED'
+                  : quote.market_state === 'DELAYED' || quote.market_state === 'Polled'
                   ? 'mp-badge-amber'
                   : 'mp-badge-blue'
               }`}
