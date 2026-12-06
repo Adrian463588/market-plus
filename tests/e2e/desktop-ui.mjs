@@ -35,18 +35,24 @@ try {
   const browser = await chromium.launch({ headless: true, executablePath });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const consoleErrors = [];
+  const pageErrors = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
+  page.on('pageerror', (err) => pageErrors.push(err.message));
 
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('http://localhost:4173', { waitUntil: 'networkidle' });
   await page.getByText('Market Plus', { exact: true }).waitFor();
   await page.getByText('Analysis Only', { exact: true }).waitFor();
   await page.getByRole('button', { name: '30m' }).waitFor();
   await page.getByRole('button', { name: 'Parallel Channel' }).waitFor();
+  await page.getByRole('button', { name: 'Toggle Drawings List' }).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-chart-terminal.png') });
 
-  // Switch to Markets overview tab & capture screenshot
+  // Switch to Screener and Markets overview tabs
+  await page.getByRole('button', { name: 'Screener' }).click();
+  await page.getByRole('button', { name: 'Run Screener' }).waitFor();
   await page.getByRole('button', { name: 'Markets' }).click();
   await page.getByText(/Data Sources & Market Connections/i).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-markets.png') });
@@ -73,14 +79,21 @@ try {
   await page.getByRole('button', { name: 'Markets' }).click();
   await page.screenshot({ path: path.join(outDir, 'desktop-markets-dark.png') });
 
-  // Verify zero horizontal overflow at 1440px and 1024px
-  const overflow1440 = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-  if (overflow1440) throw new Error('Horizontal overflow detected at 1440px');
-  await page.setViewportSize({ width: 1024, height: 768 });
-  const overflow1024 = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-  if (overflow1024) throw new Error('Horizontal overflow detected at 1024px');
+  // Verify zero horizontal overflow at 1440px, 1366px, and 1024px
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1366, height: 768 },
+    { width: 1024, height: 768 },
+  ]) {
+    await page.setViewportSize(vp);
+    const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (hasOverflow) throw new Error(`Horizontal overflow detected at ${vp.width}x${vp.height}`);
+  }
 
-  console.log('Playwright UI + Accessibility + Responsive checks PASSED. Console errors:', consoleErrors.length);
+  if (consoleErrors.length > 0 || pageErrors.length > 0) {
+    throw new Error(`Console/page errors detected: console=${JSON.stringify(consoleErrors)} page=${JSON.stringify(pageErrors)}`);
+  }
+  console.log('Playwright UI + Accessibility + Responsive checks PASSED. Console errors: 0');
   await browser.close();
 } finally {
   server.kill();

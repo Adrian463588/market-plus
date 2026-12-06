@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import App from './App';
@@ -73,41 +73,50 @@ describe('Market Plus Desktop UI', () => {
     }
   });
 
-  it('renders workstation navigation, analysis badge, and language/theme toggles', () => {
-    render(<App />);
-    expect(screen.getByText('Market Plus')).toBeInTheDocument();
-    expect(screen.getByText('Analysis Only')).toBeInTheDocument();
-    expect(screen.getByText('Signal Inspector')).toBeInTheDocument();
+  it('renders workstation navigation, analysis badge, and language/theme toggles', async () => {
+    const view = render(<App />);
+    try {
+      await waitFor(() => expect(screen.getByText('Market Plus')).toBeInTheDocument());
+      expect(screen.getByText('Analysis Only')).toBeInTheDocument();
+      expect(screen.getByText('Signal Inspector')).toBeInTheDocument();
 
-    const langBtn = screen.getByRole('button', { name: 'EN' });
-    fireEvent.click(langBtn);
-    expect(screen.getByRole('button', { name: 'ID' })).toBeInTheDocument();
-    expect(screen.getByText('Inspektur Sinyal')).toBeInTheDocument();
+      const langBtn = screen.getByRole('button', { name: 'EN' });
+      fireEvent.click(langBtn);
+      expect(screen.getByRole('button', { name: 'ID' })).toBeInTheDocument();
+      expect(screen.getByText('Inspektur Sinyal')).toBeInTheDocument();
+    } finally {
+      view.unmount();
+    }
   });
 
-  it('opens keyboard shortcuts modal and enforces single primary button per tab', () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Shortcuts/i }));
-    expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  it('opens keyboard shortcuts modal and enforces single primary button per tab', async () => {
+    const view = render(<App />);
+    try {
+      await waitFor(() => expect(screen.getByText('Market Plus')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: /Shortcuts/i }));
+      expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
-    expect(screen.getByText(/Price & Signal Alerts/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Screener' }));
+      expect(screen.getByText(/Price & Signal Alerts/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /More \/ Labs/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Historical Test' }));
-    const runBtn = screen.getByRole('button', { name: 'Run Historical Test' });
-    const explainBtn = screen.getByRole('button', { name: 'Explain Signal' });
-    expect(runBtn.className).toContain('mp-btn-primary');
-    expect(explainBtn.className).not.toContain('mp-btn-primary');
-    expect(screen.queryByText(/Paper Trading Only/i)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /More \/ Labs/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Historical Test' }));
+      const runBtn = screen.getByRole('button', { name: 'Run Historical Test' });
+      const explainBtn = screen.getByRole('button', { name: 'Explain Signal' });
+      expect(runBtn.className).toContain('mp-btn-primary');
+      expect(explainBtn.className).not.toContain('mp-btn-primary');
+      expect(screen.queryByText(/Paper Trading Only/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Journal' }));
-    expect(screen.getByText(/Recommendation Journal/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Journal' }));
+      expect(screen.getByText(/Recommendation Journal/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.getByText(/labs\.paperTrading/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.getByText(/labs\.paperTrading/i)).toBeInTheDocument();
+    } finally {
+      view.unmount();
+    }
   });
 
   it('surfaces plain retryable error state with expandable technical details', async () => {
@@ -118,23 +127,27 @@ describe('Market Plus Desktop UI', () => {
     expect(screen.getByText('Technical details')).toBeInTheDocument();
   });
 
-  it('renders chart-first terminal with 30m timeframe, MA20/30/45+Stoch indicators, 10 drawing tools, and collapsible inspector', () => {
-    render(<App />);
-    expect(screen.getByRole('button', { name: '30m' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '6M' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Trendline' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Parallel Channel' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Price Measure' })).toBeInTheDocument();
+  it('renders chart-first terminal with 30m timeframe, MA20/30/45+Stoch indicators, 10 drawing tools, and collapsible inspector', async () => {
+    const view = render(<App />);
+    try {
+      await waitFor(() => expect(screen.getByRole('button', { name: '30m' })).toBeInTheDocument());
+      expect(screen.getByRole('button', { name: '6M' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Trendline' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Parallel Channel' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Price Measure' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Indicators' }));
-    expect(screen.getByRole('button', { name: 'MA20' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'MA30' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'MA45' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Stoch(14,3)' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Indicators' }));
+      expect(screen.getByRole('button', { name: 'MA20' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'MA30' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'MA45' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Stoch(14,3)' })).toBeInTheDocument();
 
-    const toggleBtn = screen.getByRole('button', { name: 'Hide Inspector' });
-    fireEvent.click(toggleBtn);
-    expect(screen.getByRole('button', { name: 'Inspector' })).toBeInTheDocument();
+      const toggleBtn = screen.getByRole('button', { name: 'Hide Inspector' });
+      fireEvent.click(toggleBtn);
+      expect(screen.getByRole('button', { name: 'Inspector' })).toBeInTheDocument();
+    } finally {
+      view.unmount();
+    }
   });
 
   it('starts live kline stream for Binance crypto and ignores mismatched symbols', async () => {
@@ -182,55 +195,59 @@ describe('Market Plus Desktop UI', () => {
       await waitFor(() => expect(startSpy).toHaveBeenCalledWith('BINANCE:BTCUSDT:crypto:USDT', '1d'));
       await waitFor(() => expect(listeners.latest).toBeDefined());
       fireEvent.click(screen.getByRole('button', { name: 'Markets' }));
-      listeners.latest({
-        payload: {
-          instrument_key: 'BINANCE:ETHUSDT:crypto:USDT',
-          interval: '1d',
-          stream_state: 'live_stream',
-          event_ts: 1700000040000,
-          bar: {
-            instrument_id: { venue: 'BINANCE', symbol: 'ETHUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+      await act(async () => {
+        listeners.latest({
+          payload: {
+            instrument_key: 'BINANCE:ETHUSDT:crypto:USDT',
             interval: '1d',
-            open_ts: 1700000000000,
-            close_ts: 1700086399999,
-            open: '3100',
-            high: '3150',
-            low: '3090',
-            close: '3125',
-            volume: '50',
-            volume_kind: 'exchange_volume',
-            provider_id: 'binance_public',
-            revision: 1,
-            is_final: false,
-            received_ts: 1700000040001,
+            stream_state: 'live_stream',
+            event_ts: 1700000040000,
+            bar: {
+              instrument_id: { venue: 'BINANCE', symbol: 'ETHUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+              interval: '1d',
+              open_ts: 1700000000000,
+              close_ts: 1700086399999,
+              open: '3100',
+              high: '3150',
+              low: '3090',
+              close: '3125',
+              volume: '50',
+              volume_kind: 'exchange_volume',
+              provider_id: 'binance_public',
+              revision: 1,
+              is_final: false,
+              received_ts: 1700000040001,
+            },
           },
-        },
+        });
       });
       expect(screen.queryByText('Live stream')).not.toBeInTheDocument();
 
-      listeners.latest({
-        payload: {
-          instrument_key: 'BINANCE:BTCUSDT:crypto:USDT',
-          interval: '1d',
-          stream_state: 'live_stream',
-          event_ts: 1700000040000,
-          bar: {
-            instrument_id: { venue: 'BINANCE', symbol: 'BTCUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+      await act(async () => {
+        listeners.latest({
+          payload: {
+            instrument_key: 'BINANCE:BTCUSDT:crypto:USDT',
             interval: '1d',
-            open_ts: 1700000000000,
-            close_ts: 1700086399999,
-            open: '99100',
-            high: '99500',
-            low: '99000',
-            close: '99420',
-            volume: '120',
-            volume_kind: 'exchange_volume',
-            provider_id: 'binance_public',
-            revision: 1,
-            is_final: false,
-            received_ts: 1700000040001,
+            stream_state: 'live_stream',
+            event_ts: 1700000040000,
+            bar: {
+              instrument_id: { venue: 'BINANCE', symbol: 'BTCUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+              interval: '1d',
+              open_ts: 1700000000000,
+              close_ts: 1700086399999,
+              open: '99100',
+              high: '99500',
+              low: '99000',
+              close: '99420',
+              volume: '120',
+              volume_kind: 'exchange_volume',
+              provider_id: 'binance_public',
+              revision: 1,
+              is_final: false,
+              received_ts: 1700000040001,
+            },
           },
-        },
+        });
       });
       expect(await screen.findByText('Live stream')).toBeInTheDocument();
       expect((await screen.findAllByText('99,420')).length).toBeGreaterThan(0);
