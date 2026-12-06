@@ -392,6 +392,12 @@ export function App() {
     setEquityReport(null);
     setCryptoFlow(null);
     setForexM5(null);
+    setBars([]);
+    setIndicators({});
+    setPatterns([]);
+    setClusters([]);
+    setSignal(null);
+    setLiveQuote(null);
     if (isTauriRuntime()) {
       try {
         await api.ensureInstrument(inst);

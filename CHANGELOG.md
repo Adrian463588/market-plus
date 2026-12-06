@@ -2,6 +2,20 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [2.1.0-rc.1] - 2026-12-06 (Daily Driver & Interactive Charting Overhaul)
+### Added & Improved
+- **Dynamic Global Symbol Search & Authoritative Switching (`crates/market-data`, `crates/application`, `crates/ffi`, `apps/desktop/src-tauri`)**:
+  - Replaced hardcoded symbol lists with live provider-backed search (`BinanceProvider::fetch_spot_catalog` via `/api/v3/exchangeInfo`, `YahooPublicProvider::search_symbols` for IDX `.JK`, `^JKSE`, and FX `=X`, plus dynamic 6-letter FX pairs) and automatic `ensure_instrument` SQLite persistence.
+  - Added `Interval::M30` (`30m`), `LiveQuote` endpoints (`fetch_live_quote` with Binance `/api/v3/ticker/24hr` -> Gate.io `/api/v4/spot/tickers` fallback and Yahoo chart meta), and `refresh_bars_range` supporting independent ranges (`1D`, `5D`, `1M`, `3M`, `6M`, `1Y`, `All`) with safe intraday range clamping for Yahoo Finance.
+  - Enforced monotonic request-sequence race prevention and immediate buffer clearing across Desktop (`activeReqSeqRef`) and Android (`AtomicLong` + `Job.cancel()`).
+- **Desktop Chart-First Research Terminal & 10 Drawing Tools (`apps/desktop/ui`)**:
+  - Overhauled `App.tsx` with Chart-First default layout (left Watchlist + `Ctrl+K`/`/` Global Search popover with IDX/Crypto/FX filters, full-height interactive chart + Quote Header, collapsible & resizable Research Inspector synced to active symbol).
+  - Created `ChartDrawingOverlay.tsx` synced cleanly to Lightweight Charts v5 supporting all 10 TradingView tools (`trendline`, `hline`, `vline`, `ray`, `channel`, `rect`, `fib`, `brush`, `note`, `measure`) with draggable handles, lock/hide/delete/color/note editing, `Ctrl+Z`/`Ctrl+Y` undo/redo, `Delete`/`Esc`, OHLC magnet snap, and SQLite world-coordinate `{ts, price}` persistence, plus `BarSeries` OHLC style.
+- **Android Touch-First Chart Canvas & 10 Drawing Tools (`apps/mobile`)**:
+  - Created `InteractiveChartCanvas.kt` featuring a visible right Price Axis with dashed latest-price line & pill, bottom Time Axis, Candles/OHLC/Line styles, Volume sub-pane, MA7/30/50 + Wolfe Wave overlays, pinch-to-zoom, horizontal pan, tap crosshair HUD, and explicit Draw Mode with >=48dp touch-friendly draggable handles across all 10 tools.
+  - Added global symbol search & filter chips (`All`, `Watchlist`, `IDX`, `Crypto`, `FX`) on `Markets` and `1m..1M` + `1D..All` strips + Drawing Bottom Sheet + Fullscreen + contextual Research drawer on `Chart`.
+- **Verification**: Full 20-symbol live `daily_driver_acceptance` (`0` failures), `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, full `cargo test --workspace` + FFI parity, ESLint/tsc/Vitest (4/4)/Playwright E2E, native Windows `market-plus-desktop.exe` launch + HWND capture, signed `v2.1.0` APK verified on physical `RRCN3008VYE` (`BMRI`, `SOLUSDT 30m`, `AUDJPY 30m`, Trendline restart persistence, zero cross-symbol bleed, `ADB_FATAL_COUNT=0`).
+
 ## [2.0.0-rc.1] - 2026-12-06 (Real-Data Integrity, Simulation Retirement & Recommendation Journal)
 ### Breaking Changes (Why Major `2.0.0`)
 - **Retired All Paper Trading / Simulation Execution Surfaces**: Removed `Paper Mode`, `Paper Portfolio`, `Kill Switch`, `Submit Paper Order` / `paper_submit` / `paper_portfolio` / `paper_kill_switch` across Desktop Tauri IPC, Android UniFFI bindings, React UI, and Jetpack Compose navigation; API keys containing trade, withdraw, or order execution scopes are rejected (`MarketError::Unauthorized`).

@@ -389,16 +389,23 @@ class MainActivity : ComponentActivity() {
                 fun loadSymbolWorkspace(targetKey: String, targetIv: String, targetRange: String, forceRefresh: Boolean) {
                     val seq = symbolLoadSeq.incrementAndGet()
                     symbolLoadJob?.cancel()
-                    updateState {
-                        it.copy(
+                    updateState { cur ->
+                        val switched = cur.selectedKey != targetKey || cur.interval != targetIv
+                        cur.copy(
                             selectedKey = targetKey,
                             interval = targetIv,
                             rangeCode = targetRange,
                             selectedDrawingId = null,
                             activeTool = MobileDrawingTool.NONE,
+                            bars = if (switched) emptyList() else cur.bars,
+                            ma7 = if (switched) emptyList() else cur.ma7,
+                            ma30 = if (switched) emptyList() else cur.ma30,
+                            ma50 = if (switched) emptyList() else cur.ma50,
+                            patterns = if (switched) emptyList() else cur.patterns,
+                            signal = if (switched) null else cur.signal,
                             loading = true,
                             errorMessage = null,
-                            errorByKey = it.errorByKey - targetKey,
+                            errorByKey = cur.errorByKey - targetKey,
                         )
                     }
                     symbolLoadJob = lifecycleScope.launch(Dispatchers.IO) {

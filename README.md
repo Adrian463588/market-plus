@@ -12,14 +12,14 @@
 
 ## Download Market Plus
 
-> **Pre-Release Status (`v2.0.0-rc.1` — GitHub `https://github.com/Adrian463588/market-plus`):**
-> Real-data integrity & simulation-retirement release introducing Binance Vision -> Gate.io Spot fallback, `Option<f64>` derivatives/liquidations & strict trade-derived CVD honesty, BEI WIB calendar & `events=div,split` corporate actions, ADR-007 IDX broker-summary blocker documentation, Twelve Data FX + 5dp non-JPY FX precision + honest nullable spread (`Spread N/A on public M5`), immutable forward-only SQLite `0004_recommendation_journal.sql`, conservative same-candle Journal evaluator, manual position notes, WorkManager 15m Wi-Fi/battery-safe background refresh + Desktop auto-refresh scheduler, Android Keystore AES/GCM read-only API key storage, honest `AI Model Unavailable` reporting (`abstain: true`), and physical Samsung `RRCN3008VYE` 7-symbol verification (`docs/reality/REALITY_MATRIX.md`).
+> **Pre-Release Status (`v2.1.0-rc.1` — GitHub `https://github.com/Adrian463588/market-plus`):**
+> **Daily Driver & Interactive Charting Release**: Transforms Windows Desktop and Android into chart-first research terminals featuring dynamic provider-backed Global Symbol Search (`Binance Spot exchangeInfo`, `Yahoo Finance search`, dynamic FX pairs), `30m` interval & independent historical range (`1D..All`), live quotes (`LIVE`/`DELAYED`), monotonic request-sequence race prevention across rapid symbol switches, and **all 10 interactive TradingView drawing tools** (`Trendline`, `H-Line`, `V-Line`, `Ray`, `Parallel Channel`, `Rectangle`, `Fib Retracement`, `Brush`, `Note`, `Measure`) with world-coordinate `{ts, price}` SQLite persistence across restarts. Verified across 20 live symbols (`BBCA`, `BMRI`, `BBRI`, `BBNI`, `TLKM`, `IHSG`, `XRPUSDT`, `SOLUSDT`, `TRXUSDT`, `DOGEUSDT`, `BTCUSDT`, `ETHUSDT`, `LTCUSDT`, `BNBUSDT`, `AUDJPY`, `USDJPY`, `EURUSD`, `GBPUSD`, `AUDUSD`, `USDIDR`), native Windows executable capture (`windows_native_terminal.png`), and physical Samsung `RRCN3008VYE` device verification (`ADB_FATAL_COUNT=0`).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v2.0.0-rc.1-windows-x64-setup.exe` (NSIS, 4.14 MiB / `4,343,643` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `1235a793697686ef848defcb00184e507a8d396464e80fddc6dd228663901067` |
-| **Android** | `MarketPlus-v2.0.0-rc.1-android-arm64.apk` (25.75 MiB / `27,004,271` bytes, `versionCode 200`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `f4259a9a38cc75e0adaf98d043fad9ed2a9662d6abe39885c618d12c58f7bd52` |
-| **Manifests** | `SHA256SUMS.txt` (`340` bytes) · `sbom.spdx.json` (`160,649` bytes) | — | Generated from built binaries & lockfiles (`887` SPDX packages · SHA-256: `abed00d339e4121abba59c235bdff4a8c56de16427d54a2dec46036ab92ebfc7`) |
+| **Windows** | `MarketPlus-v2.1.0-rc.1-windows-x64-setup.exe` (NSIS, 4.19 MiB / `4,392,458` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `9f045bc4b431bbd7a884fdb066d01d4e39cd1fba3590c33f893ddd349ec55d8f` |
+| **Android** | `MarketPlus-v2.1.0-rc.1-android-arm64.apk` (26.07 MiB / `27,331,951` bytes, `versionCode 210`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `160e103624767237a8d42b899d24f47922a83bf6eb3bdbb2963b18028592abea` |
+| **Manifests** | `SHA256SUMS.txt` (`302` bytes) · `sbom.spdx.json` (`160,649` bytes) | — | Generated from built binaries & lockfiles (`887` SPDX packages · SHA-256: `6b6aef4704e5a89e09100a096c9c733f9dca19ebfa9625e32c040c4f8b148949`) |
 
 ---
 
@@ -36,6 +36,11 @@ Market Plus unifies IDX equities, global cryptocurrencies, and reference FX rese
 ## Screen Menu & Runtime Screenshots
 
 Actual runtime captures from the built desktop UI bundle (`tests/e2e/desktop-ui.mjs`) and the signed Android release APK running on physical Android hardware (`RRCN3008VYE`):
+
+| Native Windows Chart-First Terminal | Android Chart (`BMRI` Live/Delayed) | Android Crypto (`SOLUSDT` `30m` + Drawing) | Android FX (`AUDJPY` `30m`) |
+|---|---|---|---|
+| ![Native Windows Terminal](docs/reality/evidence/windows_native_terminal.png) | ![Android BMRI Chart](docs/reality/evidence/dd_android_chart_bmri.png) | ![Android SOLUSDT Drawing](docs/reality/evidence/dd_android_drawing.png) | ![Android AUDJPY Chart](docs/reality/evidence/dd_android_chart_audjpy.png) |
+| **Native Windows Terminal** — Left watchlist + `Ctrl+K` global search, 10-tool drawing rail, Lightweight Charts, collapsible Research Inspector | **IDX (`BMRI`) Interactive Chart** — Visible right price axis, latest price pill, time axis, volume sub-pane, MA7/30/50 & Wolfe markers | **`SOLUSDT 30m` + Persisted Trendline** — Explicit Draw Mode, draggable anchor handles, SQLite restart persistence verified | **FX (`AUDJPY 30m`)** — Zero cross-symbol drawing bleed, Yahoo intraday range clamp, right price pill |
 
 | Desktop Workstation (Light) | Desktop Workstation (Dark) |
 |---|---|

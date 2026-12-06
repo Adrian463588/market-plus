@@ -562,7 +562,10 @@ impl MobileEngine {
         serde_json::to_string(&list).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
     }
 
-    pub fn ensure_instrument_json(&self, instrument_json: String) -> Result<String, FfiMarketError> {
+    pub fn ensure_instrument_json(
+        &self,
+        instrument_json: String,
+    ) -> Result<String, FfiMarketError> {
         let inst: Instrument = serde_json::from_str(&instrument_json)
             .map_err(|e| FfiMarketError::InvalidInput { msg: e.to_string() })?;
         let saved = self.engine.ensure_instrument(&inst)?;

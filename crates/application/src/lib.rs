@@ -541,7 +541,7 @@ impl MarketPlusEngine {
         range_code: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Bar>, MarketError> {
-        let yahoo_range = match range_code {
+        let requested_range = match range_code {
             Some("1D") => "1d",
             Some("5D") => "5d",
             Some("1M") => "1mo",
@@ -556,6 +556,23 @@ impl MarketPlusEngine {
                 Interval::H4 | Interval::H1 | Interval::M30 | Interval::M15 => "1mo",
                 Interval::M5 | Interval::M1 => "5d",
             },
+        };
+        // Yahoo Finance strictly caps lookback windows on intraday granularities (1m <= 7d, 5m-30m <= 60d, 1h-4h <= 730d).
+        let yahoo_range = match interval {
+            Interval::M1 => match requested_range {
+                "1d" => "1d",
+                _ => "5d",
+            },
+            Interval::M5 | Interval::M15 | Interval::M30 => match requested_range {
+                "1d" => "1d",
+                "5d" => "5d",
+                _ => "1mo",
+            },
+            Interval::H1 | Interval::H4 => match requested_range {
+                "1d" | "5d" | "1mo" | "3mo" | "6mo" => requested_range,
+                _ => "6mo",
+            },
+            _ => requested_range,
         };
         let bars = match instrument_id.asset_class {
             AssetClass::Crypto => match self

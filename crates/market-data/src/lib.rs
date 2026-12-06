@@ -706,7 +706,10 @@ impl BinanceProvider {
         instrument: &InstrumentId,
     ) -> Result<LiveQuote, MarketError> {
         self.rate_budget.try_acquire("binance_public")?;
-        let url = format!("{}/api/v3/ticker/24hr?symbol={}", self.base_url, instrument.symbol);
+        let url = format!(
+            "{}/api/v3/ticker/24hr?symbol={}",
+            self.base_url, instrument.symbol
+        );
         let t0 = std::time::Instant::now();
         let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
             let msg = format!("Binance ticker error: {e}");
@@ -1495,7 +1498,10 @@ impl GateSpotProvider {
     pub async fn fetch_ticker(&self, instrument: &InstrumentId) -> Result<LiveQuote, MarketError> {
         self.rate_budget.try_acquire("gate_spot")?;
         let pair = Self::to_currency_pair(&instrument.symbol);
-        let url = format!("{}/api/v4/spot/tickers?currency_pair={}", self.base_url, pair);
+        let url = format!(
+            "{}/api/v4/spot/tickers?currency_pair={}",
+            self.base_url, pair
+        );
         let t0 = std::time::Instant::now();
         let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
             let msg = format!("Gate spot ticker error: {e}");
@@ -3564,7 +3570,8 @@ mod tests {
 
         let sol_id = cat[0].id.clone();
         let t_json = r#"{"lastPrice":"148.52","priceChangePercent":"4.25","bidPrice":"148.51","askPrice":"148.53","quoteVolume":"9876543.21","closeTime":1796550000000}"#;
-        let quote = BinanceProvider::parse_ticker_24hr_json(&sol_id, t_json, 1_796_550_001_000).unwrap();
+        let quote =
+            BinanceProvider::parse_ticker_24hr_json(&sol_id, t_json, 1_796_550_001_000).unwrap();
         assert_eq!(quote.price, 148.52);
         assert_eq!(quote.market_state, "LIVE");
 
