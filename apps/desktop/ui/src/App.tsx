@@ -386,7 +386,7 @@ export function App() {
         drivers: forexM5.setup.reasoning.slice(0, 3),
       };
     }
-    if (cryptoFlow && (cryptoFlow.symbol.toUpperCase() === activeSym || selectedInstrument.id.asset_class === 'crypto')) {
+    if (cryptoFlow && cryptoFlow.symbol.toUpperCase() === activeSym) {
       const dir = cryptoFlow.setup.direction;
       const badgeClass = dir.includes('Long') ? 'mp-badge-up' : dir.includes('Short') ? 'mp-badge-down' : 'mp-badge-amber';
       return {
@@ -413,12 +413,12 @@ export function App() {
       };
     }
     return null;
-  }, [cryptoFlow, equityReport, forexM5, selectedInstrument.id.asset_class, selectedInstrument.id.symbol, selectedKey]);
+  }, [cryptoFlow, equityReport, forexM5, selectedInstrument.id.symbol, selectedKey]);
 
   return (
     <div className="mp-shell">
       <header className="mp-topbar">
-        <button className="mp-btn" onClick={() => setCompact((v) => !v)} aria-label="Toggle compact sidebar">
+        <button className="mp-btn-ghost" onClick={() => setCompact((v) => !v)} aria-label="Toggle compact sidebar">
           ☰
         </button>
         <strong>{t.appName}</strong>
@@ -449,13 +449,13 @@ export function App() {
         <span className="mp-badge mp-badge-sim" style={{ marginLeft: 'auto' }}>
           {t.paperBadge}
         </span>
-        <button className="mp-btn" onClick={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}>
+        <button className="mp-btn-ghost" onClick={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}>
           {locale.toUpperCase()}
         </button>
-        <button className="mp-btn" onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}>
+        <button className="mp-btn-ghost" onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}>
           {theme === 'light' ? 'Dark' : 'Light'}
         </button>
-        <button className="mp-btn" onClick={() => setShowShortcuts(true)}>
+        <button className="mp-btn-ghost" onClick={() => setShowShortcuts(true)}>
           {t.shortcuts}
         </button>
       </header>
@@ -508,8 +508,36 @@ export function App() {
 
         <main className="mp-main">
           {errorMsg && (
-            <div role="alert" className="mp-card" style={{ background: 'var(--mp-pastel-rose)', borderColor: 'var(--mp-down)' }}>
-              <strong>Error:</strong> {errorMsg}
+            <div role="alert" aria-live="polite" className="mp-error-banner">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div>
+                  <strong className="mp-down">Unable to complete request</strong>
+                  <div style={{ fontSize: '13px', marginTop: '2px' }}>
+                    {errorMsg.includes('network') || errorMsg.includes('http')
+                      ? 'Check your connection and retry.'
+                      : 'Open the desktop app or verify your inputs, then retry.'}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button className="mp-btn" onClick={() => { setErrorMsg(null); void handleRefreshFeed(); }}>
+                    {t.retry}
+                  </button>
+                  <button className="mp-btn-ghost" onClick={() => setErrorMsg(null)}>
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+              <details style={{ fontSize: '12px' }}>
+                <summary className="mp-muted" style={{ cursor: 'pointer' }}>{t.technicalDetails}</summary>
+                <code style={{ display: 'block', marginTop: '4px', whiteSpace: 'pre-wrap' }}>{errorMsg}</code>
+              </details>
+            </div>
+          )}
+          {(loading || liveBusy) && (
+            <div role="status" aria-live="polite" className="mp-card" style={{ display: 'grid', gap: '8px' }}>
+              <span className="mp-muted" style={{ fontSize: '12px' }}>{t.loadingLive}</span>
+              <div className="mp-skeleton" style={{ width: '55%' }} />
+              <div className="mp-skeleton" style={{ width: '85%' }} />
             </div>
           )}
           {statusMsg && (
@@ -625,7 +653,7 @@ export function App() {
                       onChange={(e) => setImportPath(e.target.value)}
                     />
                   </div>
-                  <button className="mp-btn mp-btn-primary" onClick={handleImportFile}>
+                  <button className="mp-btn" onClick={handleImportFile}>
                     {t.importCsv}
                   </button>
                 </div>
@@ -1226,17 +1254,16 @@ export function App() {
 
           {tab === 'backtest' && (
             <div className="mp-card">
-              <div className="mp-badge mp-badge-sim" style={{ marginBottom: '12px' }}>{t.simulatedBanner}</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <strong>Walk-Forward Backtest Lab ({selectedInstrument.id.symbol} · {interval})</strong>
+                <strong>Walk-Forward {t.navBacktest} ({selectedInstrument.id.symbol} · {interval})</strong>
                 <button className="mp-btn mp-btn-primary" onClick={handleRunBacktest}>
-                  Run Backtest
+                  {t.runBacktest}
                 </button>
               </div>
               {!backtest && (
                 <>
                   <div className="mp-empty" style={{ marginTop: '12px' }}>
-                    Evaluates moving-average trend and momentum rules chronologically across training and out-of-sample test windows, including brokerage fees, slippage, and exchange lot rules. Click <strong>Run Backtest</strong> after loading price history.
+                    {t.backtestEmptyHint}
                   </div>
                   <div
                     style={{
@@ -1498,7 +1525,7 @@ export function App() {
             </div>
           )}
 
-          <button className="mp-btn mp-btn-primary" onClick={handleExplainAi} disabled={loading}>
+          <button className="mp-btn" onClick={handleExplainAi} disabled={loading}>
             {t.explainAction}
           </button>
           <button className="mp-btn" onClick={handleExportMdReport}>
