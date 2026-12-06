@@ -1,7 +1,9 @@
 //! Versioned Strategy DSL, deterministic closed-bar rule engine,
 //! and composite multi-factor signal engine with factor breakdown and abstention (R09, SG-01..SG-03, SG-08).
 
-use market_plus_domain::{sha256_hex, Bar, MarketError, Signal, SignalDirection, SignalEvidence};
+use market_plus_domain::{
+    sha256_hex, AssetClass, Bar, InstrumentId, MarketError, Signal, SignalDirection, SignalEvidence,
+};
 use market_plus_indicators::{adx, atr, bollinger_bands, closes, ema, macd, rsi, sma};
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
@@ -98,6 +100,32 @@ pub struct OptionalContextScores {
     pub sentiment_score: Option<f64>,
 }
 
+/// Tick/precision rounding keyed by asset class & instrument quote currency.
+pub fn round_for_instrument(price: f64, id: &InstrumentId) -> f64 {
+    match id.asset_class {
+        AssetClass::Equity | AssetClass::Index => round_equity_price(price, id.venue == "IDX"),
+        AssetClass::Fx => {
+            let digits = if id.symbol.contains("JPY") || id.quote_currency == "JPY" {
+                1_000.0
+            } else {
+                100_000.0
+            };
+            (price * digits).round() / digits
+        }
+        AssetClass::Crypto => {
+            let factor = if price >= 1000.0 {
+                100.0
+            } else if price >= 10.0 {
+                1_000.0
+            } else if price >= 0.1 {
+                10_000.0
+            } else {
+                1_000_000.0
+            };
+            (price * factor).round() / factor
+        }
+    }
+}
 /// Evaluates deterministic closed-bar rules at the latest bar in `bars`.
 /// Identical inputs on Windows and Android produce identical scores and hashes.
 pub fn evaluate_signal(
@@ -270,9 +298,13 @@ pub fn evaluate_signal(
 
     let inv_price = match direction {
         SignalDirection::Buy => {
-            Decimal::from_f64_retain((m * 0.98).max(0.01)).map(|d| d.round_dp(4))
+            let r = round_for_instrument((m * 0.98).max(0.01), &last.instrument_id);
+            Decimal::from_f64_retain(r)
         }
-        SignalDirection::Sell => Decimal::from_f64_retain(m * 1.02).map(|d| d.round_dp(4)),
+        SignalDirection::Sell => {
+            let r = round_for_instrument(m * 1.02, &last.instrument_id);
+            Decimal::from_f64_retain(r)
+        }
         _ => None,
     };
 
@@ -280,6 +312,11 @@ pub fn evaluate_signal(
         SignalDirection::Buy => "lean bullish",
         SignalDirection::Sell => "lean bearish",
         _ => "remain neutral",
+    };
+    let strength = match final_score.abs() {
+        s if s >= 70 => "Strong",
+        s if s >= 40 => "Moderate",
+        _ => "Weak",
     };
 
     Ok(Signal {
@@ -295,7 +332,7 @@ pub fn evaluate_signal(
         invalidation_price: inv_price,
         freshness: "fresh".into(),
         reason: format!(
-            "Moving averages and momentum {stance} ({final_score:+} score across {:.0}% active factor weight).",
+            "Score {final_score:+}/100 ({strength}) · Indicators {stance} across {:.0}% active weight.",
             active_weight * 100.0
         ),
         inputs_hash,
@@ -350,6 +387,10 @@ pub struct EquityTradeSetup {
     pub risk_reward_2: f64,
     pub technical: EquityTechnicalSnapshot,
     pub reasoning: Vec<String>,
+    #[serde(default)]
+    pub is_watch_only: bool,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 /// IDX equity tick-size schedule.
@@ -506,7 +547,7 @@ pub fn compute_equity_trade_setup(
     }
 
     let composite = tech_score * 0.60 + fundamental_score.clamp(-1.0, 1.0) * 0.40;
-    let signal = if composite >= 0.15 {
+    let mut signal = if composite >= 0.15 {
         "Buy"
     } else if composite <= -0.18 {
         "Sell"
@@ -514,6 +555,10 @@ pub fn compute_equity_trade_setup(
         "Hold"
     }
     .to_string();
+    reasoning.push(format!(
+        "Combined rule: 60% Technical ({tech_score:+.2}) + 40% Fundamental ({:+.2}) = {composite:+.2}.",
+        fundamental_score.clamp(-1.0, 1.0)
+    ));
     let confidence = (composite.abs() * 1.45).clamp(0.30, 0.90);
 
     let near_support = support_levels
@@ -533,7 +578,6 @@ pub fn compute_equity_trade_setup(
         let t2 = round_equity_price(low60.min(t1 - 1.5 * atr_eff), is_idx);
         (e_low, e_high, sl, t1, t2)
     } else {
-        // Both Buy and tactical Hold/Accumulation Plan anchor entries near current pullback support
         let e_low = round_equity_price((last_close - 0.8 * atr_eff).max(near_support), is_idx);
         let e_high = round_equity_price(last_close.max(e_low), is_idx);
         let sl = round_equity_price(
@@ -549,6 +593,16 @@ pub fn compute_equity_trade_setup(
     let risk = (entry_mid - stop_loss).abs().max(atr_eff * 0.5);
     let rr1 = (((target_1 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
     let rr2 = (((target_2 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
+
+    let mut warnings = Vec::new();
+    let mut is_watch_only = signal == "Hold";
+    if !is_watch_only && rr1 < 1.0 {
+        warnings.push(format!(
+            "Reward below risk (TP1 {rr1:.2}R < 1.00R) — downgraded to Hold / Watch levels."
+        ));
+        signal = "Hold".into();
+        is_watch_only = true;
+    }
 
     Ok(EquityTradeSetup {
         signal,
@@ -578,6 +632,8 @@ pub fn compute_equity_trade_setup(
             resistance_levels,
         },
         reasoning,
+        is_watch_only,
+        warnings,
     })
 }
 
@@ -943,9 +999,44 @@ mod tests {
 
     #[test]
     fn equity_setup_and_forex_m5_replay_work() {
-        let eq_bars = trend_bars(210);
-        let eq = compute_equity_trade_setup(&eq_bars, 0.35, true).unwrap();
+        // Monotonic linear chase has low TP1 reward vs 20-bar low risk -> downgraded to Hold / Watch.
+        let chase_bars = trend_bars(210);
+        let eq_chase = compute_equity_trade_setup(&chase_bars, 0.35, true).unwrap();
+        assert_eq!(eq_chase.signal, "Hold");
+        assert!(eq_chase.is_watch_only);
+        assert!(!eq_chase.warnings.is_empty());
+
+        // Uptrend with healthy pullback near support & room to prior 20d high -> Buy with >= 1.0R.
+        let mut pb_bars = trend_bars(192);
+        let id_eq = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
+        for k in 0..18 {
+            let i = 192 + k;
+            let c = if k < 12 {
+                7880.0 - k as f64 * 25.0
+            } else {
+                7605.0 + (k - 12) as f64 * 15.0
+            };
+            pb_bars.push(Bar {
+                instrument_id: id_eq.clone(),
+                interval: Interval::D1,
+                open_ts: 1_700_000_000_000 + i as i64 * 86_400_000,
+                close_ts: 1_700_000_000_000 + (i as i64 + 1) * 86_400_000 - 1,
+                open: Decimal::from_f64_retain(c - 5.0).unwrap(),
+                high: Decimal::from_f64_retain(c + 12.0).unwrap(),
+                low: Decimal::from_f64_retain(c - 12.0).unwrap(),
+                close: Decimal::from_f64_retain(c).unwrap(),
+                volume: Decimal::from(50_000),
+                volume_kind: VolumeKind::ExchangeVolume,
+                provider_id: "fixture".into(),
+                revision: 1,
+                is_final: true,
+                received_ts: 1_700_000_000_000 + (i as i64 + 1) * 86_400_000,
+            });
+        }
+        let eq = compute_equity_trade_setup(&pb_bars, 0.45, true).unwrap();
         assert_eq!(eq.signal, "Buy");
+        assert!(!eq.is_watch_only);
+        assert!(eq.risk_reward_1 >= 1.0);
         assert!(eq.technical.sma200.is_some());
         assert!(eq.target_1 > eq.entry_zone_high);
         assert!(eq.stop_loss < eq.entry_zone_low);
@@ -1006,5 +1097,11 @@ mod tests {
             .collect();
         let eur_fx = compute_forex_m5_setup("EUR/USD", &eur_bars, 1.5).unwrap();
         assert_eq!(eur_fx.pip_size, 0.0001);
+
+        // Tick-size precision (A-03): BTC invalidation rounded to <= 2 decimals, not 4 decimals
+        let btc_id = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let btc_rounded = round_for_instrument(63353.1772, &btc_id);
+        assert_eq!(btc_rounded, 63353.18);
+        assert_eq!(round_for_instrument(105.7974, &id), 105.797);
     }
 }

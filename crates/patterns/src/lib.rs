@@ -808,8 +808,47 @@ pub fn detect_causal_patterns(bars: &[Bar]) -> Vec<DetectedPattern> {
         }
     }
 
-    out.sort_by_key(|p| p.detected_at_index);
-    out
+    out.sort_by(|a, b| {
+        a.detected_at_index
+            .cmp(&b.detected_at_index)
+            .then_with(|| b.confidence.total_cmp(&a.confidence))
+    });
+    resolve_conflicting_window_patterns(out)
+}
+
+/// Forward-only causal mutual-exclusion filter: within a 15-bar rolling window, opposing-bias
+/// patterns in the same structural family (continuations, double extremums, head & shoulders)
+/// are mutually exclusive without repainting prefixes.
+fn resolve_conflicting_window_patterns(patterns: Vec<DetectedPattern>) -> Vec<DetectedPattern> {
+    let mut kept: Vec<DetectedPattern> = Vec::with_capacity(patterns.len());
+    let mut last_cont: Option<(usize, PatternBias)> = None;
+    let mut last_double: Option<(usize, PatternBias)> = None;
+    let mut last_hs: Option<(usize, PatternBias)> = None;
+    for pat in patterns {
+        let is_directional = pat.bias == PatternBias::Bullish || pat.bias == PatternBias::Bearish;
+        if is_directional {
+            let slot = if pat.category == "continuation" {
+                Some(&mut last_cont)
+            } else if pat.name == "Double Top" || pat.name == "Double Bottom" {
+                Some(&mut last_double)
+            } else if pat.name == "Head and Shoulders" || pat.name == "Inverse Head and Shoulders" {
+                Some(&mut last_hs)
+            } else {
+                None
+            };
+            if let Some(tracker) = slot {
+                if let Some((prev_idx, prev_bias)) = *tracker {
+                    if pat.detected_at_index.saturating_sub(prev_idx) <= 15 && pat.bias != prev_bias
+                    {
+                        continue;
+                    }
+                }
+                *tracker = Some((pat.detected_at_index, pat.bias));
+            }
+        }
+        kept.push(pat);
+    }
+    kept
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1137,5 +1176,32 @@ mod tests {
                 .collect();
             assert_eq!(act, exp, "Repaint detected in rich series at prefix {t}");
         }
+
+        // 13. Mutual exclusion: conflicting directional triangles within 15 bars do not co-exist
+        let raw_conflict = vec![
+            make_pattern(
+                "Ascending Triangle",
+                "continuation",
+                PatternBias::Bullish,
+                30,
+                1_700_000_030_000,
+                100.0,
+                0.85,
+                "bull",
+            ),
+            make_pattern(
+                "Descending Triangle",
+                "continuation",
+                PatternBias::Bearish,
+                35,
+                1_700_000_035_000,
+                105.0,
+                0.80,
+                "bear",
+            ),
+        ];
+        let resolved = resolve_conflicting_window_patterns(raw_conflict);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].name, "Ascending Triangle");
     }
 }

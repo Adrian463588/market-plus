@@ -499,6 +499,41 @@ impl MarketPlusEngine {
         }
     }
 
+    pub async fn fetch_batch_quotes(&self, ids: &[InstrumentId]) -> Vec<LiveQuote> {
+        let mut quotes = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(4) {
+            let f0 = async {
+                match chunk.first() {
+                    Some(id) => self.fetch_live_quote(id).await.ok(),
+                    None => None,
+                }
+            };
+            let f1 = async {
+                match chunk.get(1) {
+                    Some(id) => self.fetch_live_quote(id).await.ok(),
+                    None => None,
+                }
+            };
+            let f2 = async {
+                match chunk.get(2) {
+                    Some(id) => self.fetch_live_quote(id).await.ok(),
+                    None => None,
+                }
+            };
+            let f3 = async {
+                match chunk.get(3) {
+                    Some(id) => self.fetch_live_quote(id).await.ok(),
+                    None => None,
+                }
+            };
+            let (q0, q1, q2, q3) = tokio::join!(f0, f1, f2, f3);
+            for q in [q0, q1, q2, q3].into_iter().flatten() {
+                quotes.push(q);
+            }
+        }
+        quotes
+    }
+
     pub fn upsert_watchlist(
         &self,
         watchlist_id: &str,

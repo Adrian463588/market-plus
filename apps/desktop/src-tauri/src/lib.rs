@@ -176,6 +176,18 @@ async fn fetch_live_quote(
 }
 
 #[tauri::command]
+async fn fetch_batch_quotes(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_keys: Vec<String>,
+) -> CmdResult<Vec<LiveQuote>> {
+    let ids: Vec<InstrumentId> = instrument_keys
+        .iter()
+        .filter_map(|k| InstrumentId::parse_canonical(k).ok())
+        .collect();
+    Ok(engine.fetch_batch_quotes(&ids).await)
+}
+
+#[tauri::command]
 fn calculate_indicators(
     engine: State<'_, MarketPlusEngine>,
     instrument_key: String,
@@ -684,6 +696,7 @@ pub fn run() {
             refresh_bars,
             refresh_bars_range,
             fetch_live_quote,
+            fetch_batch_quotes,
             calculate_indicators,
             eval_custom_indicator,
             detect_patterns,

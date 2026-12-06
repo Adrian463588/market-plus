@@ -596,6 +596,18 @@ impl MobileEngine {
         serde_json::to_string(&q).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
     }
 
+    pub fn fetch_batch_quotes_json(
+        &self,
+        instrument_keys: Vec<String>,
+    ) -> Result<String, FfiMarketError> {
+        let ids: Vec<InstrumentId> = instrument_keys
+            .iter()
+            .filter_map(|k| InstrumentId::parse_canonical(k).ok())
+            .collect();
+        let list = self.runtime.block_on(self.engine.fetch_batch_quotes(&ids));
+        serde_json::to_string(&list).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
     pub fn save_drawing_json(&self, drawing_json: String) -> Result<(), FfiMarketError> {
         let drawing: Drawing = serde_json::from_str(&drawing_json)
             .map_err(|e| FfiMarketError::InvalidInput { msg: e.to_string() })?;

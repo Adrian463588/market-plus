@@ -353,6 +353,10 @@ pub struct CryptoTradeSetup {
     pub risk_reward_1: f64,
     pub risk_reward_2: f64,
     pub reasoning: Vec<String>,
+    #[serde(default)]
+    pub is_watch_only: bool,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -797,6 +801,29 @@ pub fn analyze_crypto_microstructure(
     let rr1 = (((tp1 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
     let rr2 = (((tp2 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
 
+    let mut warnings = Vec::new();
+    let mut is_watch_only = direction == "Neutral";
+    if is_watch_only {
+        warnings.push(
+            "Neutral verdict: showing Watch levels (Accumulation / Distribution bounds) without a directional trade plan."
+                .into(),
+        );
+    } else if rr1 < 1.0 {
+        warnings.push(format!(
+            "Reward below risk (TP1 {rr1:.2}R < 1.00R) — downgraded to Neutral watch-only."
+        ));
+        is_watch_only = true;
+    }
+    if wyckoff_phase.contains("Accumulation") && cvd_bias.contains("Sell") {
+        let div = "Flow divergence: Wyckoff structure shows absorption at Accumulation support despite net Sell Aggressor CVD.";
+        reasoning.push(div.into());
+        warnings.push(div.into());
+    } else if wyckoff_phase.contains("Distribution") && cvd_bias.contains("Buy") {
+        let div = "Flow divergence: Wyckoff structure warns of Distribution supply overhang despite net Buy Aggressor CVD.";
+        reasoning.push(div.into());
+        warnings.push(div.into());
+    }
+
     let deriv_status = if deriv.is_some() {
         "Live".to_string()
     } else {
@@ -866,6 +893,8 @@ pub fn analyze_crypto_microstructure(
             risk_reward_1: rr1,
             risk_reward_2: rr2,
             reasoning,
+            is_watch_only,
+            warnings,
         },
         disclaimer: "Microstructure flow metrics (aggressor CVD, L2 depth imbalance, Volume Profile VAH/POC/VAL, OI delta, funding) describe public exchange liquidity and order flow without attributing identity to specific market makers.".into(),
     })
