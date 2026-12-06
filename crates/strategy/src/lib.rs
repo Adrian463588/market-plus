@@ -48,8 +48,8 @@ impl Default for StrategySpec {
     fn default() -> Self {
         Self {
             id: "ma_alignment_v1".into(),
-            version: "1.2.0".into(),
-            name: "Bullish MA20/30/45 Alignment + RSI Filter".into(),
+            version: "2.0.0".into(),
+            name: "MA20/30/45 Alignment + RSI Filter".into(),
             horizon: "swing_5d".into(),
             fast_ma: 20,
             mid_ma: 30,

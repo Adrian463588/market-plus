@@ -34,7 +34,10 @@ use market_plus_patterns::{
 };
 use market_plus_retrieval::{export_analyst_report, OllamaClient, OllamaHealth};
 use market_plus_risk::{PaperBrokerEngine, PaperPortfolioSnapshot};
-use market_plus_storage::{AlertRule, EncryptedExportEnvelope, SqliteResearchStore};
+use market_plus_storage::{
+    AlertRule, EncryptedExportEnvelope, JournalTrackRecord, ManualPosition, RecommendationEntry,
+    RecommendationWithEval, SqliteResearchStore,
+};
 use market_plus_strategy::{
     compute_equity_trade_setup, compute_forex_m5_setup, evaluate_signal, EquityTradeSetup,
     ForexM5Setup, OptionalContextScores, StrategySpec,
@@ -611,6 +614,44 @@ impl MarketPlusEngine {
             .unwrap_or(true);
         let sig = evaluate_signal(spec, &bars, &OptionalContextScores::default(), is_stale)?;
         self.store.save_signal(&sig)?;
+        if let Some(last) = bars.last() {
+            let dir_str = format!("{:?}", sig.direction);
+            let close_px = last.close.to_f64().unwrap_or(0.0);
+            let inv_px = sig
+                .invalidation_price
+                .and_then(|d| d.to_f64())
+                .unwrap_or(close_px);
+            let rec = RecommendationEntry {
+                id: format!("rec-{}", &sig.id),
+                signal_id: sig.id.clone(),
+                instrument_id: instrument_id.clone(),
+                interval,
+                provider_id: last.provider_id.clone(),
+                venue: instrument_id.venue.clone(),
+                rule_version: sig.strategy_version.clone(),
+                direction: dir_str,
+                score: sig.score,
+                entry_low: close_px,
+                entry_high: close_px,
+                stop_loss: inv_px,
+                tp1: if sig.score > 0 {
+                    close_px + (close_px - inv_px).abs() * 1.5
+                } else {
+                    close_px - (inv_px - close_px).abs() * 1.5
+                },
+                tp2: if sig.score > 0 {
+                    close_px + (close_px - inv_px).abs() * 2.5
+                } else {
+                    close_px - (inv_px - close_px).abs() * 2.5
+                },
+                horizon: sig.horizon.clone(),
+                issued_as_of_ts: last.open_ts,
+                retrieved_ts: chrono::Utc::now().timestamp_millis(),
+                freshness_state: sig.freshness.clone(),
+                rationale: sig.reason.clone(),
+            };
+            let _ = self.store.log_recommendation(&rec);
+        }
         Ok(sig)
     }
 
@@ -1140,6 +1181,46 @@ impl MarketPlusEngine {
             patterns_summary = patterns_summary.split_off(start);
         }
 
+        let rec_digest = market_plus_domain::sha256_hex(
+            format!(
+                "{}:1d:{}:{}:eq-live-v2",
+                instrument_id.canonical_key(),
+                last.open_ts,
+                setup.signal
+            )
+            .as_bytes(),
+        );
+        let _ = self.store.log_recommendation(&RecommendationEntry {
+            id: format!("rec-{}", &rec_digest[..16]),
+            signal_id: format!("sig-eq-{}", &rec_digest[..12]),
+            instrument_id: instrument_id.clone(),
+            interval: Interval::D1,
+            provider_id: last.provider_id.clone(),
+            venue: instrument_id.venue.clone(),
+            rule_version: "equity-setup@2.0.0".into(),
+            direction: setup.signal.clone(),
+            score: (setup.confidence * 100.0).round() as i32
+                * if setup.signal.eq_ignore_ascii_case("Sell") {
+                    -1
+                } else {
+                    1
+                },
+            entry_low: setup.entry_zone_low,
+            entry_high: setup.entry_zone_high,
+            stop_loss: setup.stop_loss,
+            tp1: setup.target_1,
+            tp2: setup.target_2,
+            horizon: "swing_5d".into(),
+            issued_as_of_ts: last.open_ts,
+            retrieved_ts,
+            freshness_state: if idx_session.as_ref().map(|s| s.is_trading_day).unwrap_or(false) {
+                "delayed".into()
+            } else {
+                "eod_closed".into()
+            },
+            rationale: setup.reasoning.join(" "),
+        });
+
         Ok(EquityResearchReport {
             symbol: instrument_id.symbol.clone(),
             instrument_key: instrument_id.canonical_key(),
@@ -1261,6 +1342,43 @@ impl MarketPlusEngine {
             "Binance Spot".into()
         };
         analysis.derivatives_status = deriv_status_msg;
+        if let Some(last_bar) = bars.last() {
+            let cr_digest = market_plus_domain::sha256_hex(
+                format!(
+                    "{}:4h:{}:{}:crypto-flow-v2",
+                    instrument_id.canonical_key(),
+                    last_bar.open_ts,
+                    analysis.setup.direction
+                )
+                .as_bytes(),
+            );
+            let _ = self.store.log_recommendation(&RecommendationEntry {
+                id: format!("rec-{}", &cr_digest[..16]),
+                signal_id: format!("sig-cr-{}", &cr_digest[..12]),
+                instrument_id: instrument_id.clone(),
+                interval: Interval::H4,
+                provider_id: analysis.spot_provider.clone(),
+                venue: analysis.spot_venue.clone(),
+                rule_version: "crypto-flow@2.0.0".into(),
+                direction: analysis.setup.direction.clone(),
+                score: (analysis.setup.confidence * 100.0).round() as i32
+                    * if analysis.setup.direction.eq_ignore_ascii_case("Short") {
+                        -1
+                    } else {
+                        1
+                    },
+                entry_low: analysis.setup.entry_zone_low,
+                entry_high: analysis.setup.entry_zone_high,
+                stop_loss: analysis.setup.stop_loss,
+                tp1: analysis.setup.take_profit_1,
+                tp2: analysis.setup.take_profit_2,
+                horizon: "4h_swing".into(),
+                issued_as_of_ts: last_bar.open_ts,
+                retrieved_ts: analysis.retrieved_ts,
+                freshness_state: "live".into(),
+                rationale: analysis.setup.reasoning.join(" "),
+            });
+        }
         Ok(analysis)
     }
 
@@ -1301,14 +1419,98 @@ impl MarketPlusEngine {
             .map(|dt| dt.to_rfc3339())
             .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
 
+        let retrieved_ts = chrono::Utc::now().timestamp_millis();
+        if let Some(last_bar) = bars.last() {
+            let fx_digest = market_plus_domain::sha256_hex(
+                format!(
+                    "{}:5m:{}:{}:fx-m5-v2",
+                    instrument_id.canonical_key(),
+                    last_bar.open_ts,
+                    setup.direction
+                )
+                .as_bytes(),
+            );
+            let _ = self.store.log_recommendation(&RecommendationEntry {
+                id: format!("rec-{}", &fx_digest[..16]),
+                signal_id: format!("sig-fx-{}", &fx_digest[..12]),
+                instrument_id: instrument_id.clone(),
+                interval: Interval::M5,
+                provider_id: last_bar.provider_id.clone(),
+                venue: "FX".into(),
+                rule_version: "fx-m5@2.0.0".into(),
+                direction: setup.direction.clone(),
+                score: (setup.confidence * 100.0).round() as i32
+                    * if setup.direction.eq_ignore_ascii_case("Short") {
+                        -1
+                    } else {
+                        1
+                    },
+                entry_low: setup.entry_price,
+                entry_high: setup.entry_price,
+                stop_loss: setup.stop_loss,
+                tp1: setup.take_profit_1,
+                tp2: setup.take_profit_2,
+                horizon: "intraday_m5".into(),
+                issued_as_of_ts: last_bar.open_ts,
+                retrieved_ts,
+                freshness_state: if source_label.starts_with("Twelve") {
+                    "live".into()
+                } else {
+                    "delayed".into()
+                },
+                rationale: setup.reasoning.join(" "),
+            });
+        }
+
         Ok(ForexM5Report {
             instrument_key: instrument_id.canonical_key(),
             as_of,
-            retrieved_ts: chrono::Utc::now().timestamp_millis(),
+            retrieved_ts,
             bars_count: bars.len(),
             source: source_label,
             setup,
         })
+    }
+
+    pub fn list_recommendations(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+        limit: usize,
+    ) -> Result<Vec<RecommendationWithEval>, MarketError> {
+        self.store.list_recommendations(instrument_id, limit)
+    }
+
+    pub fn evaluate_journal(&self, max_bars_horizon: usize) -> Result<JournalTrackRecord, MarketError> {
+        self.store.evaluate_recommendation_journal(max_bars_horizon)
+    }
+
+    pub fn journal_track_record(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+    ) -> Result<JournalTrackRecord, MarketError> {
+        self.store.journal_track_record(instrument_id)
+    }
+
+    pub fn add_manual_position(&self, pos: &ManualPosition) -> Result<(), MarketError> {
+        self.store.add_manual_position(pos)
+    }
+
+    pub fn close_manual_position(
+        &self,
+        position_id: &str,
+        exit_price: f64,
+        exit_ts: i64,
+    ) -> Result<bool, MarketError> {
+        self.store
+            .close_manual_position(position_id, exit_price, exit_ts)
+    }
+
+    pub fn list_manual_positions(&self) -> Result<Vec<ManualPosition>, MarketError> {
+        self.store.list_manual_positions()
+    }
+
+    pub fn prune_retention(&self, retain_days: i64) -> Result<usize, MarketError> {
+        self.store.prune_retention(retain_days)
     }
 }
 
@@ -1320,7 +1522,7 @@ mod tests {
     fn engine_seeds_metadata_and_diagnostics() {
         let engine = MarketPlusEngine::open_in_memory().unwrap();
         let diag = engine.diagnostics_snapshot().unwrap();
-        assert_eq!(diag.migration_version, 3);
+        assert_eq!(diag.migration_version, 4);
         assert!(diag.instrument_count >= 6);
         let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
         assert!(engine

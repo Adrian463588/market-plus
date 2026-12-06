@@ -121,7 +121,7 @@ async fn e2e_idx_research_signal_event_study_and_grounded_report() {
         .unwrap();
     assert!(md.contains(&sig.strategy_version));
     assert!(md.contains("IDX:BBCA:equity:IDR"));
-    assert!(md.contains("Simulated Only"));
+    assert!(md.contains("Analysis Only"));
 }
 
 #[test]
