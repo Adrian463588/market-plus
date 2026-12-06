@@ -1908,16 +1908,31 @@ impl TwelveDataFxProvider {
     }
 
     pub fn with_base_url(secrets: Arc<dyn SecretStore>, base_url: impl Into<String>) -> Self {
+        let base_url = base_url.into().trim_end_matches('/').to_string();
         let configured = secrets
             .get_secret("twelvedata_api_key")
             .ok()
             .flatten()
             .map(|s| !s.trim().is_empty())
             .unwrap_or(false);
+        let client = if base_url.starts_with("http://127.0.0.1")
+            || base_url.starts_with("http://localhost")
+            || base_url.starts_with("http://[::1]")
+        {
+            Client::builder()
+                .no_proxy()
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(15))
+                .user_agent("MarketPlus/2.0.0")
+                .build()
+                .unwrap_or_else(|_| Client::new())
+        } else {
+            build_http_client("MarketPlus/2.0.0", 15)
+        };
         Self {
-            client: build_http_client("MarketPlus/2.0.0", 15),
+            client,
             secrets,
-            base_url: base_url.into().trim_end_matches('/').to_string(),
+            base_url,
             rate_budget: ProviderRateBudget::new(8),
             last_status: Mutex::new(ProviderStatus {
                 id: "twelvedata_fx".into(),

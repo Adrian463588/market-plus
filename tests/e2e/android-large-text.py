@@ -17,12 +17,13 @@ def bounds(node):
 
 def main():
     parser = argparse.ArgumentParser(description="Check the Market Plus shell on an isolated Android emulator")
-    parser.add_argument("serial", help="ADB emulator serial, for example emulator-5580")
+    parser.add_argument("serial", help="ADB device serial, for example RRCN3008VYE")
+    parser.add_argument("--allow-physical-device", action="store_true", help="Allow running font scale check on a physical phone while restoring font_scale in finally")
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--scale", choices=("1.0", "1.3", "2.0"))
     args = parser.parse_args()
-    if not args.serial.startswith("emulator-"):
-        parser.error("This test temporarily changes system font scale. Use a test emulator.")
+    if not args.serial.startswith("emulator-") and not args.allow_physical_device:
+        parser.error("This test temporarily changes system font scale. Pass --allow-physical-device to target a physical handset (e.g. RRCN3008VYE).")
 
     def adb(*command):
         return subprocess.check_output(["adb", "-s", args.serial, *command], timeout=30)

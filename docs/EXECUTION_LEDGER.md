@@ -3,6 +3,20 @@
 Canonical schedule: **Sprint 0–9** (`ROADMAP.md`, `REVIEW.md`).
 Author: Adrian Syah Abidin.
 
+## Sprint 12 — Physical S20 Ultra acceptance, venue reconciliation & desktop polish (`v2.4.0`)
+
+Baseline `3f777f2` (`main` after PR #6 / `v2.3.0`). Executed on branch `feat/sprint-12-s20u-hardening` using **Samsung Galaxy S20 Ultra (`RRCN3008VYE`, `SM_G988B`, `420` dpi)** for all Android hardware gates.
+
+| Acceptance | Status | Target / Evidence |
+|---|---|---|
+| T01 Windows launch & install | Verified | `MarketPlus-v2.4.0-windows-x64-setup.exe` (`4,695,622` bytes, SHA-256 `0f691a3442813a9ef9958385c0e3ea761aa91b74a970fecb9ceba36ae9599261`, unsigned); silent `/S` install (`VERSION=2.4.0`), Start Menu `.lnk` verified (`LNK_ICON=,0`), `$env:TEMP` dual launch (`EXITED=False`, `RESPONDING=True`), `PrintWindow` `1456x939` (`dist/sprint-12/evidence/windows-installed-v240.png`), SQLite WAL (`4,096` + `3,534,992` B) preserved |
+| T02 / T03 / T06 / T12 S20 Ultra Native Lifecycle, Drawings, Icons & Accessibility | Verified | `MarketPlus-v2.4.0-android-arm64.apk` (`36,386,130` bytes, `versionCode 240`, SHA-256 `25527104e2791ffe5a80a697da40f81c97646d23dfcdc843ee2ac1ba7bb9e309`, `apksigner` v2 `e30a28bda8...`), same-signature upgrade on `RRCN3008VYE`, `android-large-text.py --allow-physical-device` (`PASS` `1.0x`/`1.3x`/`2.0x`), `android-s20-ultra-acceptance.py` (`COLD 291ms`, landscape chart `[116, 295, 2200, 890]`, `Draw` `skipPartiallyExpanded` + `Saved Drawings` `Hide`/`Show` + `2 -> 3 -> 3` persistence + `0` bleed on `BBCA`, `>= 48dp` & TalkBack semantics, Dark/Light toggle, `T03` Recents icon, `ADB_FATAL_COUNT=0`) |
+| T07 / EQ-01..03 Screener & Sort | Verified (API BLOCKED) | Android `Markets` Sort (`Default`, `% Move`, `Price` with nulls last) + Desktop `Screener` Playwright flow; paid IDX Broker Summary remains `BLOCKED` (`ADR-007`) |
+| T08 Live Crypto CVD & Depth Reconciliation | Verified | `reconciliation_and_recovery.rs::live_crypto_cvd_and_depth_reconcile_against_raw_venue_payload` (`binance_public` `BTCUSDT`: `300` trades, `50` L2 depth rows, `cvd_abs_diff=0.0`, `imbalance_abs_diff=0.0` -> `dist/sprint-12/evidence/t08_crypto_flow_reconciliation.json`) |
+| T12 Desktop UI, Favicon, Chunking & Tests | Verified | Added `apps/desktop/ui/public/favicon.svg`, `manualChunks` in `vite.config.ts` (`0` chunk warnings), clean `act(...)` Vitest (`9/9`, `0` stderr warnings), Playwright `1440px`/`1366px`/`1024px` + `reduced-motion` (`Console errors: 0`) |
+| T13 Recovery & Offline Integrity | Verified | `readonly_key_validation_and_rate_budget_recovery`, loopback HTTP `401` + closed-port offline preserving SQLite bars/drawings/journal, plus S20 Ultra Wi-Fi disable/refresh/enable recovery (`PASS`, `ADB_FATAL_COUNT=0`) |
+| T14 Benchmarks, SBOM & `v2.4.0` Release | Verified | `benchmark_suite`, `LIVE_REALITY_GATE=1` (`20/20`, `0` failures), `live_binance_ws_receives_real_kline_tick` (`3.16s`), `sbom.spdx.json` (`211,041` B, `984` packages), `SHA256SUMS.txt` (`289` B), `secret_scan.py` (`0`), `no-mock-guard: PASS`, PR CI & GitHub Release `v2.4.0` |
+
 ## Sprint 11 — Streaming, news provenance, accessibility, and signed v2.3.0 release
 
 Baseline `310a09d` (`main` after PR #5) plus manual checkpoint `b9425c9` (`MarketPlusMobileApp.kt` large-text navigation reflow, `crates/market-data/src/lib.rs` WebSocket kline close/origin test, `tests/e2e/android-large-text.py`).

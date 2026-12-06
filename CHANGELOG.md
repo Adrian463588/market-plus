@@ -2,6 +2,21 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [2.4.0] - 2026-12-06 (S20 Ultra Native UX, Drawing Management, Venue Reconciliation & Desktop Polish)
+
+### Added & Fixed
+- **Android Native UX, Drawing Visibility, Landscape & Accessibility (`apps/mobile`, verified on Samsung Galaxy S20 Ultra `RRCN3008VYE`)**:
+  - Added `Hide` / `Show` visibility toggle on the selected-drawing bar plus a scrollable `Saved Drawings` manager inside the `Draw` sheet (`rememberModalBottomSheetState(skipPartiallyExpanded = true)` and `FlowRow` header for `Snap`/`Undo`/`Redo` so no buttons clip on phone widths).
+  - Auto-dedicated `Chart` landscape viewport (`effectiveFullscreen` + `InteractiveChartCanvas.defaultMinSize(minHeight = 200.dp)`, hiding stacked chrome banners) so full-width candlesticks and price/time axes render cleanly in landscape on `RRCN3008VYE`.
+  - Added `MobileMarketSort` (`Default`, `% Move`, `Price` with nulls last) positioned below primary `Markets` actions so `Refresh` / `+ Symbol` remain visible at `2.0x` large-text scaling.
+  - Raised Chart timeframe/range/filter chips to `48.dp` minimum touch height and added TalkBack `contentDescription` + `heading()` semantics on watchlist stars, symbol switcher, and screen headers.
+- **Venue Reconciliation & Provider Recovery (`crates/market-data`, `crates/application`)**:
+  - Added `.no_proxy()` for loopback test endpoints in `TwelveDataFxProvider::with_base_url`.
+  - Added `crates/application/tests/reconciliation_and_recovery.rs` proving read-only key rejection, `ProviderRateBudget` recovery, SQLite preservation across HTTP `401` and offline failures, and live `binance_public` `BTCUSDT` CVD/L2 depth reconciliation (`0.0` diff across `300` trades and `50` book rows).
+- **Desktop Polish & Verification (`apps/desktop/ui`, `tests/e2e`)**:
+  - Added `apps/desktop/ui/public/favicon.svg`, `manualChunks` in `vite.config.ts` (`0` chunk warnings), zero `act(...)` warnings in `App.test.tsx` (`9/9`), and hardened `desktop-ui.mjs` (`1366x768`, `reduced-motion: reduce`, `Screener`, `Console errors: 0`).
+  - Enabled `--allow-physical-device` in `android-large-text.py` and added `android-s20-ultra-acceptance.py` for physical `RRCN3008VYE` testing (`COLD 291ms`, `ADB_FATAL_COUNT=0`).
+
 ## [2.3.0] - 2026-12-06 (Live Streaming, News Provenance, Accessibility & Signed Upgrade)
 
 ### Added & Fixed
