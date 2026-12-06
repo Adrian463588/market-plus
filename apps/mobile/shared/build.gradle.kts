@@ -22,6 +22,7 @@ kotlin {
             implementation(kotlin("test"))
         }
         androidMain.dependencies {
+            implementation(libs.androidx.annotation)
             implementation(libs.kotlinx.coroutines.android)
             implementation("${libs.jna.get().module}:${libs.jna.get().version}@aar")
         }
