@@ -246,6 +246,39 @@ pub fn compute_reconnect_backoff_ms(attempt: u32, base_ms: u64, max_ms: u64) -> 
     (raw + jitter).min(max_ms)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StreamKlineUpdate {
+    pub event_ts: i64,
+    pub bar: Bar,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KlineStreamMessage {
+    Connected { reconnected: bool },
+    Tick(StreamKlineUpdate),
+    Gap { expected_open_ts: i64, got_open_ts: i64 },
+    Reconnecting { attempt: u32, wait_ms: u64, reason: String },
+}
+
+/// Detects skipped kline intervals between successive stream packets.
+pub fn detect_kline_gap(
+    prev_open_ts: Option<i64>,
+    next_open_ts: i64,
+    interval: Interval,
+) -> Option<(u64, u64)> {
+    let prev = prev_open_ts?;
+    let max_step = match interval {
+        Interval::Mo1 => 32 * 86_400_000,
+        other => other.duration_ms(),
+    };
+    if next_open_ts > prev.saturating_add(max_step) {
+        let expected = prev.saturating_add(interval.duration_ms()).max(0) as u64;
+        Some((expected, next_open_ts.max(0) as u64))
+    } else {
+        None
+    }
+}
+
 /// In-memory secret store for tests or platforms injecting Keystore externally.
 #[derive(Default)]
 pub struct InMemorySecretStore {
@@ -888,15 +921,113 @@ impl BinanceProvider {
         }
     }
 
-    /// Connects to Binance public WebSocket kline stream with exponential backoff and cancellation.
-    pub async fn stream_klines_with_backoff(
+    /// Parses and origin-validates a Binance WebSocket kline packet.
+    pub fn parse_stream_kline(
+        instrument: &InstrumentId,
+        expected_interval: Interval,
+        raw_json: &str,
+        received_ts: i64,
+    ) -> Result<StreamKlineUpdate, MarketError> {
+        let v: serde_json::Value = serde_json::from_str(raw_json)
+            .map_err(|e| MarketError::InvalidInput(format!("Binance stream JSON error: {e}")))?;
+        let event_type = v.get("e").and_then(|x| x.as_str()).unwrap_or_default();
+        if event_type != "kline" {
+            return Err(MarketError::InvalidInput(format!(
+                "Unexpected Binance stream event type '{event_type}'"
+            )));
+        }
+        let event_ts = v
+            .get("E")
+            .and_then(|x| x.as_i64())
+            .ok_or_else(|| MarketError::InvalidInput("Missing Binance stream event_ts".into()))?;
+        let k = v
+            .get("k")
+            .and_then(|x| x.as_object())
+            .ok_or_else(|| MarketError::InvalidInput("Missing Binance kline object".into()))?;
+        let pkt_symbol = k
+            .get("s")
+            .or_else(|| v.get("s"))
+            .and_then(|x| x.as_str())
+            .unwrap_or_default();
+        if !pkt_symbol.eq_ignore_ascii_case(&instrument.symbol) {
+            return Err(MarketError::InvalidInput(format!(
+                "Binance stream symbol mismatch: expected {}, got {}",
+                instrument.symbol, pkt_symbol
+            )));
+        }
+        let pkt_interval = k.get("i").and_then(|x| x.as_str()).unwrap_or_default();
+        if pkt_interval != expected_interval.as_str() {
+            return Err(MarketError::InvalidInput(format!(
+                "Binance stream interval mismatch: expected {}, got {}",
+                expected_interval.as_str(),
+                pkt_interval
+            )));
+        }
+        let open_ts = k
+            .get("t")
+            .and_then(|x| x.as_i64())
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline open_ts".into()))?;
+        let close_ts = k
+            .get("T")
+            .and_then(|x| x.as_i64())
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline close_ts".into()))?;
+        let open = k
+            .get("o")
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline open".into()))
+            .and_then(parse_dec_val)?;
+        let high = k
+            .get("h")
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline high".into()))
+            .and_then(parse_dec_val)?;
+        let low = k
+            .get("l")
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline low".into()))
+            .and_then(parse_dec_val)?;
+        let close = k
+            .get("c")
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline close".into()))
+            .and_then(parse_dec_val)?;
+        let volume = k
+            .get("v")
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline volume".into()))
+            .and_then(parse_dec_val)?;
+        let is_final = k
+            .get("x")
+            .and_then(|x| x.as_bool())
+            .ok_or_else(|| MarketError::InvalidInput("Missing kline closed flag".into()))?;
+
+        let bar = Bar {
+            instrument_id: instrument.clone(),
+            interval: expected_interval,
+            open_ts,
+            close_ts,
+            open,
+            high,
+            low,
+            close,
+            volume,
+            volume_kind: VolumeKind::ExchangeVolume,
+            provider_id: "binance_public".into(),
+            revision: 1,
+            is_final,
+            received_ts,
+        };
+        bar.validate()?;
+        Ok(StreamKlineUpdate { event_ts, bar })
+    }
+
+    /// Streams real-time Binance WebSocket klines with reconnect backoff, gap detection, and channel updates.
+    pub async fn stream_klines_to_channel(
         &self,
         instrument: InstrumentId,
         interval: Interval,
         bus: EventBus,
         cancel: Arc<AtomicBool>,
+        updates: Option<tokio::sync::mpsc::UnboundedSender<KlineStreamMessage>>,
     ) {
         let mut attempt = 0u32;
+        let mut last_open_ts: Option<i64> = None;
+        let mut has_connected_before = false;
         let ws_url = format!(
             "wss://data-stream.binance.vision:9443/ws/{}@kline_{}",
             instrument.symbol.to_lowercase(),
@@ -906,53 +1037,131 @@ impl BinanceProvider {
             match tokio_tungstenite::connect_async(&ws_url).await {
                 Ok((mut ws_stream, _)) => {
                     attempt = 0;
+                    if let Some(tx) = &updates {
+                        let _ = tx.send(KlineStreamMessage::Connected {
+                            reconnected: has_connected_before,
+                        });
+                    }
+                    has_connected_before = true;
                     use futures_util::StreamExt;
                     while !cancel.load(Ordering::SeqCst) {
                         match tokio::time::timeout(Duration::from_secs(30), ws_stream.next()).await
                         {
                             Ok(Some(Ok(msg))) => {
-                                if let Ok(txt) = msg.into_text() {
-                                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
-                                        if let Some(c_str) =
-                                            v.pointer("/k/c").and_then(|x| x.as_str())
-                                        {
-                                            if let Ok(price) = Decimal::from_str(c_str) {
-                                                let ts = v
-                                                    .pointer("/E")
-                                                    .and_then(|x| x.as_i64())
-                                                    .unwrap_or_else(|| {
-                                                        chrono::Utc::now().timestamp_millis()
-                                                    });
-                                                let _ = bus.publish(EventEnvelope {
-                                                    event_id: format!(
-                                                        "ws:{}:{ts}",
-                                                        instrument.symbol
-                                                    ),
-                                                    schema_version: 1,
-                                                    source: "binance_ws".into(),
-                                                    instrument: Some(instrument.clone()),
-                                                    event_time: ts,
-                                                    received_at: chrono::Utc::now()
-                                                        .timestamp_millis(),
-                                                    sequence: None,
-                                                    correlation_id: "ws-stream".into(),
-                                                    payload: MarketEvent::QuoteUpdated {
-                                                        instrument_id: instrument.clone(),
-                                                        price,
-                                                        ts,
-                                                    },
+                                if !msg.is_text() {
+                                    continue;
+                                }
+                                let Ok(txt) = msg.into_text() else {
+                                    continue;
+                                };
+                                let now = chrono::Utc::now().timestamp_millis();
+                                match Self::parse_stream_kline(&instrument, interval, &txt, now) {
+                                    Ok(update) => {
+                                        if let Some((expected_seq, got_seq)) = detect_kline_gap(
+                                            last_open_ts,
+                                            update.bar.open_ts,
+                                            interval,
+                                        ) {
+                                            let _ = bus.publish(EventEnvelope {
+                                                event_id: format!(
+                                                    "ws:gap:{}:{}:{}",
+                                                    instrument.symbol,
+                                                    interval.as_str(),
+                                                    update.bar.open_ts
+                                                ),
+                                                schema_version: 1,
+                                                source: "binance_ws".into(),
+                                                instrument: Some(instrument.clone()),
+                                                event_time: update.event_ts,
+                                                received_at: now,
+                                                sequence: Some(got_seq),
+                                                correlation_id: "ws-stream".into(),
+                                                payload: MarketEvent::DataGap {
+                                                    provider_id: "binance_public".into(),
+                                                    instrument_id: instrument.clone(),
+                                                    expected_seq,
+                                                    got_seq,
+                                                },
+                                            });
+                                            if let Some(tx) = &updates {
+                                                let _ = tx.send(KlineStreamMessage::Gap {
+                                                    expected_open_ts: expected_seq as i64,
+                                                    got_open_ts: got_seq as i64,
                                                 });
                                             }
                                         }
+                                        last_open_ts = Some(update.bar.open_ts);
+                                        let _ = bus.publish(EventEnvelope {
+                                            event_id: format!(
+                                                "ws:quote:{}:{}:{}",
+                                                instrument.symbol,
+                                                interval.as_str(),
+                                                update.event_ts
+                                            ),
+                                            schema_version: 1,
+                                            source: "binance_ws".into(),
+                                            instrument: Some(instrument.clone()),
+                                            event_time: update.event_ts,
+                                            received_at: now,
+                                            sequence: None,
+                                            correlation_id: "ws-stream".into(),
+                                            payload: MarketEvent::QuoteUpdated {
+                                                instrument_id: instrument.clone(),
+                                                price: update.bar.close,
+                                                ts: update.event_ts,
+                                            },
+                                        });
+                                        if update.bar.is_final {
+                                            let _ = bus.publish(EventEnvelope {
+                                                event_id: format!(
+                                                    "ws:bar:{}:{}:{}:{}",
+                                                    instrument.symbol,
+                                                    interval.as_str(),
+                                                    update.bar.open_ts,
+                                                    update.bar.close_ts
+                                                ),
+                                                schema_version: 1,
+                                                source: "binance_ws".into(),
+                                                instrument: Some(instrument.clone()),
+                                                event_time: update.event_ts,
+                                                received_at: now,
+                                                sequence: None,
+                                                correlation_id: "ws-stream".into(),
+                                                payload: MarketEvent::BarClosed(update.bar.clone()),
+                                            });
+                                        }
+                                        if let Some(tx) = &updates {
+                                            let _ = tx.send(KlineStreamMessage::Tick(update));
+                                        }
                                     }
+                                    Err(_) => continue,
                                 }
                             }
-                            Ok(Some(Err(_))) | Ok(None) | Err(_) => break,
+                            Ok(Some(Err(err))) => {
+                                if let Some(tx) = &updates {
+                                    let wait_ms = compute_reconnect_backoff_ms(attempt, 500, 30_000);
+                                    let _ = tx.send(KlineStreamMessage::Reconnecting {
+                                        attempt,
+                                        wait_ms,
+                                        reason: err.to_string(),
+                                    });
+                                }
+                                break;
+                            }
+                            Ok(None) | Err(_) => break,
                         }
                     }
                 }
-                Err(_) => {
+                Err(err) => {
                     attempt = attempt.saturating_add(1);
+                    if let Some(tx) = &updates {
+                        let wait_ms = compute_reconnect_backoff_ms(attempt, 500, 30_000);
+                        let _ = tx.send(KlineStreamMessage::Reconnecting {
+                            attempt,
+                            wait_ms,
+                            reason: err.to_string(),
+                        });
+                    }
                 }
             }
             if cancel.load(Ordering::SeqCst) {
@@ -961,6 +1170,18 @@ impl BinanceProvider {
             let wait_ms = compute_reconnect_backoff_ms(attempt, 500, 30_000);
             tokio::time::sleep(Duration::from_millis(wait_ms)).await;
         }
+    }
+
+    /// Connects to Binance public WebSocket kline stream with exponential backoff and cancellation.
+    pub async fn stream_klines_with_backoff(
+        &self,
+        instrument: InstrumentId,
+        interval: Interval,
+        bus: EventBus,
+        cancel: Arc<AtomicBool>,
+    ) {
+        self.stream_klines_to_channel(instrument, interval, bus, cancel, None)
+            .await;
     }
 }
 
@@ -3411,6 +3632,74 @@ mod tests {
         assert!(BinanceProvider::parse_stream_kline(
             &symbol, Interval::M1, &packet.to_string(), received_ts,
         ).is_err());
+    }
+
+    #[test]
+    fn binance_stream_rejects_malformed_and_ohlc_violating_packets() {
+        let symbol = InstrumentId::new("BINANCE", "SOLUSDT", AssetClass::Crypto, "USDT").unwrap();
+        assert!(
+            BinanceProvider::parse_stream_kline(&symbol, Interval::M1, "not-json", 1_700_000_000_000)
+                .is_err()
+        );
+        let invalid_ohlc = serde_json::json!({
+            "e": "kline", "E": 1700000040000_i64, "s": "SOLUSDT",
+            "k": {
+                "s": "SOLUSDT", "i": "1m", "t": 1699999980000_i64, "T": 1700000039999_i64,
+                "o": "100", "h": "98", "l": "99", "c": "102", "v": "10", "x": false
+            }
+        });
+        assert!(BinanceProvider::parse_stream_kline(
+            &symbol,
+            Interval::M1,
+            &invalid_ohlc.to_string(),
+            1_700_000_000_000
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn kline_gap_detector_flags_skipped_intervals_only() {
+        assert_eq!(detect_kline_gap(None, 120_000, Interval::M1), None);
+        assert_eq!(detect_kline_gap(Some(60_000), 60_000, Interval::M1), None);
+        assert_eq!(detect_kline_gap(Some(60_000), 120_000, Interval::M1), None);
+        assert_eq!(
+            detect_kline_gap(Some(60_000), 240_000, Interval::M1),
+            Some((120_000, 240_000))
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires live Binance WebSocket access"]
+    async fn live_binance_ws_receives_real_kline_tick() {
+        let provider = BinanceProvider::default();
+        let symbol = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let bus = EventBus::new(16);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let handle = tokio::spawn({
+            let cancel = cancel.clone();
+            let symbol = symbol.clone();
+            async move {
+                provider
+                    .stream_klines_to_channel(symbol, Interval::M1, bus, cancel, Some(tx))
+                    .await;
+            }
+        });
+        let tick = tokio::time::timeout(Duration::from_secs(15), async {
+            while let Some(msg) = rx.recv().await {
+                if let KlineStreamMessage::Tick(u) = msg {
+                    return Some(u);
+                }
+            }
+            None
+        })
+        .await
+        .expect("timed out waiting for live Binance WS tick")
+        .expect("stream ended before receiving tick");
+        cancel.store(true, Ordering::SeqCst);
+        let _ = handle.await;
+        assert_eq!(tick.bar.provider_id, "binance_public");
+        assert!(tick.bar.close > Decimal::ZERO);
     }
 
     #[test]

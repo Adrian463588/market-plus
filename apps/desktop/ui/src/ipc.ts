@@ -496,7 +496,18 @@ export const api = {
     call<CryptoMicrostructureAnalysis>('analyze_crypto_microstructure_live', { instrumentKey }),
   analyzeForexM5Live: (instrumentKey: string) =>
     call<ForexM5Report>('analyze_forex_m5_live', { instrumentKey }),
+  startCryptoStream: (instrumentKey: string, interval: string) =>
+    call<string>('start_crypto_stream', { instrumentKey, interval }),
+  stopCryptoStream: () => call<boolean>('stop_crypto_stream'),
 };
+
+export interface LiveKlinePush {
+  instrument_key: string;
+  interval: string;
+  stream_state: 'live_stream' | 'gap_recovered' | string;
+  event_ts: number;
+  bar: Bar;
+}
 
 export interface EquityResearchReport {
   symbol: string;

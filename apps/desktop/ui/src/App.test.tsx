@@ -136,4 +136,109 @@ describe('Market Plus Desktop UI', () => {
     fireEvent.click(toggleBtn);
     expect(screen.getByRole('button', { name: 'Inspector' })).toBeInTheDocument();
   });
+
+  it('starts live kline stream for Binance crypto and ignores mismatched symbols', async () => {
+    const startSpy = vi.spyOn(api, 'startCryptoStream').mockResolvedValue('crypto-kline-stream');
+    const stopSpy = vi.spyOn(api, 'stopCryptoStream').mockResolvedValue(true);
+    let callbackId = 1;
+    const listeners: Record<string, (ev: unknown) => void> = {};
+    vi.stubGlobal('__TAURI_EVENT_PLUGIN_INTERNALS__', {
+      unregisterListener: vi.fn(),
+    });
+    vi.stubGlobal('__TAURI_INTERNALS__', {
+      invoke: vi.fn(async (command: string, payload?: { event?: string; handler?: number }) => {
+        if (command === 'plugin:event|listen' && payload?.event) {
+          return callbackId++;
+        }
+        if (command === 'list_instruments') {
+          return [
+            {
+              id: { venue: 'BINANCE', symbol: 'BTCUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+              name: 'Bitcoin',
+              tick_size: '0.01',
+              lot_size: '0.00001',
+              timezone: 'UTC',
+              sector: 'Crypto',
+              active: true,
+            },
+          ];
+        }
+        if (command === 'fetch_live_quote' || command === 'evaluate_signal') {
+          return null;
+        }
+        if (command === 'idx_market_status') {
+          return { wib_date: '2026-12-06', wib_time: '21:55', timezone: 'Asia/Jakarta', is_trading_day: false, session_state: 'closed', holiday_name: null };
+        }
+        if (command === 'diagnostics_snapshot' || command === 'ollama_health' || command === 'journal_track_record') return null;
+        return [];
+      }),
+      transformCallback: vi.fn((cb: (ev: unknown) => void) => {
+        listeners.latest = cb;
+        return 1;
+      }),
+    });
+    const view = render(<App />);
+    try {
+      await waitFor(() => expect(startSpy).toHaveBeenCalledWith('BINANCE:BTCUSDT:crypto:USDT', '1d'));
+      await waitFor(() => expect(listeners.latest).toBeDefined());
+      fireEvent.click(screen.getByRole('button', { name: 'Markets' }));
+      listeners.latest({
+        payload: {
+          instrument_key: 'BINANCE:ETHUSDT:crypto:USDT',
+          interval: '1d',
+          stream_state: 'live_stream',
+          event_ts: 1700000040000,
+          bar: {
+            instrument_id: { venue: 'BINANCE', symbol: 'ETHUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+            interval: '1d',
+            open_ts: 1700000000000,
+            close_ts: 1700086399999,
+            open: '3100',
+            high: '3150',
+            low: '3090',
+            close: '3125',
+            volume: '50',
+            volume_kind: 'exchange_volume',
+            provider_id: 'binance_public',
+            revision: 1,
+            is_final: false,
+            received_ts: 1700000040001,
+          },
+        },
+      });
+      expect(screen.queryByText('Live stream')).not.toBeInTheDocument();
+
+      listeners.latest({
+        payload: {
+          instrument_key: 'BINANCE:BTCUSDT:crypto:USDT',
+          interval: '1d',
+          stream_state: 'live_stream',
+          event_ts: 1700000040000,
+          bar: {
+            instrument_id: { venue: 'BINANCE', symbol: 'BTCUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+            interval: '1d',
+            open_ts: 1700000000000,
+            close_ts: 1700086399999,
+            open: '99100',
+            high: '99500',
+            low: '99000',
+            close: '99420',
+            volume: '120',
+            volume_kind: 'exchange_volume',
+            provider_id: 'binance_public',
+            revision: 1,
+            is_final: false,
+            received_ts: 1700000040001,
+          },
+        },
+      });
+      expect(await screen.findByText('Live stream')).toBeInTheDocument();
+      expect((await screen.findAllByText('99,420')).length).toBeGreaterThan(0);
+    } finally {
+      view.unmount();
+      startSpy.mockRestore();
+      stopSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });

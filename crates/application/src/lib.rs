@@ -25,8 +25,8 @@ use market_plus_indicators::{
 use market_plus_market_data::{
     validate_readonly_provider_key, BinanceProvider, CancellationRegistry, EventBus,
     FearGreedPoint, FxProvider, GateDerivativesProvider, GateSpotProvider, IdxAdapter,
-    InMemorySecretStore, IndodaxProvider, NewsSentimentFeed, TwelveDataFxProvider,
-    YahooPublicProvider,
+    InMemorySecretStore, IndodaxProvider, KlineStreamMessage, NewsSentimentFeed,
+    StreamKlineUpdate, TwelveDataFxProvider, YahooPublicProvider,
 };
 use market_plus_ml::{train_and_evaluate_baseline, ModelCard};
 use market_plus_patterns::{
@@ -125,6 +125,15 @@ pub struct ForexM5Report {
     pub bars_count: usize,
     pub source: String,
     pub setup: ForexM5Setup,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveKlinePush {
+    pub instrument_key: String,
+    pub interval: String,
+    pub stream_state: String,
+    pub event_ts: i64,
+    pub bar: Bar,
 }
 
 #[derive(Clone)]
@@ -1941,6 +1950,87 @@ impl MarketPlusEngine {
     pub fn prune_retention(&self, retain_days: i64) -> Result<usize, MarketError> {
         self.store.prune_retention(retain_days)
     }
+
+    /// Starts live Binance WebSocket kline streaming for a Crypto/BINANCE symbol, cancelling any prior stream.
+    pub fn start_crypto_stream(
+        &self,
+        instrument_id: &InstrumentId,
+        interval: Interval,
+        on_push: Arc<dyn Fn(LiveKlinePush) + Send + Sync>,
+    ) -> Result<String, MarketError> {
+        if instrument_id.asset_class != AssetClass::Crypto
+            || !instrument_id.venue.eq_ignore_ascii_case("BINANCE")
+        {
+            return Err(MarketError::InvalidInput(
+                "WebSocket kline stream is only supported for BINANCE crypto pairs".into(),
+            ));
+        }
+        const JOB_ID: &str = "crypto-kline-stream";
+        self.cancellations.cancel(JOB_ID);
+        let cancel = self.cancellations.register(JOB_ID);
+        let iid = instrument_id.clone();
+        let canonical_key = iid.canonical_key();
+        let interval_str = interval.as_str().to_string();
+        let binance = self.binance.clone();
+        let bus = self.bus.clone();
+        let engine = self.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+        let stream_iid = iid.clone();
+        let stream_cancel = cancel.clone();
+        tokio::spawn(async move {
+            binance
+                .stream_klines_to_channel(stream_iid, interval, bus, stream_cancel, Some(tx))
+                .await;
+        });
+
+        tokio::spawn(async move {
+            while let Some(msg) = rx.recv().await {
+                if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                match msg {
+                    KlineStreamMessage::Tick(StreamKlineUpdate { event_ts, bar }) => {
+                        if bar.is_final {
+                            let _ = engine.store.upsert_bars(std::slice::from_ref(&bar));
+                        }
+                        on_push(LiveKlinePush {
+                            instrument_key: canonical_key.clone(),
+                            interval: interval_str.clone(),
+                            stream_state: "live_stream".into(),
+                            event_ts,
+                            bar,
+                        });
+                    }
+                    KlineStreamMessage::Gap { .. }
+                    | KlineStreamMessage::Connected { reconnected: true } => {
+                        if let Ok(bars) = engine.refresh_bars(&iid, interval, 120).await {
+                            if let Some(last) = bars.last().cloned() {
+                                on_push(LiveKlinePush {
+                                    instrument_key: canonical_key.clone(),
+                                    interval: interval_str.clone(),
+                                    stream_state: "gap_recovered".into(),
+                                    event_ts: last.received_ts,
+                                    bar: last,
+                                });
+                            }
+                        }
+                    }
+                    KlineStreamMessage::Connected { reconnected: false }
+                    | KlineStreamMessage::Reconnecting { .. } => {}
+                }
+            }
+        });
+        Ok(JOB_ID.to_string())
+    }
+
+    /// Cancels any active Binance WebSocket kline stream.
+    pub fn stop_crypto_stream(&self, job_id: Option<&str>) -> bool {
+        let key = job_id.unwrap_or("crypto-kline-stream");
+        let cancelled = self.cancellations.cancel(key);
+        self.cancellations.remove(key);
+        cancelled
+    }
 }
 
 fn canonical_search_symbol(symbol: &str) -> String {
@@ -1992,5 +2082,16 @@ mod tests {
         assert!(engine
             .set_provider_credential("twelvedata_api_key", "td_readonly_123456")
             .is_ok());
+    }
+
+    #[test]
+    fn start_crypto_stream_rejects_non_binance_instruments() {
+        let engine = MarketPlusEngine::open_in_memory().unwrap();
+        let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
+        let err = engine
+            .start_crypto_stream(&bbca, Interval::M1, Arc::new(|_| {}))
+            .unwrap_err();
+        assert!(matches!(err, MarketError::InvalidInput(_)));
+        assert!(!engine.stop_crypto_stream(None));
     }
 }

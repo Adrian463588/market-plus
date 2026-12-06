@@ -22,6 +22,7 @@ import {
   Instrument,
   isTauriRuntime,
   JournalTrackRecord,
+  LiveKlinePush,
   LiveQuote,
   ManualPosition,
   OllamaHealth,
@@ -137,6 +138,7 @@ export function App() {
   const [labsSentiment, setLabsSentiment] = useState(true);
   const freshSessionKeysRef = useRef<Record<string, boolean>>({});
   const [cachedStaleMsg, setCachedStaleMsg] = useState<string | null>(null);
+  const [streamState, setStreamState] = useState<'idle' | 'live_stream' | 'gap_recovered' | 'polled'>('idle');
   const [refreshMinutes, setRefreshMinutes] = useState<0 | 5 | 15>(() => {
     try {
       const saved = Number(localStorage.getItem('mp_refresh_min') ?? '0');
@@ -403,22 +405,88 @@ export function App() {
     };
   }, [search, searchOpen, assetFilter, instruments]);
 
-  // Periodic live quote update for active crypto instrument
+  // Live Binance WebSocket kline stream + REST polling fallback for non-Binance or disconnected crypto
   useEffect(() => {
-    if (!isTauriRuntime() || selectedInstrument.id.asset_class !== 'crypto') return;
+    if (!isTauriRuntime() || selectedInstrument.id.asset_class !== 'crypto') {
+      setStreamState('idle');
+      return;
+    }
     const reqKey = selectedKey;
+    const reqIv = interval;
+    const useBinanceWs = selectedInstrument.id.venue === 'BINANCE';
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    let wsActive = false;
+    setStreamState(useBinanceWs ? 'idle' : 'polled');
+
+    if (useBinanceWs) {
+      import('@tauri-apps/api/event')
+        .then(async ({ listen }) => {
+          if (disposed) return;
+          unlisten = await listen<LiveKlinePush>('market:kline-update', (ev) => {
+            if (disposed) return;
+            const p = ev.payload;
+            if (!p || p.instrument_key !== reqKey || p.interval !== reqIv) return;
+            wsActive = true;
+            setStreamState(p.stream_state === 'gap_recovered' ? 'gap_recovered' : 'live_stream');
+            freshSessionKeysRef.current[`${reqKey}:${reqIv}`] = true;
+            setCachedStaleMsg(null);
+            setBars((prev) => {
+              const idx = prev.findIndex((b) => b.open_ts === p.bar.open_ts);
+              const next = idx >= 0 ? [...prev.slice(0, idx), p.bar, ...prev.slice(idx + 1)] : [...prev, p.bar];
+              next.sort((a, b) => a.open_ts - b.open_ts);
+              return next.slice(-500);
+            });
+            setLiveQuote((prev) => ({
+              instrument_id: p.bar.instrument_id,
+              price: Number(p.bar.close),
+              change_pct: prev && canonicalKey(prev.instrument_id) === reqKey ? prev.change_pct : null,
+              bid: prev?.bid ?? null,
+              ask: prev?.ask ?? null,
+              volume_24h: prev?.volume_24h ?? null,
+              provider_id: p.bar.provider_id,
+              market_state: p.stream_state === 'gap_recovered' ? 'Gap recovered' : 'Live stream',
+              as_of_ts: p.event_ts,
+              retrieved_ts: p.bar.received_ts,
+            }));
+          });
+          if (!disposed) {
+            await api.startCryptoStream(reqKey, reqIv);
+          }
+        })
+        .catch(() => {
+          if (!disposed) setStreamState('polled');
+        });
+    }
+
     const timer = window.setInterval(async () => {
+      if (useBinanceWs && wsActive) return;
       try {
         const q = await api.fetchLiveQuote(reqKey);
-        if (canonicalKey(q.instrument_id) === reqKey) {
-          setLiveQuote(q);
+        if (!disposed && canonicalKey(q.instrument_id) === reqKey) {
+          setLiveQuote({ ...q, market_state: useBinanceWs ? 'Polled' : q.market_state });
+          if (useBinanceWs) setStreamState('polled');
         }
       } catch {
         // ignore transient poll failures
       }
     }, 5000);
-    return () => window.clearInterval(timer);
-  }, [selectedKey, selectedInstrument.id.asset_class]);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      if (unlisten) {
+        try {
+          void Promise.resolve(unlisten()).catch(() => {});
+        } catch {
+          // ignore unmount listener cleanup error
+        }
+      }
+      if (useBinanceWs) {
+        void api.stopCryptoStream().catch(() => {});
+      }
+    };
+  }, [selectedKey, interval, selectedInstrument.id.asset_class, selectedInstrument.id.venue]);
 
   const handleSelectInstrument = useCallback(async (inst: Instrument, openChart = true) => {
     const key = canonicalKey(inst.id);
@@ -1306,7 +1374,7 @@ export function App() {
               clusters={clusters}
               theme={theme}
               loading={loading}
-              staleLabel={cachedStaleMsg}
+              staleLabel={cachedStaleMsg ?? (streamState === 'gap_recovered' ? 'Stream gap backfilled via REST' : null)}
               planLines={activePlan}
               onIntervalChange={setInterval}
               onRangeChange={(r) => void handleRangeChange(r)}

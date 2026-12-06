@@ -2,7 +2,7 @@
 
 use market_plus_application::{
     AlertTriggerEvent, DiagnosticsSnapshot, EquityResearchReport, ForexM5Report,
-    FundamentalSnapshot, MarketPlusEngine, OrderBookBundle,
+    FundamentalSnapshot, LiveKlinePush, MarketPlusEngine, OrderBookBundle,
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -671,6 +671,32 @@ async fn analyze_forex_m5_live(
     engine.analyze_forex_m5_live(&iid).await.map_err(Into::into)
 }
 
+#[tauri::command]
+fn start_crypto_stream(
+    app: tauri::AppHandle,
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    interval: String,
+) -> CmdResult<String> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let iv = parse_interval(&interval)?;
+    let emitter = app.clone();
+    engine
+        .start_crypto_stream(
+            &iid,
+            iv,
+            Arc::new(move |payload: LiveKlinePush| {
+                let _ = emitter.emit("market:kline-update", payload);
+            }),
+        )
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn stop_crypto_stream(engine: State<'_, MarketPlusEngine>) -> CmdResult<bool> {
+    Ok(engine.stop_crypto_stream(None))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -740,6 +766,8 @@ pub fn run() {
             analyze_equity_live,
             analyze_crypto_microstructure_live,
             analyze_forex_m5_live,
+            start_crypto_stream,
+            stop_crypto_stream,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Market Plus desktop application");
