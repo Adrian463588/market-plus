@@ -12,6 +12,7 @@ import com.adriansyahabidin.marketplus.ui.MarketPlusTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import uniffi.market_plus_ffi.MobileEngine
 import java.io.File
 
@@ -173,6 +174,142 @@ class MainActivity : ComponentActivity() {
                     onExportEncrypted = { pass ->
                         runCatching { rustEngine?.exportEncryptedBundleJson(pass) ?: "{}" }
                             .getOrElse { "{\"error\":\"${it.message}\"}" }
+                    },
+                    onRunLiveAnalysis = { targetKey ->
+                        state = state.copy(liveBusy = true, selectedKey = targetKey, errorMessage = null)
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                if (targetKey.contains(":equity:")) {
+                                    val json = JSONObject(eng.analyzeEquityLiveJson(targetKey))
+                                    val ratios = json.getJSONObject("ratios")
+                                    val rating = json.getJSONObject("rating")
+                                    val setup = json.getJSONObject("setup")
+                                    val tech = setup.getJSONObject("technical")
+                                    fun optD(obj: JSONObject, key: String): Double? =
+                                        if (obj.isNull(key)) null else obj.optDouble(key)
+                                    val card = LiveEquityCard(
+                                        symbol = json.optString("symbol"),
+                                        asOfDate = json.optString("as_of_date"),
+                                        barsCount = json.optInt("bars_count"),
+                                        latestClose = json.optDouble("latest_close"),
+                                        latestVolume = json.optDouble("latest_volume"),
+                                        rating = rating.optString("rating"),
+                                        ratingScore = rating.optDouble("composite_score"),
+                                        peRatio = optD(ratios, "pe_ratio"),
+                                        pbRatio = optD(ratios, "pb_ratio"),
+                                        roePct = optD(ratios, "roe_pct"),
+                                        netMarginPct = optD(ratios, "net_margin_pct"),
+                                        signal = setup.optString("signal"),
+                                        confidence = setup.optDouble("confidence"),
+                                        entryLow = setup.optDouble("entry_zone_low"),
+                                        entryHigh = setup.optDouble("entry_zone_high"),
+                                        stopLoss = setup.optDouble("stop_loss"),
+                                        target1 = setup.optDouble("target_1"),
+                                        target2 = setup.optDouble("target_2"),
+                                        rr1 = setup.optDouble("risk_reward_1"),
+                                        rr2 = setup.optDouble("risk_reward_2"),
+                                        indicatorsSummary = "SMA20 %.0f · SMA50 %.0f · SMA200 %.0f · RSI14 %.1f · ADX %.1f".format(
+                                            tech.optDouble("sma20"),
+                                            tech.optDouble("sma50"),
+                                            tech.optDouble("sma200"),
+                                            tech.optDouble("rsi14"),
+                                            tech.optDouble("adx14"),
+                                        )
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        state = state.copy(
+                                            liveBusy = false,
+                                            liveEquity = card,
+                                            statusMessage = "Live ${card.symbol} research updated (${card.asOfDate})"
+                                        )
+                                    }
+                                } else if (targetKey.contains(":crypto:")) {
+                                    val json = JSONObject(eng.analyzeCryptoLiveJson(targetKey))
+                                    val acc = json.getJSONObject("accumulation_zone")
+                                    val dist = json.getJSONObject("distribution_zone")
+                                    val setup = json.getJSONObject("setup")
+                                    val card = LiveCryptoCard(
+                                        symbol = json.optString("symbol"),
+                                        spotPrice = json.optDouble("spot_price"),
+                                        markPrice = if (json.isNull("mark_price")) null else json.optDouble("mark_price"),
+                                        cvdNet = json.optDouble("cvd_net"),
+                                        cvdBias = json.optString("cvd_bias"),
+                                        tradeCount = json.optInt("trade_count"),
+                                        spreadBps = json.optDouble("spread_bps"),
+                                        obImbalancePct = json.optDouble("orderbook_imbalance") * 100.0,
+                                        valPrice = json.optDouble("val_price"),
+                                        pocPrice = json.optDouble("poc_price"),
+                                        vahPrice = json.optDouble("vah_price"),
+                                        openInterest = if (json.isNull("open_interest")) null else json.optDouble("open_interest"),
+                                        oiDeltaPct = if (json.isNull("oi_delta_pct")) null else json.optDouble("oi_delta_pct"),
+                                        fundingPct = if (json.isNull("funding_rate_pct")) null else json.optDouble("funding_rate_pct"),
+                                        wyckoffPhase = json.optString("wyckoff_phase"),
+                                        accRange = "%.2f – %.2f (%.1f%% vol)".format(acc.optDouble("low"), acc.optDouble("high"), acc.optDouble("volume_share_pct")),
+                                        distRange = "%.2f – %.2f (%.1f%% vol)".format(dist.optDouble("low"), dist.optDouble("high"), dist.optDouble("volume_share_pct")),
+                                        direction = setup.optString("direction"),
+                                        entryRange = "%.2f – %.2f".format(setup.optDouble("entry_zone_low"), setup.optDouble("entry_zone_high")),
+                                        stopLoss = setup.optDouble("stop_loss"),
+                                        tp1 = setup.optDouble("take_profit_1"),
+                                        tp2 = setup.optDouble("take_profit_2"),
+                                        rrSummary = "%.2fR / %.2fR".format(setup.optDouble("risk_reward_1"), setup.optDouble("risk_reward_2")),
+                                        disclaimer = json.optString("disclaimer"),
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        state = state.copy(
+                                            liveBusy = false,
+                                            liveCrypto = card,
+                                            statusMessage = "Live ${card.symbol} flow & OI updated"
+                                        )
+                                    }
+                                } else {
+                                    val json = JSONObject(eng.analyzeForexM5LiveJson(targetKey))
+                                    val setup = json.getJSONObject("setup")
+                                    val replay = setup.getJSONObject("replay")
+                                    val card = LiveForexCard(
+                                        pair = setup.optString("pair"),
+                                        asOf = json.optString("as_of"),
+                                        barsCount = json.optInt("bars_count"),
+                                        lastClose = setup.optDouble("last_close"),
+                                        direction = setup.optString("direction"),
+                                        confidence = setup.optDouble("confidence"),
+                                        entryPrice = setup.optDouble("entry_price"),
+                                        stopLoss = setup.optDouble("stop_loss"),
+                                        stopPips = setup.optDouble("stop_pips"),
+                                        tp1 = setup.optDouble("take_profit_1"),
+                                        tp1Pips = setup.optDouble("tp1_pips"),
+                                        tp2 = setup.optDouble("take_profit_2"),
+                                        tp2Pips = setup.optDouble("tp2_pips"),
+                                        spreadPips = setup.optDouble("estimated_spread_pips"),
+                                        indicatorsSummary = "EMA9 %.3f · EMA20 %.3f · EMA50 %.3f · RSI14 %.1f · ADX %.1f".format(
+                                            setup.optDouble("ema9"),
+                                            setup.optDouble("ema20"),
+                                            setup.optDouble("ema50"),
+                                            setup.optDouble("rsi14"),
+                                            setup.optDouble("adx14"),
+                                        ),
+                                        replaySummary = "%d trades · %.1f%% win · %+.1f pips · PF %.2f · Max DD %.1f pips".format(
+                                            replay.optInt("total_trades"),
+                                            replay.optDouble("win_rate_pct"),
+                                            replay.optDouble("net_pips"),
+                                            replay.optDouble("profit_factor"),
+                                            replay.optDouble("max_drawdown_pips"),
+                                        ),
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        state = state.copy(
+                                            liveBusy = false,
+                                            liveForex = card,
+                                            statusMessage = "Live ${card.pair} M5 setup updated (${card.barsCount} bars)"
+                                        )
+                                    }
+                                }
+                            } catch (t: Throwable) {
+                                withContext(Dispatchers.Main) {
+                                    state = state.copy(liveBusy = false, errorMessage = t.message)
+                                }
+                            }
+                        }
                     }
                 )
             }

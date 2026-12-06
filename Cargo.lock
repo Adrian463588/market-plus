@@ -2308,7 +2308,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "market-plus-application"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "market-plus-backtest",
@@ -2332,7 +2332,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-backtest"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hex",
  "market-plus-domain",
@@ -2346,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-desktop"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "market-plus-application",
  "market-plus-backtest",
@@ -2372,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-domain"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "hex",
@@ -2386,7 +2386,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-ffi"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "market-plus-application",
@@ -2402,7 +2402,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-flow"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "market-plus-domain",
  "rust_decimal",
@@ -2412,7 +2412,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-fundamentals"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "market-plus-domain",
  "rust_decimal",
@@ -2422,7 +2422,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-indicators"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "market-plus-domain",
  "rust_decimal",
@@ -2433,7 +2433,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-market-data"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2451,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-ml"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hex",
  "market-plus-domain",
@@ -2464,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-patterns"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "market-plus-domain",
  "market-plus-indicators",
@@ -2475,7 +2475,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-retrieval"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "market-plus-domain",
  "reqwest 0.12.28",
@@ -2486,7 +2486,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-risk"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "market-plus-domain",
@@ -2498,7 +2498,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-storage"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "aes-gcm",
  "chrono",
@@ -2519,7 +2519,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-strategy"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hex",
  "market-plus-domain",

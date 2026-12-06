@@ -369,4 +369,169 @@ export const api = {
   deleteAlertRule: (ruleId: string) => call<boolean>('delete_alert_rule', { ruleId }),
   evaluateAlerts: (instrumentKey: string, interval: string) =>
     call<AlertTriggerEvent[]>('evaluate_alerts', { instrumentKey, interval }),
+  analyzeEquityLive: (instrumentKey: string) =>
+    call<EquityResearchReport>('analyze_equity_live', { instrumentKey }),
+  analyzeCryptoMicrostructureLive: (instrumentKey: string) =>
+    call<CryptoMicrostructureAnalysis>('analyze_crypto_microstructure_live', { instrumentKey }),
+  analyzeForexM5Live: (instrumentKey: string) =>
+    call<ForexM5Report>('analyze_forex_m5_live', { instrumentKey }),
 };
+
+export interface EquityResearchReport {
+  symbol: string;
+  instrument_key: string;
+  as_of_date: string;
+  bars_count: number;
+  latest_open: number;
+  latest_high: number;
+  latest_low: number;
+  latest_close: number;
+  latest_volume: number;
+  price_source: string;
+  fundamentals_period_end: string;
+  fundamentals_source: string;
+  shares_outstanding: number | null;
+  market_cap_idr: number | null;
+  ratios: FundamentalSnapshot['ratios'];
+  rating: FundamentalSnapshot['rating'];
+  quarterly_revenue: number | null;
+  quarterly_net_income: number | null;
+  setup: {
+    signal: string;
+    confidence: number;
+    entry_zone_low: number;
+    entry_zone_high: number;
+    stop_loss: number;
+    target_1: number;
+    target_2: number;
+    risk_reward_1: number;
+    risk_reward_2: number;
+    technical: {
+      last_close: number;
+      sma20: number | null;
+      sma30: number | null;
+      sma45: number | null;
+      sma50: number | null;
+      sma200: number | null;
+      ema20: number | null;
+      rsi14: number | null;
+      macd_line: number | null;
+      macd_signal: number | null;
+      macd_hist: number | null;
+      atr14: number | null;
+      adx14: number | null;
+      support_levels: number[];
+      resistance_levels: number[];
+    };
+    reasoning: string[];
+  };
+}
+
+export interface CryptoMicrostructureAnalysis {
+  symbol: string;
+  as_of: string;
+  spot_price: number;
+  mark_price: number | null;
+  trade_count: number;
+  buy_aggressor_volume: number;
+  sell_aggressor_volume: number;
+  cvd_net: number;
+  cvd_notional_usdt: number;
+  cvd_bias: string;
+  best_bid: number;
+  best_ask: number;
+  spread_bps: number;
+  bid_depth_total: number;
+  ask_depth_total: number;
+  orderbook_imbalance: number;
+  bid_wall_price: number | null;
+  ask_wall_price: number | null;
+  poc_price: number;
+  vah_price: number;
+  val_price: number;
+  derivatives_venue: string | null;
+  derivatives_contract: string | null;
+  open_interest: number | null;
+  oi_delta_pct: number | null;
+  funding_rate_pct: number | null;
+  lsr_account: number | null;
+  lsr_taker: number | null;
+  top_lsr_size: number | null;
+  wyckoff_phase: string;
+  market_maker_regime: string;
+  accumulation_zone: {
+    low: number;
+    high: number;
+    midpoint: number;
+    volume_share_pct: number;
+    rationale: string;
+  };
+  distribution_zone: {
+    low: number;
+    high: number;
+    midpoint: number;
+    volume_share_pct: number;
+    rationale: string;
+  };
+  setup: {
+    direction: string;
+    confidence: number;
+    entry_zone_low: number;
+    entry_zone_high: number;
+    stop_loss: number;
+    take_profit_1: number;
+    take_profit_2: number;
+    risk_reward_1: number;
+    risk_reward_2: number;
+    reasoning: string[];
+  };
+  disclaimer: string;
+}
+
+export interface ForexM5Report {
+  instrument_key: string;
+  as_of: string;
+  bars_count: number;
+  source: string;
+  setup: {
+    pair: string;
+    timeframe: string;
+    last_close: number;
+    direction: string;
+    confidence: number;
+    entry_price: number;
+    stop_loss: number;
+    take_profit_1: number;
+    take_profit_2: number;
+    stop_pips: number;
+    tp1_pips: number;
+    tp2_pips: number;
+    risk_reward_1: number;
+    risk_reward_2: number;
+    estimated_spread_pips: number;
+    ema9: number | null;
+    ema20: number | null;
+    ema50: number | null;
+    rsi14: number | null;
+    macd_line: number | null;
+    macd_signal: number | null;
+    macd_hist: number | null;
+    atr14_pips: number | null;
+    adx14: number | null;
+    bb_upper: number | null;
+    bb_middle: number | null;
+    bb_lower: number | null;
+    reasoning: string[];
+    replay: {
+      candles_evaluated: number;
+      total_trades: number;
+      wins: number;
+      losses: number;
+      win_rate_pct: number;
+      net_pips: number;
+      profit_factor: number;
+      max_drawdown_pips: number;
+      methodology_note: string;
+    };
+  };
+}

@@ -2,6 +2,14 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [1.1.0] - 2026-12-06 (Live Multi-Asset Market Intelligence)
+### Added
+- **Live Market Providers (`crates/market-data`)**: Added `YahooPublicProvider` (public IDX `.JK` & intraday FX `=X` charts plus `fundamentals-timeseries` financial statement ingestion), `BinanceProvider::fetch_agg_trades` (real executed aggressor trades), and `GateDerivativesProvider` (Gate.io USDT-M perpetual Open Interest, OI Delta, Funding Rate, and Long/Short Ratios), with unified TLS CA bundle support (`SSL_CERT_FILE`).
+- **Crypto Order-Flow & Wyckoff Zone Engine (`crates/flow`)**: Added `analyze_crypto_microstructure` computing aggressor CVD, L2 order-book imbalance and walls, 70% Value Area Volume Profile (`VAL`/`POC`/`VAH`), explicit Accumulation and Distribution price zones, perpetual OI/funding context, directional setups, and non-attribution disclosures.
+- **Multi-Horizon Equity & Forex M5 Strategy Engine (`crates/strategy`, `crates/application`)**: Added `compute_equity_trade_setup` (IDX tick-aligned entry/SL/TP1/TP2/R:R combining technicals and fundamentals), `compute_forex_m5_setup` (5-minute EMA9/20/50, RSI14, MACD, ATR14 pips, Bollinger, ADX14 + non-leaky chronological M5 replay), and `MarketPlusEngine::{analyze_equity_live, analyze_crypto_microstructure_live, analyze_forex_m5_live}` plus seeded `LTCUSDT`, `BNBUSDT`, and `USDJPY`.
+- **Desktop & Android Live Research UI (`apps/desktop`, `crates/ffi`, `apps/mobile`)**: Exposed live Tauri IPC commands and UniFFI `MobileEngine` methods (`analyze_*_live_json`), adding live equity/crypto/FX M5 research cards on Windows Desktop and one-tap live research cards (`BBCA`, `LTCUSDT`, `BNBUSDT`, `USDJPY`) in Android Compose.
+- **Live Acceptance Verification**: Verified against live endpoints on host and physical Android `RRCN3008VYE` (`docs/LIVE_ACCEPTANCE_REPORT.md`, `docs/screenshots/android/live-*.png`, `36/36` workspace tests passing, zero clippy warnings).
+
 ## [1.0.0] - 2026-12-06 (Continuation & Verification Enrichment)
 ### Added
 - **Rust Quantitative Core (`crates/*`)**: Canonical `InstrumentId` keying, `rust_decimal` monetary accounting, SQLite WAL migrations (`0001`–`0003`) with point-in-time `as_of` revisions, FTS5 retrieval, immutable append-only `signal`/`signal_evidence` SQLite triggers (`crates/storage`), bounded Tokio `EventBus`, order-book sequence-gap resync, Binance/Frankfurter/CoinGecko/RSS/Fear&Greed adapters, and OS vault + authorized IDX CSV/JSON importers (`crates/market-data`).

@@ -12,14 +12,14 @@
 
 ## Download Market Plus
 
-> **Release Status (`v1.0.0` Local Verified Candidate — Not Yet Published on GitHub Releases):**
-> Verified installers have been built and checksummed locally under `dist/release/`, awaiting owner GitHub authentication (`gh auth refresh -h github.com`), repository visibility/license confirmation, and optional Windows Authenticode signing before publishing remote GitHub Release URLs.
+> **Release Status (`v1.1.0` Live Market Intelligence Release Candidate):**
+> Verified `v1.1.0` installers and live multi-asset acceptance outputs have been built and checksummed locally under `dist/release/` (see [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)). Remote GitHub release publication awaits owner GitHub authentication (`gh auth refresh -h github.com`) and optional Windows Authenticode signing.
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.0.0-windows-x64-setup.exe` (NSIS, 4.00 MiB) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `ea3188ee0760529f1d3639e6589e0530a259eb2031115958e0c56beb0512524e` |
-| **Android** | `MarketPlus-v1.0.0-android-arm64.apk` (23.97 MiB, `versionCode 102`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `a0f7ed23abdd5b535cd81dcef5646c2d7aa60c2bfae02d784a697cb1bc12bf6b` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `d9e6fbf5c96365eb8a0c633ab44701b3a5ee5701a7e8ac2443bcf5b364e624fc`) |
+| **Windows** | `MarketPlus-v1.1.0-windows-x64-setup.exe` (NSIS, 4.06 MiB / `4,257,940` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `3ae8a2e9fd86ad2c41ee5f2fbcc758edb241349d010677d99b021d1b40c4160f` |
+| **Android** | `MarketPlus-v1.1.0-android-arm64.apk` (24.30 MiB / `25,477,288` bytes, `versionCode 110`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `b6f90fb936d277fa15a8082f12d3ff69d1067e91d7b1100afd15cbd034d8f14c` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `a7f679afa65d79ad1749302ade124de70d98028f2355046ea62effc9992bb85f`) |
 
 ---
 
@@ -52,7 +52,12 @@ Actual runtime captures from the built desktop UI bundle (`tests/e2e/desktop-ui.
 | ![Android Markets](docs/screenshots/android/android-markets.png) | ![Android Chart](docs/screenshots/android/android-chart.png) | ![Android Research](docs/screenshots/android/android-research.png) | ![Android Portfolio](docs/screenshots/android/android-portfolio.png) |
 | **Markets** — Rust SQLite watchlist | **Touch Chart** — 120 live BTCUSDT bars | **Research** — Deterministic signal + RAM check | **Portfolio** — `SIMULATED` ledger & Kill Switch |
 
-> Editable FigCraft wireframes and high-fidelity design frames are archived separately under [`design/figcraft/`](design/figcraft/) and [`design/exports/`](design/exports/).
+| Android Live BBCA | Android Live LTCUSDT Flow | Android Live BNBUSDT Flow | Android Live USD/JPY M5 |
+|---|---|---|---|
+| ![Android Live BBCA](docs/screenshots/android/live-bbca.png) | ![Android Live LTCUSDT](docs/screenshots/android/live-ltc.png) | ![Android Live BNBUSDT](docs/screenshots/android/live-bnb.png) | ![Android Live USDJPY M5](docs/screenshots/android/live-usdjpy.png) |
+| **IDX BBCA Live** — 476 bars (`2026-12-04`), fundamentals & tick targets | **LTCUSDT Live Flow** — CVD, Gate.io OI, Accumulation/Distribution zones | **BNBUSDT Live Flow** — L2 imbalance, Wyckoff phase, setup | **USD/JPY M5 Live** — 1,416 M5 bars, pip targets & causal replay |
+
+> Editable FigCraft wireframes and high-fidelity design frames are archived separately under [`design/figcraft/`](design/figcraft/) and [`design/exports/`](design/exports/). See [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md) for full real-data acceptance outputs.
 
 ---
 

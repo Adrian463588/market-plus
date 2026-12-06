@@ -9,8 +9,9 @@ use market_plus_domain::{
     SecretStore, Signal,
 };
 use market_plus_flow::{
-    analyze_broker_flow, compute_flow_event_study, compute_order_book_metrics, BrokerFlowSummary,
-    EventStudyReport, OrderBookMetrics,
+    analyze_broker_flow, analyze_crypto_microstructure, compute_flow_event_study,
+    compute_order_book_metrics, BrokerFlowSummary, CryptoMicrostructureAnalysis, DerivInput,
+    EventStudyReport, OrderBookMetrics, TradePrint,
 };
 use market_plus_fundamentals::{
     compute_comps_summary, compute_dcf, compute_ratios, rate_fundamentals,
@@ -19,8 +20,9 @@ use market_plus_fundamentals::{
 };
 use market_plus_indicators::{closes, compute_bundle, eval_safe_expression, rsi};
 use market_plus_market_data::{
-    BinanceProvider, CancellationRegistry, EventBus, FearGreedPoint, FxProvider, IdxAdapter,
-    InMemorySecretStore, NewsSentimentFeed,
+    BinanceProvider, CancellationRegistry, EventBus, FearGreedPoint, FxProvider,
+    GateDerivativesProvider, IdxAdapter, InMemorySecretStore, NewsSentimentFeed,
+    YahooPublicProvider,
 };
 use market_plus_ml::{train_and_evaluate_baseline, ModelCard};
 use market_plus_patterns::{
@@ -30,7 +32,10 @@ use market_plus_patterns::{
 use market_plus_retrieval::{export_analyst_report, OllamaClient, OllamaHealth};
 use market_plus_risk::{PaperBrokerEngine, PaperPortfolioSnapshot};
 use market_plus_storage::{AlertRule, EncryptedExportEnvelope, SqliteResearchStore};
-use market_plus_strategy::{evaluate_signal, OptionalContextScores, StrategySpec};
+use market_plus_strategy::{
+    compute_equity_trade_setup, compute_forex_m5_setup, evaluate_signal, EquityTradeSetup,
+    ForexM5Setup, OptionalContextScores, StrategySpec,
+};
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -73,6 +78,38 @@ pub struct AlertTriggerEvent {
     pub triggered_ts: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EquityResearchReport {
+    pub symbol: String,
+    pub instrument_key: String,
+    pub as_of_date: String,
+    pub bars_count: usize,
+    pub latest_open: f64,
+    pub latest_high: f64,
+    pub latest_low: f64,
+    pub latest_close: f64,
+    pub latest_volume: f64,
+    pub price_source: String,
+    pub fundamentals_period_end: String,
+    pub fundamentals_source: String,
+    pub shares_outstanding: Option<f64>,
+    pub market_cap_idr: Option<f64>,
+    pub ratios: FundamentalRatios,
+    pub rating: FundamentalRating,
+    pub quarterly_revenue: Option<f64>,
+    pub quarterly_net_income: Option<f64>,
+    pub setup: EquityTradeSetup,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ForexM5Report {
+    pub instrument_key: String,
+    pub as_of: String,
+    pub bars_count: usize,
+    pub source: String,
+    pub setup: ForexM5Setup,
+}
+
 #[derive(Clone)]
 pub struct MarketPlusEngine {
     pub store: SqliteResearchStore,
@@ -82,6 +119,8 @@ pub struct MarketPlusEngine {
     pub binance: Arc<BinanceProvider>,
     pub fx: Arc<FxProvider>,
     pub idx: Arc<IdxAdapter>,
+    pub yahoo: Arc<YahooPublicProvider>,
+    pub gate: Arc<GateDerivativesProvider>,
     pub news: Arc<NewsSentimentFeed>,
     pub ollama: Arc<OllamaClient>,
     pub paper_broker: Arc<Mutex<PaperBrokerEngine>>,
@@ -99,6 +138,8 @@ impl MarketPlusEngine {
         let binance = Arc::new(BinanceProvider::default());
         let fx = Arc::new(FxProvider::new(secrets.clone()));
         let idx = Arc::new(IdxAdapter::new(secrets.clone()));
+        let yahoo = Arc::new(YahooPublicProvider::default());
+        let gate = Arc::new(GateDerivativesProvider::default());
         let news = Arc::new(NewsSentimentFeed::default());
         let ollama = Arc::new(OllamaClient::default());
         let paper_broker = Arc::new(Mutex::new(PaperBrokerEngine::new(
@@ -114,6 +155,8 @@ impl MarketPlusEngine {
             binance,
             fx,
             idx,
+            yahoo,
+            gate,
             news,
             ollama,
             paper_broker,
@@ -144,6 +187,33 @@ impl MarketPlusEngine {
                 lot_size: Decimal::new(1, 4),
                 timezone: "UTC".into(),
                 sector: Some("Smart Contract Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("BINANCE", "LTCUSDT", AssetClass::Crypto, "USDT")?,
+                name: "Litecoin / Tether USD".into(),
+                tick_size: Decimal::new(1, 2),
+                lot_size: Decimal::new(1, 3),
+                timezone: "UTC".into(),
+                sector: Some("Layer-1 Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("BINANCE", "BNBUSDT", AssetClass::Crypto, "USDT")?,
+                name: "BNB / Tether USD".into(),
+                tick_size: Decimal::new(1, 2),
+                lot_size: Decimal::new(1, 3),
+                timezone: "UTC".into(),
+                sector: Some("Exchange Token".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("FX_REF", "USDJPY", AssetClass::Fx, "JPY")?,
+                name: "US Dollar / Japanese Yen".into(),
+                tick_size: Decimal::new(1, 3),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("Major FX".into()),
                 active: true,
             },
             Instrument {
@@ -234,12 +304,32 @@ impl MarketPlusEngine {
                     .await?
             }
             AssetClass::Fx => {
-                self.fx
-                    .fetch_history(instrument_id, interval, limit)
-                    .await?
+                let y_sym = format!("{}=X", instrument_id.symbol);
+                let range = if interval == Interval::D1 { "2y" } else { "5d" };
+                match self
+                    .yahoo
+                    .fetch_chart(instrument_id, &y_sym, interval, range)
+                    .await
+                {
+                    Ok(v) => v,
+                    Err(e) if interval == Interval::D1 => self
+                        .fx
+                        .fetch_history(instrument_id, interval, limit)
+                        .await
+                        .map_err(|_| e)?,
+                    Err(e) => return Err(e),
+                }
             }
             AssetClass::Equity | AssetClass::Index => {
-                self.idx.fetch_licensed_history(instrument_id).await?
+                if self.idx.has_licensed_key() {
+                    self.idx.fetch_licensed_history(instrument_id).await?
+                } else {
+                    let y_sym = format!("{}.JK", instrument_id.symbol);
+                    let range = if interval == Interval::D1 { "2y" } else { "5d" };
+                    self.yahoo
+                        .fetch_chart(instrument_id, &y_sym, interval, range)
+                        .await?
+                }
             }
         };
         self.store.upsert_bars(&bars)?;
@@ -600,7 +690,12 @@ impl MarketPlusEngine {
     }
 
     pub fn provider_statuses(&self) -> Vec<ProviderStatus> {
-        vec![self.binance.status(), self.fx.status(), self.idx.status()]
+        vec![
+            self.binance.status(),
+            self.fx.status(),
+            self.idx.status(),
+            self.yahoo.status(),
+        ]
     }
 
     pub fn set_provider_credential(&self, key_name: &str, value: &str) -> Result<(), MarketError> {
@@ -808,6 +903,165 @@ impl MarketPlusEngine {
             }
         }
         Ok(events)
+    }
+
+    pub async fn analyze_equity_live(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<EquityResearchReport, MarketError> {
+        let y_sym = if instrument_id.venue == "IDX" {
+            format!("{}.JK", instrument_id.symbol)
+        } else {
+            instrument_id.symbol.clone()
+        };
+        let bars = self
+            .yahoo
+            .fetch_chart(instrument_id, &y_sym, Interval::D1, "2y")
+            .await?;
+        self.store.upsert_bars(&bars)?;
+
+        let (filing, facts, shares_outstanding) = self
+            .yahoo
+            .fetch_fundamentals_timeseries(instrument_id, &y_sym)
+            .await?;
+        self.store.upsert_filing_and_facts(&filing, &facts)?;
+
+        let last = bars
+            .last()
+            .ok_or_else(|| MarketError::InvalidInput("No daily bars returned".into()))?;
+        let latest_open = last.open.to_f64().unwrap_or(0.0);
+        let latest_high = last.high.to_f64().unwrap_or(0.0);
+        let latest_low = last.low.to_f64().unwrap_or(0.0);
+        let latest_close = last.close.to_f64().unwrap_or(0.0);
+        let latest_volume = last.volume.to_f64().unwrap_or(0.0);
+        let as_of_date = chrono::DateTime::from_timestamp_millis(last.open_ts)
+            .map(|dt| dt.format("%Y-%m-%d").to_string())
+            .unwrap_or_else(|| "unknown".into());
+
+        let ratios = compute_ratios(&filing, &facts, Some(latest_close), shares_outstanding);
+        let rating = rate_fundamentals(&ratios, None);
+        let fund_score = ((rating.composite_score - 50.0) / 50.0).clamp(-1.0, 1.0);
+        let setup = compute_equity_trade_setup(&bars, fund_score, instrument_id.venue == "IDX")?;
+
+        let quarterly_revenue = facts
+            .iter()
+            .find(|f| f.concept == "quarterly_revenue")
+            .and_then(|f| f.value.and_then(|d| d.to_f64()));
+        let quarterly_net_income = facts
+            .iter()
+            .find(|f| f.concept == "quarterly_net_income")
+            .and_then(|f| f.value.and_then(|d| d.to_f64()));
+        let market_cap_idr = shares_outstanding.map(|s| s * latest_close);
+
+        Ok(EquityResearchReport {
+            symbol: instrument_id.symbol.clone(),
+            instrument_key: instrument_id.canonical_key(),
+            as_of_date,
+            bars_count: bars.len(),
+            latest_open,
+            latest_high,
+            latest_low,
+            latest_close,
+            latest_volume,
+            price_source: format!("Yahoo Finance Public Chart ({y_sym})"),
+            fundamentals_period_end: filing.period_end,
+            fundamentals_source: filing.source_url,
+            shares_outstanding,
+            market_cap_idr,
+            ratios,
+            rating,
+            quarterly_revenue,
+            quarterly_net_income,
+            setup,
+        })
+    }
+
+    pub async fn analyze_crypto_microstructure_live(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<CryptoMicrostructureAnalysis, MarketError> {
+        let bars = self
+            .binance
+            .fetch_history(instrument_id, Interval::H4, 150)
+            .await?;
+        self.store.upsert_bars(&bars)?;
+
+        let order_book = self.binance.fetch_order_book(instrument_id, 50).await?;
+        let agg_trades = self.binance.fetch_agg_trades(instrument_id, 500).await?;
+        let trades: Vec<TradePrint> = agg_trades
+            .into_iter()
+            .map(|t| TradePrint {
+                price: t.price,
+                qty: t.qty,
+                is_buyer_maker: t.is_buyer_maker,
+            })
+            .collect();
+
+        let base = instrument_id.symbol.trim_end_matches("USDT");
+        let contract = format!("{base}_USDT");
+        let deriv = self
+            .gate
+            .fetch_derivatives_snapshot(&contract, 24)
+            .await
+            .ok()
+            .map(|d| DerivInput {
+                venue: "Gate.io Perpetual".into(),
+                contract: d.contract,
+                open_interest: d.latest_oi,
+                oi_delta_pct: d.oi_delta_pct,
+                funding_rate_pct: d.funding_rate_pct,
+                lsr_account: d.lsr_account,
+                lsr_taker: d.lsr_taker,
+                top_lsr_size: d.top_lsr_size,
+                mark_price: d.mark_price,
+            });
+
+        let as_of = chrono::Utc::now().to_rfc3339();
+        analyze_crypto_microstructure(
+            &instrument_id.symbol,
+            &as_of,
+            &bars,
+            &order_book,
+            &trades,
+            deriv.as_ref(),
+        )
+        .map_err(MarketError::InvalidInput)
+    }
+
+    pub async fn analyze_forex_m5_live(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<ForexM5Report, MarketError> {
+        let y_sym = format!("{}=X", instrument_id.symbol);
+        let bars = self
+            .yahoo
+            .fetch_chart(instrument_id, &y_sym, Interval::M5, "5d")
+            .await?;
+        self.store.upsert_bars(&bars)?;
+
+        let pair = if instrument_id.symbol.len() == 6 {
+            format!(
+                "{}/{}",
+                &instrument_id.symbol[..3],
+                &instrument_id.symbol[3..]
+            )
+        } else {
+            instrument_id.symbol.clone()
+        };
+        let setup = compute_forex_m5_setup(&pair, &bars, 1.5)?;
+        let as_of = bars
+            .last()
+            .and_then(|b| chrono::DateTime::from_timestamp_millis(b.close_ts))
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+
+        Ok(ForexM5Report {
+            instrument_key: instrument_id.canonical_key(),
+            as_of,
+            bars_count: bars.len(),
+            source: format!("Yahoo Finance Public Chart M5 ({y_sym})"),
+            setup,
+        })
     }
 }
 

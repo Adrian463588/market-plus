@@ -1,0 +1,56 @@
+# Live Market Acceptance Report — Market Plus v1.1.0
+
+Executed cleanly via `cargo run -p market-plus-application --example live_acceptance_tests` against live public market APIs (`query1.finance.yahoo.com`, `data-api.binance.vision`, `api.gateio.ws`) on **2026-12-06T07:10Z** with **Zero-Mock** enforcement.
+
+## Acceptance Test A — IDX Equity `BBCA` (`IDX:BBCA:equity:IDR`)
+
+- **Price Source**: Yahoo Finance Public Chart (`BBCA.JK`, 476 daily bars through `2026-12-04`)
+- **Latest OHLCV (`2026-12-04`)**: Open `5,975` · High `6,100` · Low `5,950` · Close `6,100` · Volume `147,757,300` IDR
+- **Fundamentals Source**: Yahoo Finance Public Timeseries (`FY2025-12-31` + `Q3 2026` quarterly updates)
+  - Shares Outstanding: `123,013,033,200` · Market Cap: `750.38T IDR`
+  - P/E Ratio: `13.04x` · P/B Ratio: `2.67x` · ROE: `20.44%` · ROA: `3.63%` · Net Margin: `50.33%`
+  - Operating Cash Flow / FCF Proxy: `77.51T IDR` · Q3 Revenue: `30.20T IDR` · Q3 Net Income: `15.68T IDR`
+  - Fundamental Rating: **Buy** (`70.0 / 100`)
+- **Technical Indicators**:
+  - `SMA20`: `5,721.25` · `SMA30`: `5,484.50` · `SMA45`: `5,548.44` · `SMA50`: `5,604.60` · `SMA200`: `6,204.40` · `EMA20`: `5,777.18`
+  - `RSI14`: `62.08` · `MACD`: `166.81` (Signal `114.31`, Hist `+52.50`) · `ATR14`: `196.85` · `ADX14`: `32.08`
+  - Supports: `5,600 / 5,250 / 4,740` · Resistances: `6,200 / 6,575`
+- **Actionable Signal & Trade Levels (IDX 25-IDR Tick Aligned)**:
+  - Signal: **Buy** (confidence `0.36`)
+  - Entry Zone: `5,950 – 6,100 IDR` · Stop-Loss: `5,450 IDR`
+  - Target 1: `6,425 IDR` (`0.70R`) · Target 2: `6,775 IDR` (`1.30R`)
+
+## Acceptance Test B — Crypto Market Flow & Microstructure
+
+### B1. `LTCUSDT` (`BINANCE:LTCUSDT:crypto:USDT` + Gate.io `LTC_USDT`)
+- **Spot & Mark**: Spot `32.76 USDT` · Gate.io Mark `32.79 USDT` · Best Bid/Ask `32.75 / 32.76` (spread `3.05 bps`)
+- **Spot Order Flow (`500 aggTrades`)**: Buy Aggressor `1,833.89 LTC` · Sell Aggressor `2,885.03 LTC` · Net CVD `-1,051.14 LTC` (`-34,455.37 USDT`, `Sell Aggressor Dominance`)
+- **L2 Liquidity**: Bid Depth `8,576.39` vs Ask Depth `8,023.70` (Imbalance `+3.33%`; bid wall `32.67`, ask wall `32.79`)
+- **Perpetual Futures (`Gate.io LTC_USDT`)**: Open Interest `13,686,800` (`Δ -4.03%`) · Funding `+0.0053%` · Account LSR `2.05` · Taker LSR `1.61`
+- **Volume Profile & Wyckoff Zones**: `VAL 39.01` · `POC 43.56` · `VAH 45.07`
+  - **Accumulation Zone**: `38.07 – 39.78 USDT` (`82.9%` lower-shelf volume)
+  - **Distribution Zone**: `44.30 – 46.01 USDT` (`27.1%` upper-shelf volume)
+  - Regime: `Wyckoff Equilibrium / Two-Way Rotation` · `Balanced Liquidity Provision Around POC`
+- **Trade Setup**: **Neutral** · Entry `31.99 – 33.36` · Stop-Loss `29.86` · TP1 `37.62` (`1.76R`) · TP2 `42.74` (`3.58R`)
+
+### B2. `BNBUSDT` (`BINANCE:BNBUSDT:crypto:USDT` + Gate.io `BNB_USDT`)
+- **Spot & Mark**: Spot `434.51 USDT` · Gate.io Mark `435.20 USDT` · Best Bid/Ask `434.51 / 434.52` (spread `0.23 bps`)
+- **Spot Order Flow (`500 aggTrades`)**: Buy Aggressor `92.12 BNB` · Sell Aggressor `393.43 BNB` · Net CVD `-301.31 BNB` (`-130,984.77 USDT`, `Sell Aggressor Dominance`)
+- **L2 Liquidity**: Bid Depth `538.92` vs Ask Depth `409.35` (Imbalance `+13.66%`; bid wall `434.28`, ask wall `434.98`)
+- **Perpetual Futures (`Gate.io BNB_USDT`)**: Open Interest `482,020,716` (`Δ +0.16%`) · Funding `-0.0004%` · Account LSR `1.88` · Taker LSR `2.40`
+- **Volume Profile & Wyckoff Zones**: `VAL 499.04` · `POC 553.41` · `VAH 599.42`
+  - **Accumulation Zone**: `486.71 – 509.13 USDT` (`72.5%` lower-shelf volume)
+  - **Distribution Zone**: `589.33 – 605.41 USDT` (`41.9%` upper-shelf volume)
+  - Regime: `Wyckoff Accumulation / Spring Demand` · `Balanced Liquidity Provision Around POC`
+- **Trade Setup**: **Neutral** · Entry `424.42 – 442.36` · Stop-Loss `396.39` · TP1 `498.41` (`1.76R`) · TP2 `553.41` (`3.24R`)
+
+> Microstructure metrics reflect observed public spot/perpetual liquidity and order flow without attributing identity to specific market makers.
+
+## Acceptance Test C — Forex `USD/JPY` `M5` + Causal Replay
+
+- **Source & Coverage**: Yahoo Finance Public Chart (`USDJPY=X`, `1,416` completed M5 candles through `2026-12-04T21:59:59Z`)
+- **M5 Technicals**: Last Close `160.706` · `EMA9 160.702` > `EMA20 160.683` > `EMA50 160.665` · `RSI14 56.93` · `MACD Hist +0.0052` · `ATR14 4.34 pips` · `ADX14 16.36` · `BB(20,2) 160.580 – 160.752`
+- **M5 Trade Setup**: **Long** (confidence `0.61`) · Entry `160.706` · Stop-Loss `160.626` (`8.0 pips`) · TP1 `160.826` (`12.0 pips`, `1.50R`) · TP2 `160.898` (`19.2 pips`, `2.40R`) · Spread `1.5 pips`
+- **Non-Leaky Chronological M5 Replay**:
+  - `1,416` closed M5 bars evaluated strictly bar-by-bar with `t+1` open fills and `1.5`-pip spread deduction
+  - `48` closed trades (`17` wins / `31` losses, `35.4%` win rate), Net `-9.7 pips`, Profit Factor `0.97`, Max Drawdown `85.6 pips`

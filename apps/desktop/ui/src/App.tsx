@@ -9,10 +9,13 @@ import {
   Bar,
   BrokerFlowSummary,
   canonicalKey,
+  CryptoMicrostructureAnalysis,
   DcfValuation,
   DetectedPattern,
   DiagnosticsSnapshot,
+  EquityResearchReport,
   FearGreedPoint,
+  ForexM5Report,
   FundamentalSnapshot,
   GroundedExplanation,
   Instrument,
@@ -105,6 +108,10 @@ export function App() {
   const [fng, setFng] = useState<FearGreedPoint[]>([]);
   const [backtest, setBacktest] = useState<BacktestReport | null>(null);
   const [portfolio, setPortfolio] = useState<PaperPortfolioSnapshot | null>(null);
+  const [equityReport, setEquityReport] = useState<EquityResearchReport | null>(null);
+  const [cryptoFlow, setCryptoFlow] = useState<CryptoMicrostructureAnalysis | null>(null);
+  const [forexM5, setForexM5] = useState<ForexM5Report | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -752,6 +759,72 @@ export function App() {
           {tab === 'fundamentals' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div>
+                    <strong>Live Equity Research ({selectedInstrument.id.asset_class === 'equity' ? selectedInstrument.id.symbol : 'BBCA'})</strong>
+                    <div className="mp-muted" style={{ fontSize: '12px' }}>
+                      Combines latest daily market close, published financial statements, and technical trade levels.
+                    </div>
+                  </div>
+                  <button
+                    className="mp-btn mp-btn-primary"
+                    disabled={liveBusy}
+                    onClick={async () => {
+                      const targetKey = selectedInstrument.id.asset_class === 'equity'
+                        ? selectedKey
+                        : 'IDX:BBCA:equity:IDR';
+                      setLiveBusy(true);
+                      setErrorMsg(null);
+                      try {
+                        setEquityReport(await api.analyzeEquityLive(targetKey));
+                      } catch (err) {
+                        setErrorMsg(String(err));
+                      } finally {
+                        setLiveBusy(false);
+                      }
+                    }}
+                  >
+                    {liveBusy ? 'Loading…' : 'Load Live Research'}
+                  </button>
+                </div>
+                {equityReport && (
+                  <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--mp-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <strong>{equityReport.symbol} · Close {equityReport.latest_close.toLocaleString()} IDR</strong>
+                      <span className="mp-muted" style={{ fontSize: '12px' }}>As of {equityReport.as_of_date} ({equityReport.bars_count} daily bars)</span>
+                      <span className={equityReport.setup.signal === 'Buy' ? 'mp-badge mp-badge-up' : equityReport.setup.signal === 'Sell' ? 'mp-badge mp-badge-down' : 'mp-badge mp-badge-blue'}>
+                        {equityReport.setup.signal} (Conf {(equityReport.setup.confidence * 100).toFixed(0)}%)
+                      </span>
+                      <span className="mp-badge mp-badge-blue">
+                        Fundamental {equityReport.rating.rating} ({equityReport.rating.composite_score.toFixed(0)}/100)
+                      </span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', fontSize: '13px' }}>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Entry Zone</div>
+                        <strong>{equityReport.setup.entry_zone_low} – {equityReport.setup.entry_zone_high}</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Target 1 / Target 2</div>
+                        <strong className="mp-up">{equityReport.setup.target_1} / {equityReport.setup.target_2}</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Stop-Loss &amp; R:R</div>
+                        <strong className="mp-down">{equityReport.setup.stop_loss}</strong> · {equityReport.setup.risk_reward_1}R / {equityReport.setup.risk_reward_2}R
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Valuation &amp; ROE ({equityReport.fundamentals_period_end})</div>
+                        <strong>P/E {equityReport.ratios.pe_ratio?.toFixed(2) ?? 'N/A'}x · P/B {equityReport.ratios.pb_ratio?.toFixed(2) ?? 'N/A'}x · ROE {equityReport.ratios.roe_pct?.toFixed(1) ?? 'N/A'}%</strong>
+                      </div>
+                    </div>
+                    <div className="mp-muted" style={{ fontSize: '12px' }}>
+                      SMA20 {equityReport.setup.technical.sma20 ?? 'N/A'} · SMA50 {equityReport.setup.technical.sma50 ?? 'N/A'} · SMA200 {equityReport.setup.technical.sma200 ?? 'N/A'} · EMA20 {equityReport.setup.technical.ema20 ?? 'N/A'} · RSI14 {equityReport.setup.technical.rsi14 ?? 'N/A'} · ADX14 {equityReport.setup.technical.adx14 ?? 'N/A'} · Net Margin {equityReport.ratios.net_margin_pct?.toFixed(1) ?? 'N/A'}%
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mp-card">
                 <strong>Company Statements & Sector-Aware Ratios ({selectedInstrument.id.symbol})</strong>
                 {fundamentals.length === 0 ? (
                   <p className="mp-muted">No filings imported yet. Use Markets → Import IDX Filing Bundle (.json).</p>
@@ -875,44 +948,196 @@ export function App() {
           )}
 
           {tab === 'cryptofx' && (
-            <div className="mp-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>Crypto Order-Book Depth & Imbalance ({selectedInstrument.id.symbol})</strong>
-                <button
-                  className="mp-btn mp-btn-primary"
-                  onClick={async () => {
-                    try {
-                      setOrderBook(await api.getOrderBook(selectedKey));
-                    } catch (err) {
-                      setErrorMsg(String(err));
-                    }
-                  }}
-                >
-                  Fetch Live Depth
-                </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div>
+                    <strong>Crypto Order Flow &amp; Liquidity Zones</strong>
+                    <div className="mp-muted" style={{ fontSize: '12px' }}>
+                      Spot volume delta, order-book depth, perpetual open interest, and accumulation/distribution price shelves.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {(['BINANCE:LTCUSDT:crypto:USDT', 'BINANCE:BNBUSDT:crypto:USDT'] as const).map((k) => {
+                      const sym = k.split(':')[1];
+                      return (
+                        <button
+                          key={k}
+                          className="mp-btn mp-btn-primary"
+                          disabled={liveBusy}
+                          onClick={async () => {
+                            setLiveBusy(true);
+                            setErrorMsg(null);
+                            try {
+                              setCryptoFlow(await api.analyzeCryptoMicrostructureLive(k));
+                            } catch (err) {
+                              setErrorMsg(String(err));
+                            } finally {
+                              setLiveBusy(false);
+                            }
+                          }}
+                        >
+                          {liveBusy ? 'Analyzing…' : `Analyze ${sym}`}
+                        </button>
+                      );
+                    })}
+                    {selectedInstrument.id.asset_class === 'crypto' &&
+                      selectedInstrument.id.symbol !== 'LTCUSDT' &&
+                      selectedInstrument.id.symbol !== 'BNBUSDT' && (
+                        <button
+                          className="mp-btn"
+                          disabled={liveBusy}
+                          onClick={async () => {
+                            setLiveBusy(true);
+                            setErrorMsg(null);
+                            try {
+                              setCryptoFlow(await api.analyzeCryptoMicrostructureLive(selectedKey));
+                            } catch (err) {
+                              setErrorMsg(String(err));
+                            } finally {
+                              setLiveBusy(false);
+                            }
+                          }}
+                        >
+                          Analyze {selectedInstrument.id.symbol}
+                        </button>
+                      )}
+                  </div>
+                </div>
+                {cryptoFlow && (
+                  <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--mp-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <strong>{cryptoFlow.symbol} · Spot {cryptoFlow.spot_price} USDT</strong>
+                      <span className="mp-badge mp-badge-blue">{cryptoFlow.wyckoff_phase}</span>
+                      <span className={cryptoFlow.setup.direction === 'Long' ? 'mp-badge mp-badge-up' : cryptoFlow.setup.direction === 'Short' ? 'mp-badge mp-badge-down' : 'mp-badge mp-badge-blue'}>
+                        Setup: {cryptoFlow.setup.direction} ({cryptoFlow.setup.risk_reward_1}R / {cryptoFlow.setup.risk_reward_2}R)
+                      </span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px', fontSize: '13px' }}>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Spot Aggressor CVD ({cryptoFlow.trade_count} trades)</div>
+                        <strong>{cryptoFlow.cvd_net.toFixed(2)} ({cryptoFlow.cvd_bias})</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Perpetual Futures ({cryptoFlow.derivatives_contract ?? 'N/A'})</div>
+                        <strong>OI {cryptoFlow.open_interest?.toLocaleString() ?? 'N/A'} (Δ {cryptoFlow.oi_delta_pct?.toFixed(2) ?? '0'}%) · Funding {cryptoFlow.funding_rate_pct?.toFixed(4) ?? '0'}%</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Accumulation Zone</div>
+                        <strong className="mp-up">{cryptoFlow.accumulation_zone.low} – {cryptoFlow.accumulation_zone.high} ({cryptoFlow.accumulation_zone.volume_share_pct}% vol)</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Distribution Zone</div>
+                        <strong className="mp-down">{cryptoFlow.distribution_zone.low} – {cryptoFlow.distribution_zone.high} ({cryptoFlow.distribution_zone.volume_share_pct}% vol)</strong>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '13px' }}>
+                      VAL <strong>{cryptoFlow.val_price}</strong> · POC <strong>{cryptoFlow.poc_price}</strong> · VAH <strong>{cryptoFlow.vah_price}</strong> ·
+                      Entry <strong>{cryptoFlow.setup.entry_zone_low}–{cryptoFlow.setup.entry_zone_high}</strong> ·
+                      SL <strong className="mp-down">{cryptoFlow.setup.stop_loss}</strong> ·
+                      TP1/TP2 <strong className="mp-up">{cryptoFlow.setup.take_profit_1} / {cryptoFlow.setup.take_profit_2}</strong>
+                    </div>
+                    <div className="mp-muted" style={{ fontSize: '11px' }}>{cryptoFlow.disclaimer}</div>
+                  </div>
+                )}
               </div>
-              {orderBook?.metrics && (
-                <p style={{ marginTop: '10px' }}>
-                  Best Bid: <strong>{orderBook.metrics.best_bid}</strong> · Best Ask: <strong>{orderBook.metrics.best_ask}</strong> ·
-                  Spread: <strong>{orderBook.metrics.spread_bps.toFixed(2)} bps</strong> ·
-                  Imbalance: <strong>{orderBook.metrics.imbalance.toFixed(3)}</strong>
-                </p>
-              )}
-              {orderBook && (
-                <table className="mp-table" style={{ marginTop: '8px' }}>
-                  <thead><tr><th>Bid Price</th><th>Bid Qty</th><th>Ask Price</th><th>Ask Qty</th></tr></thead>
-                  <tbody>
-                    {orderBook.snapshot.bids.slice(0, 10).map((b, idx) => (
-                      <tr key={idx}>
-                        <td className="mp-up">{b.price}</td>
-                        <td>{b.quantity}</td>
-                        <td className="mp-down">{orderBook.snapshot.asks[idx]?.price ?? '—'}</td>
-                        <td>{orderBook.snapshot.asks[idx]?.quantity ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div>
+                    <strong>Forex 5-Minute Setup &amp; Historical Replay (USD/JPY)</strong>
+                    <div className="mp-muted" style={{ fontSize: '12px' }}>
+                      Intraday 5-minute EMA/RSI/MACD/ATR setup plus causal historical replay over live bars.
+                    </div>
+                  </div>
+                  <button
+                    className="mp-btn mp-btn-primary"
+                    disabled={liveBusy}
+                    onClick={async () => {
+                      setLiveBusy(true);
+                      setErrorMsg(null);
+                      try {
+                        setForexM5(await api.analyzeForexM5Live('FX_REF:USDJPY:fx:JPY'));
+                      } catch (err) {
+                        setErrorMsg(String(err));
+                      } finally {
+                        setLiveBusy(false);
+                      }
+                    }}
+                  >
+                    {liveBusy ? 'Loading M5…' : 'Run Live M5 Setup'}
+                  </button>
+                </div>
+                {forexM5 && (
+                  <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--mp-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <strong>{forexM5.setup.pair} ({forexM5.setup.timeframe}) · Close {forexM5.setup.last_close.toFixed(3)}</strong>
+                      <span className={forexM5.setup.direction === 'Long' ? 'mp-badge mp-badge-up' : forexM5.setup.direction === 'Short' ? 'mp-badge mp-badge-down' : 'mp-badge mp-badge-blue'}>
+                        {forexM5.setup.direction} (Conf {(forexM5.setup.confidence * 100).toFixed(0)}%)
+                      </span>
+                      <span className="mp-muted" style={{ fontSize: '12px' }}>{forexM5.bars_count} M5 bars · Spread {forexM5.setup.estimated_spread_pips} pips</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', fontSize: '13px' }}>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Entry / Stop-Loss</div>
+                        <strong>{forexM5.setup.entry_price.toFixed(3)} / <span className="mp-down">{forexM5.setup.stop_loss.toFixed(3)}</span> ({forexM5.setup.stop_pips}p)</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">TP1 / TP2</div>
+                        <strong className="mp-up">{forexM5.setup.take_profit_1.toFixed(3)} (+{forexM5.setup.tp1_pips}p) / {forexM5.setup.take_profit_2.toFixed(3)} (+{forexM5.setup.tp2_pips}p)</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">Indicators</div>
+                        <strong>EMA9 {forexM5.setup.ema9?.toFixed(3) ?? '—'} · RSI {forexM5.setup.rsi14?.toFixed(1) ?? '—'} · ADX {forexM5.setup.adx14?.toFixed(1) ?? '—'}</strong>
+                      </div>
+                      <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                        <div className="mp-muted">5-Minute Historical Replay</div>
+                        <strong>{forexM5.setup.replay.total_trades} trades · {forexM5.setup.replay.win_rate_pct}% win · {forexM5.setup.replay.net_pips} pips (PF {forexM5.setup.replay.profit_factor})</strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>Crypto Order-Book Depth & Imbalance ({selectedInstrument.id.symbol})</strong>
+                  <button
+                    className="mp-btn mp-btn-primary"
+                    onClick={async () => {
+                      try {
+                        setOrderBook(await api.getOrderBook(selectedKey));
+                      } catch (err) {
+                        setErrorMsg(String(err));
+                      }
+                    }}
+                  >
+                    Fetch Live Depth
+                  </button>
+                </div>
+                {orderBook?.metrics && (
+                  <p style={{ marginTop: '10px' }}>
+                    Best Bid: <strong>{orderBook.metrics.best_bid}</strong> · Best Ask: <strong>{orderBook.metrics.best_ask}</strong> ·
+                    Spread: <strong>{orderBook.metrics.spread_bps.toFixed(2)} bps</strong> ·
+                    Imbalance: <strong>{orderBook.metrics.imbalance.toFixed(3)}</strong>
+                  </p>
+                )}
+                {orderBook && (
+                  <table className="mp-table" style={{ marginTop: '8px' }}>
+                    <thead><tr><th>Bid Price</th><th>Bid Qty</th><th>Ask Price</th><th>Ask Qty</th></tr></thead>
+                    <tbody>
+                      {orderBook.snapshot.bids.slice(0, 10).map((b, idx) => (
+                        <tr key={idx}>
+                          <td className="mp-up">{b.price}</td>
+                          <td>{b.quantity}</td>
+                          <td className="mp-down">{orderBook.snapshot.asks[idx]?.price ?? '—'}</td>
+                          <td>{orderBook.snapshot.asks[idx]?.quantity ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </div>
           )}
 
