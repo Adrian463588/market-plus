@@ -19,6 +19,77 @@ fn fixtures_dir() -> PathBuf {
 }
 
 #[tokio::test]
+#[ignore = "requires direct access to the public market data providers"]
+async fn provider_catalog_history_and_model_report_use_real_observations() {
+    let engine = MarketPlusEngine::open_in_memory().unwrap();
+    for (query, asset, symbol, interval, evaluate_model) in [
+        ("INCO.JK", AssetClass::Equity, "INCO", Interval::D1, false),
+        ("BBCA.JK", AssetClass::Equity, "BBCA", Interval::D1, true),
+        ("BMRI.JK", AssetClass::Equity, "BMRI", Interval::D1, false),
+        (
+            "SOL-USDT",
+            AssetClass::Crypto,
+            "SOLUSDT",
+            Interval::D1,
+            true,
+        ),
+        (
+            "XRP/USDT",
+            AssetClass::Crypto,
+            "XRPUSDT",
+            Interval::D1,
+            false,
+        ),
+        (
+            "TRXUSDT",
+            AssetClass::Crypto,
+            "TRXUSDT",
+            Interval::D1,
+            false,
+        ),
+        (
+            "DOGEUSDT",
+            AssetClass::Crypto,
+            "DOGEUSDT",
+            Interval::D1,
+            false,
+        ),
+        ("AUD / JPY", AssetClass::Fx, "AUDJPY", Interval::H1, false),
+        ("EURUSD", AssetClass::Fx, "EURUSD", Interval::H1, false),
+    ] {
+        let found = engine.search_instruments(query, Some(asset)).await.unwrap();
+        let instrument = found.first().expect("provider returned no instrument");
+        assert_eq!(instrument.id.symbol, symbol);
+        engine.ensure_instrument(instrument).unwrap();
+        let bars = engine
+            .refresh_bars(&instrument.id, interval, 500)
+            .await
+            .unwrap();
+        let last_closed = bars.iter().rev().find(|bar| bar.is_final).unwrap();
+        assert!(bars.len() >= 40, "{symbol}: insufficient history");
+        assert_eq!(last_closed.instrument_id, instrument.id);
+        assert!(last_closed.close > Decimal::ZERO);
+        println!(
+            "{} {} {} bars={} closed_ts={}",
+            symbol,
+            interval.as_str(),
+            last_closed.provider_id,
+            bars.len(),
+            last_closed.close_ts,
+        );
+        if evaluate_model {
+            let report = engine
+                .train_eval_ml_baseline(&instrument.id, interval)
+                .unwrap();
+            assert!(report.test_samples >= 40);
+            assert!(report.model_log_loss.unwrap().is_finite());
+            assert!(report.model_balanced_accuracy.is_some());
+            println!("{symbol} model {}", serde_json::to_string(&report).unwrap());
+        }
+    }
+}
+
+#[tokio::test]
 async fn e2e_idx_research_signal_event_study_and_grounded_report() {
     let engine = MarketPlusEngine::open_in_memory().unwrap();
     let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
