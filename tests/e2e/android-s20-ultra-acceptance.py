@@ -41,16 +41,28 @@ def main():
     def adb_text(*cmd):
         return adb_out(*cmd).decode("utf-8", errors="replace").strip()
 
+    last_parents = {}
+
     def dump_nodes(retries=6):
+        nonlocal last_parents
         for _ in range(retries):
             try:
                 adb("shell", "uiautomator", "dump", REMOTE_TREE)
                 xml_raw = adb_out("exec-out", "cat", REMOTE_TREE)
                 root = ElementTree.fromstring(xml_raw)
+                last_parents = {child: parent for parent in root.iter() for child in parent}
                 return list(root.iter("node"))
             except Exception:
                 time.sleep(1.0)
         raise AssertionError("Failed to dump UI hierarchy on S20 Ultra")
+
+    def clickable_bounds_of(node):
+        cur = node
+        while cur is not None:
+            if cur.get("clickable") == "true":
+                return bounds_of(cur)
+            cur = last_parents.get(cur)
+        return bounds_of(node)
 
     def tap_node(node):
         cx, cy = center_of(node)
@@ -122,7 +134,7 @@ def main():
         if refresh_btn is None:
             refresh_btn = find_by_text(nodes, "Updating")
         if refresh_btn is not None:
-            rl, rt, rr, rb = bounds_of(refresh_btn)
+            rl, rt, rr, rb = clickable_bounds_of(refresh_btn)
             assert (rb - rt) >= min_48dp_px, f"Refresh button height {rb-rt} < {min_48dp_px}"
         report["checks"]["t12_markets_semantics_and_48dp"] = "PASS"
 
