@@ -14,8 +14,8 @@ Author: Adrian Syah Abidin.
 | 5 | Crypto order book/flow, FX tick-volume, sentiment | VERIFIED (Binance/Frankfurter/FNG live; Coinbase/Binance Futures ISP-blocked) | `crates/market-data`, `crates/flow` | `bb65326` |
 | 6 | Strategy DSL, event-driven backtester, risk, paper portfolio | VERIFIED | `crates/strategy`, `crates/backtest`, `crates/risk` | `bb65326` |
 | 7 | Quant ML, FTS5 retrieval, local AI assistant (Ollama) | VERIFIED | `crates/ml`, `crates/retrieval`, Ollama `gemma4:e2b` spike | `bb65326` |
-| 8 | KMP Android app, UniFFI Rust bindings, on-device AI | VERIFIED | `crates/ffi`, `apps/mobile`, `RRCN3008VYE` screenshots & `apksigner` | pending final commit |
-| 9 | Hardening, verification, packaging, screenshots, docs, release | PARTIAL (Local v1.0.0 candidate verified; remote GitHub publish & Windows Authenticode BLOCKED on user auth/certs) | `dist/release/`, `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md`, `README.md` | pending final commit |
+| 8 | KMP Android app, UniFFI Rust bindings, on-device AI | VERIFIED | `crates/ffi`, `apps/mobile`, `RRCN3008VYE` screenshots & `apksigner` | `d94e462` / `feat/continue-enrich-v1` (verified) |
+| 9 | Hardening, verification, packaging, screenshots, docs, release | PARTIAL (Local v1.0.0 candidate verified; remote GitHub publish & Windows Authenticode BLOCKED on user auth/certs) | `dist/release/`, `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md`, `README.md` | `d94e462` / `feat/continue-enrich-v1` (verified) |
 
 ## Requirement Traceability Matrix
 | ID | Priority | Sprint | State | Implementation Paths | Verification | Evidence |
@@ -43,9 +43,9 @@ Author: Adrian Syah Abidin.
 | R21 | P1 | 9 | PARTIAL (Local artifacts verified; GitHub release BLOCKED) | `README.md`, `dist/release/` | `SHA256SUMS.txt`, `sbom.spdx.json` | `docs/BENCHMARKS.md`, `docs/SECURITY_AUDIT.md` |
 
 ## Release Candidate Artifacts (`dist/release/`)
-- `MarketPlus-v1.0.0-windows-x64-setup.exe`: SHA-256 `b29c04582e7209e5dd8b25c385915cd4ad0c59cb6e69c76c55c044d982e96b1c` (unsigned NSIS installer)
-- `MarketPlus-v1.0.0-android-arm64.apk`: SHA-256 `dcbee2448cebd191fc304a52bd8e49cf291e2d95b7f92e4f84346e6a82355fe9` (v2-signed arm64-v8a APK)
-- `SHA256SUMS.txt` & `sbom.spdx.json` (886 SPDX packages)
+- `MarketPlus-v1.0.0-windows-x64-setup.exe` (`4,191,004` bytes): SHA-256 `3a3ade069333970cad23fdec58da5589943c5b249d7051a4c09fab1050e5ec48` (unsigned NSIS installer)
+- `MarketPlus-v1.0.0-android-arm64.apk` (`25,116,840` bytes, `versionCode 101`): SHA-256 `fe6cc35ecfbc5347686b86cc8bccf0f96f76c39ee91b15a4c1ab5c763b2886d5` (v2-signed arm64-v8a APK)
+- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `dee2fcc91113d976f3eed9955cdec5c092e5facb371f0c62a94611df6869b0c3`)
 
 ## Active External Blockers (Recorded Truthfully)
 1. **GitHub CLI authentication (`gh auth status`)**: Stored token for `Adrian463588` in keyring is invalid. User must run `gh auth refresh -h github.com`, confirm repository visibility (`private` vs `public`), confirm code license (Apache-2.0 candidate), and authorize `gh repo create` / `gh release create v1.0.0`.

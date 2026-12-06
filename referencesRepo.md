@@ -111,3 +111,23 @@ Record repository URL, pinned SHA, license/NOTICE, dependency vulnerabilities, m
 
 ## Unresolved named references
 Nova TA (https://crates.io/crates/nova-ta), Yoke/Gainful, chartkit-kmp, tradingview-rs (bitbytelabio), and any other ambiguous names in archived sources require identity resolution before installation. Do not guess URLs.
+
+---
+
+## Clean-Room Architecture Study & Adoption Ledger (Verified Implementation Mapping)
+
+All runtime code in Market Plus is original clean-room Rust, TypeScript, and Kotlin authored from public interface contracts and specifications. Open-source dependencies are managed via `Cargo.lock`, `package-lock.json`, and Gradle lockfiles, recorded in `dist/release/sbom.spdx.json`.
+
+| Reference | URL | Study / Adoption Scope | Clean-Room Pattern & Decision | Market Plus Target Mapping |
+|---|---|---|---|---|
+| `nautechsystems/nautilus_trader` | https://github.com/nautechsystems/nautilus_trader | Architecture study (LGPL-3.0, zero code copied) | Event-driven engine separation, deterministic simulation clock, integer/decimal precision, no future-bar look-ahead | [`crates/domain/src/lib.rs`](crates/domain/src/lib.rs), [`crates/backtest/src/lib.rs`](crates/backtest/src/lib.rs) |
+| `barter-rs/barter-rs` | https://github.com/barter-rs/barter-rs | Architecture study (MIT) | Modular trait boundaries (`MarketDataProvider`), bounded Tokio event bus, O(1) risk state checks | [`crates/market-data/src/lib.rs`](crates/market-data/src/lib.rs), [`crates/risk/src/lib.rs`](crates/risk/src/lib.rs) |
+| `tradingview/lightweight-charts` | https://github.com/tradingview/lightweight-charts | Direct npm dependency (Apache-2.0) | High-FPS canvas candlestick/histogram series + synchronized crosshair and theme tokens | [`apps/desktop/ui/src/components/ChartWorkspace.tsx`](apps/desktop/ui/src/components/ChartWorkspace.tsx) |
+| `flowsurface-rs/flowsurface` | https://github.com/flowsurface-rs/flowsurface | Architecture study (GPL-3.0, zero code copied) | Order-book L2 depth ladder, spread in bps, bid/ask depth imbalance visualization principles | [`crates/flow/src/lib.rs`](crates/flow/src/lib.rs), `Crypto & FX` view |
+| `TA-Lib/ta-lib` | https://github.com/TA-Lib/ta-lib | Verification oracle (BSD) | Golden formula conventions (SMA-seeded EMA, Wilder RSI/ATR/ADX smoothing, pivots, Bollinger std) | [`crates/indicators/src/lib.rs`](crates/indicators/src/lib.rs) |
+| `mozilla/uniffi-rs` | https://github.com/mozilla/uniffi-rs | Direct Cargo dependency (MPL-2.0) | Cross-platform batch FFI interface avoiding high-frequency per-tick JNI overhead | [`crates/ffi/src/lib.rs`](crates/ffi/src/lib.rs), [`apps/mobile/shared/src/androidMain/kotlin/uniffi/market_plus_ffi/market_plus_ffi.kt`](apps/mobile/shared/src/androidMain/kotlin/uniffi/market_plus_ffi/market_plus_ffi.kt) |
+| `tauri-apps/tauri` | https://github.com/tauri-apps/tauri | Direct Cargo/npm dependency (MIT/Apache-2.0) | Least-privilege capability scoping, strict WebView2 CSP, typed IPC commands | [`apps/desktop/src-tauri/src/lib.rs`](apps/desktop/src-tauri/src/lib.rs), [`apps/desktop/src-tauri/tauri.conf.json`](apps/desktop/src-tauri/tauri.conf.json) |
+| `ollama/ollama` | https://github.com/ollama/ollama | Local HTTP API integration (MIT) | Localhost `/api/chat` JSON Schema structured output (`gemma4:e2b`), numeric faithfulness guard + fallback | [`crates/retrieval/src/lib.rs`](crates/retrieval/src/lib.rs) |
+| `google-ai-edge/LiteRT-LM` | https://github.com/google-ai-edge/LiteRT-LM | Clean-room runtime adapter (Apache-2.0 target) | Hardware RAM gating (>= 8 GB), on-device inference abstraction with deterministic template fallback | [`apps/mobile/androidApp/src/main/java/com/marketplus/android/ui/ResearchViewModel.kt`](apps/mobile/androidApp/src/main/java/com/marketplus/android/ui/ResearchViewModel.kt) |
+| `nichsedge/idx-bei`, `NeaByteLab/IDX-API`, `supertypeai/sectors_api_docs` | Catalog rows #56, #58, #79 | Domain research (clean-room) | IDX 100-share lots, tick fractions, RG vs. NG broker separation, omnibus concentration disclaimers, BYOK gating | [`crates/market-data/src/lib.rs`](crates/market-data/src/lib.rs), [`crates/flow/src/lib.rs`](crates/flow/src/lib.rs), [`crates/fundamentals/src/lib.rs`](crates/fundamentals/src/lib.rs) |
+| `ArtCraft FigCraft` | Local design CLI (`figcraft-cli.exe 0.19.0`) | Design-first tooling | Native `.figcraft` wireframes/hi-fi screens + `design.audit` accessibility validation + PNG/SVG exports | [`design/`](design/), [`assets/github-social-preview.png`](assets/github-social-preview.png) |
