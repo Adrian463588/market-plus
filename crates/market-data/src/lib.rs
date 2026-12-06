@@ -341,29 +341,32 @@ pub struct AggTrade {
 }
 
 /// Perpetual futures positioning & open-interest snapshot.
+/// Missing or unprovided fields stay `None` — never fabricated as zero or neutral defaults.
 #[derive(Debug, Clone, serde::Serialize, Deserialize)]
 pub struct DerivativesStatPoint {
     pub ts_sec: i64,
-    pub open_interest: f64,
-    pub mark_price: f64,
-    pub lsr_account: f64,
-    pub lsr_taker: f64,
-    pub top_lsr_size: f64,
-    pub long_liq_usd: f64,
-    pub short_liq_usd: f64,
+    pub open_interest: Option<f64>,
+    pub mark_price: Option<f64>,
+    pub lsr_account: Option<f64>,
+    pub lsr_taker: Option<f64>,
+    pub top_lsr_size: Option<f64>,
+    pub long_liq_usd: Option<f64>,
+    pub short_liq_usd: Option<f64>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, Deserialize)]
 pub struct DerivativesSnapshot {
     pub venue: String,
     pub contract: String,
-    pub latest_oi: f64,
-    pub oi_delta_pct: f64,
-    pub mark_price: f64,
-    pub funding_rate_pct: f64,
-    pub lsr_account: f64,
-    pub lsr_taker: f64,
-    pub top_lsr_size: f64,
+    pub latest_oi: Option<f64>,
+    pub oi_delta_pct: Option<f64>,
+    pub mark_price: Option<f64>,
+    pub funding_rate_pct: Option<f64>,
+    pub lsr_account: Option<f64>,
+    pub lsr_taker: Option<f64>,
+    pub top_lsr_size: Option<f64>,
+    pub long_liq_usd: Option<f64>,
+    pub short_liq_usd: Option<f64>,
     pub points: Vec<DerivativesStatPoint>,
 }
 
@@ -2203,13 +2206,13 @@ impl GateDerivativesProvider {
             .into_iter()
             .map(|s| DerivativesStatPoint {
                 ts_sec: s.time,
-                open_interest: s.open_interest.unwrap_or(0.0),
-                mark_price: s.mark_price.unwrap_or(0.0),
-                lsr_account: s.lsr_account.unwrap_or(1.0),
-                lsr_taker: s.lsr_taker.unwrap_or(0.5),
-                top_lsr_size: s.top_lsr_size.unwrap_or(1.0),
-                long_liq_usd: s.long_liq_usd.unwrap_or(0.0),
-                short_liq_usd: s.short_liq_usd.unwrap_or(0.0),
+                open_interest: s.open_interest,
+                mark_price: s.mark_price,
+                lsr_account: s.lsr_account,
+                lsr_taker: s.lsr_taker,
+                top_lsr_size: s.top_lsr_size,
+                long_liq_usd: s.long_liq_usd,
+                short_liq_usd: s.short_liq_usd,
             })
             .collect();
 
@@ -2223,16 +2226,16 @@ impl GateDerivativesProvider {
         } else {
             (last, first)
         };
-        let oi_delta_pct = if oldest.open_interest > 1e-9 {
-            ((newest.open_interest - oldest.open_interest) / oldest.open_interest) * 100.0
-        } else {
-            0.0
+        let oi_delta_pct = match (newest.open_interest, oldest.open_interest) {
+            (Some(new_oi), Some(old_oi)) if old_oi > 1e-9 => {
+                Some(((new_oi - old_oi) / old_oi) * 100.0)
+            }
+            _ => None,
         };
         let funding_rate_pct = fundings
             .first()
             .and_then(|f| f.r.parse::<f64>().ok())
-            .map(|v| v * 100.0)
-            .unwrap_or(0.0);
+            .map(|v| v * 100.0);
 
         Ok(DerivativesSnapshot {
             venue: "gate_futures_usdt".into(),
@@ -2244,6 +2247,8 @@ impl GateDerivativesProvider {
             lsr_account: newest.lsr_account,
             lsr_taker: newest.lsr_taker,
             top_lsr_size: newest.top_lsr_size,
+            long_liq_usd: newest.long_liq_usd,
+            short_liq_usd: newest.short_liq_usd,
             points,
         })
     }
@@ -2579,8 +2584,16 @@ mod tests {
         let snap =
             GateDerivativesProvider::parse_derivatives_json("LTC_USDT", gate_stats, gate_fund)
                 .unwrap();
-        assert!(snap.oi_delta_pct > 1.0);
-        assert!((snap.funding_rate_pct - 0.00531).abs() < 1e-6);
+        assert!(snap.oi_delta_pct.unwrap() > 1.0);
+        assert!((snap.funding_rate_pct.unwrap() - 0.00531).abs() < 1e-6);
+        assert!(snap.long_liq_usd.is_none());
+
+        let partial_snap =
+            GateDerivativesProvider::parse_derivatives_json("LTC_USDT", r#"[{"time":1796538900}]"#, "")
+                .unwrap();
+        assert!(partial_snap.latest_oi.is_none());
+        assert!(partial_snap.funding_rate_pct.is_none());
+        assert!(partial_snap.lsr_account.is_none());
     }
 
     #[test]

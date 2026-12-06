@@ -7,8 +7,9 @@ use hmac::Hmac;
 use market_plus_domain::{
     sha256_hex, AssetClass, Bar, BrokerFlowRecord, CorporateAction, Drawing, DrawingAnchor,
     EvidenceItem, Filing, FinancialFact, IndexMembership, Instrument, InstrumentId, Interval,
-    InvestorType, LedgerEntry, MarketError, NewsDocument, OrderSide, PaperFill, PaperOrder,
-    PaperOrderStatus, ProviderStatus, SentimentRecord, Signal, SignalDirection, VolumeKind,
+    InvestorType, LedgerEntry, MarketError, NewsDocument, OrderBookSnapshot, OrderSide, PaperFill,
+    PaperOrder, PaperOrderStatus, ProviderStatus, SentimentRecord, Signal, SignalDirection,
+    VolumeKind,
 };
 use pbkdf2::pbkdf2;
 use rand::RngCore;
@@ -883,6 +884,79 @@ impl SqliteResearchStore {
             });
         }
         Ok(out)
+    }
+
+    pub fn save_orderbook_snapshot(
+        &self,
+        session_id: &str,
+        snap: &OrderBookSnapshot,
+    ) -> Result<usize, MarketError> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        let mut count = 0usize;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT OR REPLACE INTO orderbook_event
+                     (venue, instrument_id, sequence, session_id, side, price, quantity, event_ts, received_ts, is_snapshot)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1)",
+                )
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+            let key = snap.instrument_id.canonical_key();
+            for lvl in snap.bids.iter().take(25) {
+                stmt.execute(params![
+                    snap.provider_id,
+                    key,
+                    snap.sequence as i64,
+                    session_id,
+                    "bid",
+                    lvl.price.to_string(),
+                    lvl.quantity.to_string(),
+                    snap.event_ts,
+                    snap.received_ts
+                ])
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+                count += 1;
+            }
+            for lvl in snap.asks.iter().take(25) {
+                stmt.execute(params![
+                    snap.provider_id,
+                    key,
+                    snap.sequence as i64,
+                    session_id,
+                    "ask",
+                    lvl.price.to_string(),
+                    lvl.quantity.to_string(),
+                    snap.event_ts,
+                    snap.received_ts
+                ])
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+                count += 1;
+            }
+        }
+        tx.commit()
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(count)
+    }
+
+    pub fn count_orderbook_events(&self, instrument_id: &InstrumentId) -> Result<usize, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let cnt: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM orderbook_event WHERE instrument_id = ?1",
+                params![instrument_id.canonical_key()],
+                |r| r.get(0),
+            )
+            .map_err(|e| MarketError::Internal(e.to_string()))?;
+        Ok(cnt.max(0) as usize)
     }
 
     pub fn upsert_document_and_sentiment(
@@ -1798,5 +1872,30 @@ mod tests {
             .last_triggered_ts
             .is_some());
         assert!(store.delete_alert_rule("al-1").unwrap());
+    }
+
+    #[test]
+    fn orderbook_snapshot_persists_forward_only() {
+        let store = SqliteResearchStore::open_in_memory().unwrap();
+        let inst = sample_instrument();
+        store.upsert_instrument(&inst).unwrap();
+        let snap = OrderBookSnapshot {
+            instrument_id: inst.id.clone(),
+            provider_id: "gate_spot".into(),
+            sequence: 9001,
+            event_ts: 1_796_500_000_000,
+            received_ts: 1_796_500_000_100,
+            bids: vec![market_plus_domain::BookLevel {
+                price: Decimal::from(6100),
+                quantity: Decimal::from(10),
+            }],
+            asks: vec![market_plus_domain::BookLevel {
+                price: Decimal::from(6125),
+                quantity: Decimal::from(8),
+            }],
+        };
+        let n = store.save_orderbook_snapshot("sess-1", &snap).unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(store.count_orderbook_events(&inst.id).unwrap(), 2);
     }
 }

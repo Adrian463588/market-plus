@@ -321,13 +321,15 @@ pub struct TradePrint {
 pub struct DerivInput {
     pub venue: String,
     pub contract: String,
-    pub open_interest: f64,
-    pub oi_delta_pct: f64,
-    pub funding_rate_pct: f64,
-    pub lsr_account: f64,
-    pub lsr_taker: f64,
-    pub top_lsr_size: f64,
-    pub mark_price: f64,
+    pub open_interest: Option<f64>,
+    pub oi_delta_pct: Option<f64>,
+    pub funding_rate_pct: Option<f64>,
+    pub lsr_account: Option<f64>,
+    pub lsr_taker: Option<f64>,
+    pub top_lsr_size: Option<f64>,
+    pub mark_price: Option<f64>,
+    pub long_liq_usd: Option<f64>,
+    pub short_liq_usd: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -357,13 +359,16 @@ pub struct CryptoTradeSetup {
 pub struct CryptoMicrostructureAnalysis {
     pub symbol: String,
     pub as_of: String,
+    pub retrieved_ts: i64,
+    pub spot_provider: String,
+    pub spot_venue: String,
     pub spot_price: f64,
     pub mark_price: Option<f64>,
     pub trade_count: usize,
     pub buy_aggressor_volume: f64,
     pub sell_aggressor_volume: f64,
-    pub cvd_net: f64,
-    pub cvd_notional_usdt: f64,
+    pub cvd_net: Option<f64>,
+    pub cvd_notional_usdt: Option<f64>,
     pub cvd_bias: String,
     pub best_bid: f64,
     pub best_ask: f64,
@@ -378,12 +383,15 @@ pub struct CryptoMicrostructureAnalysis {
     pub val_price: f64,
     pub derivatives_venue: Option<String>,
     pub derivatives_contract: Option<String>,
+    pub derivatives_status: String,
     pub open_interest: Option<f64>,
     pub oi_delta_pct: Option<f64>,
     pub funding_rate_pct: Option<f64>,
     pub lsr_account: Option<f64>,
     pub lsr_taker: Option<f64>,
     pub top_lsr_size: Option<f64>,
+    pub long_liq_usd: Option<f64>,
+    pub short_liq_usd: Option<f64>,
     pub wyckoff_phase: String,
     pub market_maker_regime: String,
     pub accumulation_zone: ZoneRange,
@@ -434,27 +442,33 @@ pub fn analyze_crypto_microstructure(
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(p, _)| p);
 
-    // Real aggressor CVD from executed trades (`is_buyer_maker == false` => buyer lifted ask)
+    // Real aggressor CVD from executed trades (`is_buyer_maker == false` => buyer lifted ask).
+    // Never invent CVD from OHLCV if executed trades are empty.
     let mut buy_vol = 0.0;
     let mut sell_vol = 0.0;
-    let mut cvd_notional = 0.0;
+    let mut cvd_notional_val = 0.0;
     for t in trades {
         if t.is_buyer_maker {
             sell_vol += t.qty;
-            cvd_notional -= t.price * t.qty;
+            cvd_notional_val -= t.price * t.qty;
         } else {
             buy_vol += t.qty;
-            cvd_notional += t.price * t.qty;
+            cvd_notional_val += t.price * t.qty;
         }
     }
-    let cvd_net = buy_vol - sell_vol;
+    let has_trades = !trades.is_empty();
     let total_trade_vol = buy_vol + sell_vol;
-    let cvd_ratio = if total_trade_vol > 0.0 {
-        cvd_net / total_trade_vol
+    let cvd_net_raw = buy_vol - sell_vol;
+    let cvd_net = has_trades.then_some((cvd_net_raw * 1000.0).round() / 1000.0);
+    let cvd_notional_usdt = has_trades.then_some((cvd_notional_val * 100.0).round() / 100.0);
+    let cvd_ratio = if has_trades && total_trade_vol > 0.0 {
+        cvd_net_raw / total_trade_vol
     } else {
         0.0
     };
-    let cvd_bias = if cvd_ratio > 0.06 {
+    let cvd_bias = if !has_trades {
+        "Unavailable (no executed trades)".to_string()
+    } else if cvd_ratio > 0.06 {
         "Buy Aggressor Dominance".to_string()
     } else if cvd_ratio < -0.06 {
         "Sell Aggressor Dominance".to_string()
@@ -621,10 +635,14 @@ pub fn analyze_crypto_microstructure(
     }
 
     let mut reasoning = Vec::new();
-    reasoning.push(format!(
-        "Spot CVD: {cvd_net:+.2} base units ({cvd_bias}; buys {buy_vol:.2} vs sells {sell_vol:.2} across {} trades).",
-        trades.len()
-    ));
+    if has_trades {
+        reasoning.push(format!(
+            "Spot CVD: {cvd_net_raw:+.2} base units ({cvd_bias}; buys {buy_vol:.2} vs sells {sell_vol:.2} across {} executed trades).",
+            trades.len()
+        ));
+    } else {
+        reasoning.push("Spot CVD: Unavailable (no executed trades returned).".into());
+    }
     reasoning.push(format!(
         "L2 Order Book: imbalance {imbalance:+.1}% (spread {spread:.2} bps; bid depth {bd:.2} vs ask depth {ad:.2}).",
         imbalance = ob.imbalance * 100.0,
@@ -637,34 +655,53 @@ pub fn analyze_crypto_microstructure(
     ));
 
     if let Some(d) = deriv {
-        if d.oi_delta_pct > 0.3 && spot_price >= poc_price {
+        let oi_d = d.oi_delta_pct.unwrap_or(0.0);
+        if oi_d > 0.3 && spot_price >= poc_price {
             score += 0.15;
-        } else if d.oi_delta_pct > 0.3 && spot_price < poc_price {
+        } else if oi_d > 0.3 && spot_price < poc_price {
             score -= 0.15;
         }
-        if d.funding_rate_pct > 0.03 {
-            score -= 0.10; // crowded longs
-        } else if d.funding_rate_pct < -0.02 {
-            score += 0.10; // short squeeze fuel
+        if let Some(fr) = d.funding_rate_pct {
+            if fr > 0.03 {
+                score -= 0.10; // crowded longs
+            } else if fr < -0.02 {
+                score += 0.10; // short squeeze fuel
+            }
         }
-        if d.lsr_taker > 1.1 {
-            score += 0.08;
-        } else if d.lsr_taker > 0.0 && d.lsr_taker < 0.9 {
-            score -= 0.08;
+        if let Some(lsrt) = d.lsr_taker {
+            if lsrt > 1.1 {
+                score += 0.08;
+            } else if lsrt > 0.0 && lsrt < 0.9 {
+                score -= 0.08;
+            }
         }
+        let oi_str = d
+            .open_interest
+            .map(|v| format!("{v:.0}"))
+            .unwrap_or_else(|| "N/A".into());
+        let oidelta_str = d
+            .oi_delta_pct
+            .map(|v| format!("{v:+.2}%"))
+            .unwrap_or_else(|| "N/A".into());
+        let fr_str = d
+            .funding_rate_pct
+            .map(|v| format!("{v:+.4}%"))
+            .unwrap_or_else(|| "N/A".into());
+        let lsra_str = d
+            .lsr_account
+            .map(|v| format!("{v:.2}"))
+            .unwrap_or_else(|| "N/A".into());
+        let lsrt_str = d
+            .lsr_taker
+            .map(|v| format!("{v:.2}"))
+            .unwrap_or_else(|| "N/A".into());
         reasoning.push(format!(
-            "{} ({}) OI {:.0} (Δ {:+.2}%), Funding {:+.4}%, Account LSR {:.2}, Taker LSR {:.2}.",
-            d.venue,
-            d.contract,
-            d.open_interest,
-            d.oi_delta_pct,
-            d.funding_rate_pct,
-            d.lsr_account,
-            d.lsr_taker
+            "{} ({}) OI {} (Δ {}), Funding {}, Account LSR {}, Taker LSR {}.",
+            d.venue, d.contract, oi_str, oidelta_str, fr_str, lsra_str, lsrt_str
         ));
     }
 
-    let oi_delta = deriv.map(|d| d.oi_delta_pct).unwrap_or(0.0);
+    let oi_delta = deriv.and_then(|d| d.oi_delta_pct).unwrap_or(0.0);
     let wyckoff_phase =
         if spot_price <= accumulation_zone.high && (cvd_ratio > 0.0 || ob.imbalance > 0.05) {
             "Wyckoff Accumulation / Spring Demand"
@@ -760,16 +797,33 @@ pub fn analyze_crypto_microstructure(
     let rr1 = (((tp1 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
     let rr2 = (((tp2 - entry_mid).abs() / risk) * 100.0).round() / 100.0;
 
+    let deriv_status = if deriv.is_some() {
+        "Live".to_string()
+    } else {
+        "Unavailable".to_string()
+    };
     Ok(CryptoMicrostructureAnalysis {
         symbol: symbol.to_string(),
         as_of: as_of_iso.to_string(),
+        retrieved_ts: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(order_book.received_ts),
+        spot_provider: order_book.provider_id.clone(),
+        spot_venue: if order_book.provider_id == "gate_spot" {
+            "Gate.io Spot (fallback)".into()
+        } else {
+            "Binance Spot".into()
+        },
         spot_price: round_price(spot_price, spot_price),
-        mark_price: deriv.map(|d| round_price(d.mark_price, spot_price)),
+        mark_price: deriv
+            .and_then(|d| d.mark_price)
+            .map(|m| round_price(m, spot_price)),
         trade_count: trades.len(),
         buy_aggressor_volume: (buy_vol * 1000.0).round() / 1000.0,
         sell_aggressor_volume: (sell_vol * 1000.0).round() / 1000.0,
-        cvd_net: (cvd_net * 1000.0).round() / 1000.0,
-        cvd_notional_usdt: (cvd_notional * 100.0).round() / 100.0,
+        cvd_net,
+        cvd_notional_usdt,
         cvd_bias,
         best_bid: ob.best_bid,
         best_ask: ob.best_ask,
@@ -784,12 +838,19 @@ pub fn analyze_crypto_microstructure(
         val_price,
         derivatives_venue: deriv.map(|d| d.venue.clone()),
         derivatives_contract: deriv.map(|d| d.contract.clone()),
-        open_interest: deriv.map(|d| d.open_interest),
-        oi_delta_pct: deriv.map(|d| (d.oi_delta_pct * 100.0).round() / 100.0),
-        funding_rate_pct: deriv.map(|d| (d.funding_rate_pct * 10_000.0).round() / 10_000.0),
-        lsr_account: deriv.map(|d| d.lsr_account),
-        lsr_taker: deriv.map(|d| d.lsr_taker),
-        top_lsr_size: deriv.map(|d| d.top_lsr_size),
+        derivatives_status: deriv_status,
+        open_interest: deriv.and_then(|d| d.open_interest),
+        oi_delta_pct: deriv
+            .and_then(|d| d.oi_delta_pct)
+            .map(|v| (v * 100.0).round() / 100.0),
+        funding_rate_pct: deriv
+            .and_then(|d| d.funding_rate_pct)
+            .map(|v| (v * 10_000.0).round() / 10_000.0),
+        lsr_account: deriv.and_then(|d| d.lsr_account),
+        lsr_taker: deriv.and_then(|d| d.lsr_taker),
+        top_lsr_size: deriv.and_then(|d| d.top_lsr_size),
+        long_liq_usd: deriv.and_then(|d| d.long_liq_usd),
+        short_liq_usd: deriv.and_then(|d| d.short_liq_usd),
         wyckoff_phase,
         market_maker_regime,
         accumulation_zone,
@@ -1013,13 +1074,15 @@ mod tests {
         let deriv = DerivInput {
             venue: "Gate.io".into(),
             contract: "LTC_USDT".into(),
-            open_interest: 420_000.0,
-            oi_delta_pct: 1.85,
-            funding_rate_pct: 0.0085,
-            lsr_account: 1.42,
-            lsr_taker: 1.25,
-            top_lsr_size: 1.38,
-            mark_price: 86.04,
+            open_interest: Some(420_000.0),
+            oi_delta_pct: Some(1.85),
+            funding_rate_pct: Some(0.0085),
+            lsr_account: Some(1.42),
+            lsr_taker: Some(1.25),
+            top_lsr_size: Some(1.38),
+            mark_price: Some(86.04),
+            long_liq_usd: Some(12500.0),
+            short_liq_usd: Some(8400.0),
         };
         let out = analyze_crypto_microstructure(
             "LTCUSDT",
@@ -1032,7 +1095,7 @@ mod tests {
         .unwrap();
         assert_eq!(out.buy_aggressor_volume, 65.0);
         assert_eq!(out.sell_aggressor_volume, 15.0);
-        assert_eq!(out.cvd_net, 50.0);
+        assert_eq!(out.cvd_net, Some(50.0));
         assert!(out.val_price <= out.poc_price && out.poc_price <= out.vah_price);
         assert!(out.accumulation_zone.low < out.accumulation_zone.high);
         assert!(out.distribution_zone.low < out.distribution_zone.high);
@@ -1040,5 +1103,18 @@ mod tests {
         assert_eq!(out.setup.direction, "Long");
         assert!(out.setup.take_profit_1 > out.setup.entry_zone_high);
         assert!(out.setup.stop_loss < out.setup.entry_zone_low);
+
+        let no_trades = analyze_crypto_microstructure(
+            "LTCUSDT",
+            "2026-12-06T00:00:00Z",
+            &bars,
+            &snap,
+            &[],
+            None,
+        )
+        .unwrap();
+        assert!(no_trades.cvd_net.is_none());
+        assert!(no_trades.cvd_bias.starts_with("Unavailable"));
+        assert_eq!(no_trades.derivatives_status, "Unavailable");
     }
 }

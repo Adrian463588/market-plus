@@ -548,6 +548,9 @@ impl MarketPlusEngine {
             Ok(s) => s,
             Err(_) => self.gate_spot.fetch_order_book(instrument_id, 20).await?,
         };
+        let _ = self
+            .store
+            .save_orderbook_snapshot("live-book", &snap);
         let metrics = compute_order_book_metrics(&snap);
         Ok(OrderBookBundle {
             snapshot: snap,
@@ -1142,6 +1145,10 @@ impl MarketPlusEngine {
             }
         };
         self.store.upsert_bars(&bars)?;
+        let _ = self.store.save_orderbook_snapshot(
+            &format!("live-{}", chrono::Utc::now().timestamp_millis()),
+            &order_book,
+        );
 
         let trades: Vec<TradePrint> = raw_trades
             .into_iter()
@@ -1154,25 +1161,28 @@ impl MarketPlusEngine {
 
         let base = instrument_id.symbol.trim_end_matches("USDT");
         let contract = format!("{base}_USDT");
-        let deriv = self
-            .gate
-            .fetch_derivatives_snapshot(&contract, 24)
-            .await
-            .ok()
-            .map(|d| DerivInput {
-                venue: "Gate.io Perpetual".into(),
-                contract: d.contract,
-                open_interest: d.latest_oi,
-                oi_delta_pct: d.oi_delta_pct,
-                funding_rate_pct: d.funding_rate_pct,
-                lsr_account: d.lsr_account,
-                lsr_taker: d.lsr_taker,
-                top_lsr_size: d.top_lsr_size,
-                mark_price: d.mark_price,
-            });
+        let (deriv, deriv_status_msg) = match self.gate.fetch_derivatives_snapshot(&contract, 24).await {
+            Ok(d) => (
+                Some(DerivInput {
+                    venue: "Gate.io Perpetual".into(),
+                    contract: d.contract,
+                    open_interest: d.latest_oi,
+                    oi_delta_pct: d.oi_delta_pct,
+                    funding_rate_pct: d.funding_rate_pct,
+                    lsr_account: d.lsr_account,
+                    lsr_taker: d.lsr_taker,
+                    top_lsr_size: d.top_lsr_size,
+                    mark_price: d.mark_price,
+                    long_liq_usd: d.long_liq_usd,
+                    short_liq_usd: d.short_liq_usd,
+                }),
+                "Live (Gate.io Futures)".to_string(),
+            ),
+            Err(err) => (None, format!("Unavailable ({err})")),
+        };
 
         let as_of = chrono::Utc::now().to_rfc3339();
-        analyze_crypto_microstructure(
+        let mut analysis = analyze_crypto_microstructure(
             &instrument_id.symbol,
             &as_of,
             &bars,
@@ -1180,7 +1190,15 @@ impl MarketPlusEngine {
             &trades,
             deriv.as_ref(),
         )
-        .map_err(MarketError::InvalidInput)
+        .map_err(MarketError::InvalidInput)?;
+        analysis.spot_provider = _spot_provider_id.into();
+        analysis.spot_venue = if _spot_provider_id == "gate_spot" {
+            "Gate.io Spot (fallback)".into()
+        } else {
+            "Binance Spot".into()
+        };
+        analysis.derivatives_status = deriv_status_msg;
+        Ok(analysis)
     }
 
     pub async fn analyze_forex_m5_live(
