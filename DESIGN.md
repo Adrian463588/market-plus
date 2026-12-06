@@ -21,7 +21,7 @@ No hardcoded hex colors in UI screens; reference tokens only.
 | Positive (`--mp-up`) | `#16734D` | `#34C38F` | **5.84:1** (Light) / **6.86:1** (Dark) |
 | Negative (`--mp-down`) | `#B13A48` | `#F06A78` | **5.89:1** (Light) / **5.16:1** (Dark) |
 | Warning (`--mp-warning`) | `#9A6200` | `#F2B84B` | **5.10:1** (Light) / **8.61:1** (Dark) |
-| Paper Mode Badge (`--mp-sim-text`/`bg`) | `#3B2D70` / `#EEE8FA` | `#DDD4FA` / `#292242` | **9.78:1** (Light) / **10.61:1** (Dark) — AAA |
+| Analysis-Only Badge (`--mp-sim-text`/`bg` token alias) | `#3B2D70` / `#EEE8FA` | `#DDD4FA` / `#292242` | **9.78:1** (Light) / **10.61:1** (Dark) — AAA |
 | Control Border (`--mp-border-strong`) | `#8595AB` | `#60728E` | **3.05:1** (Light) / **3.27:1** (Dark) — AA UI Components |
 | Decorative Divider (`--mp-border`) | `#DCE3EF` | `#2E3C54` | Tonal separator inside cards (`HorizontalDivider` / `.mp-divider`) |
 
@@ -34,19 +34,21 @@ No hardcoded hex colors in UI screens; reference tokens only.
 
 ## 3. Core Components & Layout Hierarchy
 - **Information Order (Research):** Verdict header (symbol, formatted price, directional `▲/▼/◆` badge, data freshness + source) → Labeled lenses (`Fundamental` vs `Technical` + `Mixed read` callout when divergent) → 1-line summary → 4-number Trade Plan (`Entry`, `SL`, `TP1`, `TP2` in equal-height `IntrinsicSize.Min` rows + tap-to-toggle jargon gloss) → Collapsible supporting metrics (`Show metrics`).
-- **Button Hierarchy:** Strictly one filled primary CTA per view (`Refresh Prices`, `Run Backtest`, `Analyze <SYM>`, `Place Paper Order`). Secondary actions use `.mp-btn` / `OutlinedButton`; utility chrome uses quiet `.mp-btn-ghost` / `TextButton`.
-- **Required States:** Initial, Loading Skeleton (`.mp-skeleton` / `ResearchLoadingSkeleton`), Empty with plain next step, Stale/Cached (`as_of` date visible), Partial, Typed Error Banner (`UiErrorBanner` / `.mp-error-banner` with plain summary, `Retry`, and collapsible `Details` hiding raw URLs/`msg=`), Offline, Success.
+- **Button Hierarchy:** Strictly one filled primary CTA per view (`Refresh Prices`, `Run Historical Test`, `Analyze <SYM>`, `Evaluate Journal`). Secondary actions use `.mp-btn` / `OutlinedButton`; utility chrome uses quiet `.mp-btn-ghost` / `TextButton`.
+- **Required States:** Initial, Loading Skeleton (`.mp-skeleton` / `ResearchLoadingSkeleton`), Empty with plain next step, Cached-Stale (`Cached (as of <ts>) — Stale until refreshed`), Partial, Typed Error Banner (`UiErrorBanner` / `.mp-error-banner` with plain summary, `Retry`, and collapsible `Details` hiding raw URLs/`msg=`), Offline, Success.
 - **Symbol Isolation:** Android Research state (`equityByKey`, `cryptoByKey`, `forexByKey`, `signalByKey`, `statusByKey`, `errorByKey`) and Desktop `Signal Inspector` key strictly on canonical `instrumentKey` so results, freshness tags, and errors never render under a different symbol.
 - **Non-Color-Only Direction:** Always pair green/red tints with directional symbols (`▲`, `▼`, `◆`), explicit text (`Buy`, `Sell`, `Long`, `Short`), or hollow/filled candlesticks.
 
 ## 4. Voice, Copy Guide & EN/ID Glossary
 - **Tone:** Sentence case, active voice, concrete numbers, concise lengths (buttons <= 3 words, banners <= 2 short sentences, helpers <= 1 sentence). Ban filler/hype (`seamless`, `unleash`, `leverage`, exclamation marks, decorative emoji).
-- **Show Paper Mode Once:** One global `Paper Mode` pill in the top header; transaction confirmation banner on `Paper Portfolio` only.
+- **Analysis-Only Clarity:** One global `Analysis Only` / `Khusus Analisis` badge in the top header; Recommendation Journal (`Journal` / `Jurnal`) banner explicitly notes immutable recommendation logging and manual notes with zero order execution.
 
 | Concept | English (`EN`) | Indonesian (`ID`) |
 |---|---|---|
-| Simulated Mode | Paper Mode | Mode Simulasi |
+| Analysis Mode | Analysis Only | Khusus Analisis |
+| Recommendation Log | Journal / Historical Test | Jurnal / Uji Historis |
 | Fetch / Analyze | Analyze `<SYMBOL>` / Refresh Prices | Analisis `<SYMBOL>` / Segarkan Harga |
+| Unavailable Model | AI Model Unavailable | Model AI Tidak Tersedia |
 | Retry Action | Retry | Coba Lagi |
 | Expand Technical Details | Technical details / Show metrics | Detail teknis / Lihat metrik lain |
 | Stop-Loss / Target | Stop-Loss (SL) / Target Price (TP) | Batas rugi (SL) / Target ambil untung (TP) |

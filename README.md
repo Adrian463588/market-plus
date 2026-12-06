@@ -6,20 +6,20 @@
 
 ![Platform](https://img.shields.io/badge/platforms-Windows%20x64%20%7C%20Android%20arm64-3455A4)
 ![Stack](https://img.shields.io/badge/core-Rust%20%7C%20Tauri%202%20%7C%20KMP%20Compose-16734D)
-![Mode](https://img.shields.io/badge/execution-Research%20%26%20SIMULATED%20Only-53647A)
+![Mode](https://img.shields.io/badge/mode-Analysis%20%26%20Journal%20Only-16734D)
 
 > Brand & repository preview assets: [`assets/branding/market-plus-banner.svg`](assets/branding/market-plus-banner.svg) · [`assets/branding/market-plus-banner.png`](assets/branding/market-plus-banner.png) · UI audit [`docs/ui-audit/AUDIT.md`](docs/ui-audit/AUDIT.md) · design tokens [`DESIGN.md`](DESIGN.md) · verification log [`docs/EVIDENCE.md`](docs/EVIDENCE.md).
 
 ## Download Market Plus
 
-> **Release Status (`v1.2.3` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
-> Studio UI/UX refinement release featuring strict symbol-keyed state isolation, typed error mapping (`Retry` + collapsible `Details`), WCAG 2.2 AA `--mp-border-strong` tokens, single primary CTA hierarchy, verdict-first Android Research layout (`1.3x` font-scale verified), full EN/ID parity, and `100755` CI Gradle wrapper fix alongside `v1.2.2` technical indicators and patterns (see [`docs/EVIDENCE.md`](docs/EVIDENCE.md) & [`docs/ui-audit/AUDIT.md`](docs/ui-audit/AUDIT.md)).
+> **Pre-Release Status (`v2.0.0-rc.1` — GitHub `https://github.com/Adrian463588/market-plus`):**
+> Real-data integrity & simulation-retirement release introducing Binance Vision -> Gate.io Spot fallback, `Option<f64>` derivatives/liquidations & strict trade-derived CVD honesty, BEI WIB calendar & `events=div,split` corporate actions, ADR-007 IDX broker-summary blocker documentation, Twelve Data FX + 5dp non-JPY FX precision + honest nullable spread (`Spread N/A on public M5`), immutable forward-only SQLite `0004_recommendation_journal.sql`, conservative same-candle Journal evaluator, manual position notes, WorkManager 15m Wi-Fi/battery-safe background refresh + Desktop auto-refresh scheduler, Android Keystore AES/GCM read-only API key storage, honest `AI Model Unavailable` reporting (`abstain: true`), and physical Samsung `RRCN3008VYE` 7-symbol verification (`docs/reality/REALITY_MATRIX.md`).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.2.3-windows-x64-setup.exe` (NSIS, 4.08 MiB / `4,280,179` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `abdcd3860345b4b4a24bc254117b36dc3d7943de25f7161c2378ce3dfc432037` |
-| **Android** | `MarketPlus-v1.2.3-android-arm64.apk` (24.52 MiB / `25,706,664` bytes, `versionCode 123`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `82bec1a2670d2928c640ba63baadedbed12c48d3fb6c1509b97498e072388f47` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `b2f30e727a21257e7ef61cc20b307f6330b7100fadc675302bc1539e73974b62`) |
+| **Windows** | `MarketPlus-v2.0.0-rc.1-windows-x64-setup.exe` (NSIS, 4.14 MiB / `4,343,643` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `1235a793697686ef848defcb00184e507a8d396464e80fddc6dd228663901067` |
+| **Android** | `MarketPlus-v2.0.0-rc.1-android-arm64.apk` (25.75 MiB / `27,004,271` bytes, `versionCode 200`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `f4259a9a38cc75e0adaf98d043fad9ed2a9662d6abe39885c618d12c58f7bd52` |
+| **Manifests** | `SHA256SUMS.txt` (`340` bytes) · `sbom.spdx.json` (`160,649` bytes) | — | Generated from built binaries & lockfiles (`887` SPDX packages · SHA-256: `abed00d339e4121abba59c235bdff4a8c56de16427d54a2dec46036ab92ebfc7`) |
 
 ---
 
@@ -28,8 +28,8 @@
 Market Plus unifies IDX equities, global cryptocurrencies, and reference FX research in a single deterministic Rust core shared across a **Windows Tauri 2 workstation** and an **Android Kotlin Multiplatform + Jetpack Compose** app via **UniFFI**.
 
 - **Audiences**: Equity analysts, quantitative researchers, and independent developers.
-- **Core Capabilities**: Multi-pane charting with TradingView Lightweight Charts, persistent time/price drawings, 20+ technical indicators (including ALMA, KAMA, LSMA, Supertrend, Bollinger `%B`/squeeze, and Classic/Fibonacci/Camarilla/Woodie pivots) + safe custom expression evaluator, zero-repainting causal chart patterns, IDX financial statements/ratios/banking LDR & CASA/winsorized peer ranking/DCF/Comps/Bandarmology skew + 5/10/20-day event studies, live public crypto order-book depth/imbalance, immutable append-only SQLite signal audit triggers, configurable alert rules, walk-forward backtesting with IDX lot/tick rules, `SIMULATED` paper portfolio with kill switch, L2 logistic regression calibration, and grounded local AI explanations via Ollama (`gemma4:e2b`).
-- **Disclaimer & Limitations**: Strictly **research and paper trading (`SIMULATED`) only**—zero real-money execution, custody, or live order endpoints exist. Paid IDX Broker Summary / OANDA live APIs are entitlement-gated on user-owned OS vault credentials or authorized CSV/JSON imports. In the local test environment, `api.exchange.coinbase.com` and `fapi.binance.com` are filtered at the ISP TLS layer, so public crypto history/depth uses `data-api.binance.vision`.
+- **Core Capabilities**: Multi-pane charting with TradingView Lightweight Charts, persistent time/price drawings, 20+ technical indicators (SMA/EMA/WMA/ALMA/KAMA/LSMA, Wilder RSI, MACD, Bollinger `%B`/squeeze, Supertrend, pivots) + safe expression evaluator, zero-repainting causal chart patterns (reversals, continuations, harmonics, Elliott & Wolfe Wave Point-5 `BUY`/`SELL` triangles), IDX financial statements/ratios/corporate actions (`div,split`)/WIB trading calendar/winsorized peer ranking/DCF/Comps/Bandarmology CSV flow, live crypto spot order-book/trade-derived CVD & perpetual OI/funding (`Option<f64>` honesty), intraday FX M5 setup & replay (`observed_spread_pips: Option<f64>`), immutable append-only SQLite `recommendation_log` + conservative same-candle evaluator + manual position notes, L2 logistic regression calibration, and honest local Ollama (`gemma4:e2b`) assistant (reports `Model Unavailable` with `abstain: true` when offline rather than canned prose).
+- **Disclaimer & Limitations**: Strictly **analysis and Recommendation Journal tracking only**—zero real-money execution, zero paper trading bots, zero custody, and zero order routing (API keys containing trade/withdraw/order scopes are rejected). Live IDX Broker Summary & FX Economic Calendar endpoints without free public APIs remain **BLOCKED** pending user-supplied licensed keys or authorized CSV imports (`docs/adr/ADR-007-idx-broker-summary-source.md`). Crypto feeds use Binance Vision (`data-api.binance.vision`) with automatic labeled fallback to Gate.io Spot (`api.gateio.ws/api/v4/spot/*`) when ISP DNS filters block primary venues (`docs/reality/REALITY_MATRIX.md`).
 
 ---
 
@@ -42,20 +42,15 @@ Actual runtime captures from the built desktop UI bundle (`tests/e2e/desktop-ui.
 | ![Desktop Markets Overview Light](docs/screenshots/desktop/desktop-markets.png) | ![Desktop Dark Mode](docs/screenshots/desktop/desktop-markets-dark.png) |
 | **Markets Overview & Onboarding** — Pastel Bento Grid, provider status, authorized IDX import | **Dark Theme** — `#111827`/`#1B2535` surface parity & persistent `SIMULATED ONLY` badge |
 
-| Desktop Backtest Lab | Desktop Paper Portfolio |
+| Desktop Historical Test | Desktop Recommendation Journal |
 |---|---|
-| ![Desktop Walk-Forward Backtest Lab](docs/screenshots/desktop/desktop-backtest.png) | ![Desktop Paper Portfolio](docs/screenshots/desktop/desktop-paper.png) |
-| **Walk-Forward Backtest Lab** — IS/OOS separation, IDX lot/tick rules, Markdown/CSV export | **Paper Portfolio (`SIMULATED`)** — Double-entry ledger, risk caps, and Kill Switch |
+| ![Desktop Historical Test](docs/screenshots/desktop/desktop-backtest.png) | ![Desktop Recommendation Journal](docs/screenshots/desktop/desktop-journal.png) |
+| **Walk-Forward Historical Test** — IS/OOS separation, IDX lot/tick rules, Markdown/CSV export | **Recommendation Journal** — Track Record (Hit Rate, Expectancy R), immutable logs, and manual notes |
 
-| Android Markets | Android Chart | Android Research | Android Paper Portfolio |
+| Android Research (LTCUSDT Live) | Android Research (EUR/USD M5) | Android Recommendation Journal | Android Settings & Provider Check |
 |---|---|---|---|
-| ![Android Markets](docs/screenshots/android/android-markets.png) | ![Android Chart](docs/screenshots/android/android-chart.png) | ![Android Research](docs/screenshots/android/android-research.png) | ![Android Portfolio](docs/screenshots/android/android-portfolio.png) |
-| **Markets** — Rust SQLite watchlist | **Touch Chart** — 120 live BTCUSDT bars | **Research** — Deterministic signal + RAM check | **Portfolio** — `SIMULATED` ledger & Kill Switch |
-
-| Android Live BBCA | Android Live LTCUSDT Flow | Android Live BNBUSDT Flow | Android Live USD/JPY M5 | Android Live Chart Overlay |
-|---|---|---|---|---|
-| ![Android Live BBCA](docs/screenshots/android/live-bbca.png) | ![Android Live LTCUSDT](docs/screenshots/android/live-ltc.png) | ![Android Live BNBUSDT](docs/screenshots/android/live-bnb.png) | ![Android Live USDJPY M5](docs/screenshots/android/live-usdjpy.png) | ![Android Live Chart](docs/screenshots/android/live-chart.png) |
-| **IDX BBCA Live** — 476 bars (`2026-12-04`), fundamentals & tick targets | **LTCUSDT Live Flow** — CVD, Gate.io OI, Accumulation/Distribution zones | **BNBUSDT Live Flow** — L2 imbalance, Wyckoff phase, setup | **USD/JPY M5 Live** — 1,416 M5 bars, pip targets & causal replay | **Live Chart Overlay** — MA7/30/50 + green BUY / red SELL Wolfe P5 triangles |
+| ![Android LTCUSDT](docs/reality/evidence/device_ltcusdt.png) | ![Android EURUSD M5](docs/reality/evidence/device_eurusd.png) | ![Android Journal](docs/reality/evidence/device_journal.png) | ![Android Settings](docs/reality/evidence/device_settings.png) |
+| **LTCUSDT Live Flow** — `spot_venue` provenance, Wyckoff phase, Entry/SL/TP | **EUR/USD M5 Live** — 5dp pricing, `Spread N/A on public M5` honesty | **Recommendation Journal** — Append-only signals + conservative R evaluation | **Provider Health** — Per-provider `Test` checks & Keystore read-only keys |
 
 > Editable FigCraft wireframes and high-fidelity design frames are archived separately under [`design/figcraft/`](design/figcraft/) and [`design/exports/`](design/exports/). See [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md) for full real-data acceptance outputs.
 
@@ -82,7 +77,7 @@ flowchart TD
 
 ## Data Schema
 
-SQLite WAL persistence (`migrations/0001_initial_schema.sql`, `migrations/0002_fts5_evidence.sql`) enforces canonical composite keys (`venue:symbol:asset_class:quote`), UTC epoch millisecond timestamps, explicit revision/as-of visibility (`available_ts <= decision_ts`), and canonical decimal string precision. See [DATABASE.md](DATABASE.md).
+SQLite WAL persistence (`migrations/0001_initial_schema.sql` through `migrations/0004_recommendation_journal.sql`) enforces canonical composite keys (`venue:symbol:asset_class:quote`), UTC epoch millisecond timestamps, explicit revision/as-of visibility (`available_ts <= decision_ts`), and append-only triggers on recommendations. See [DATABASE.md](DATABASE.md).
 
 ```mermaid
 erDiagram
@@ -92,9 +87,9 @@ erDiagram
   INSTRUMENT ||--o{ BROKER_FLOW : records
   INSTRUMENT ||--o{ SIGNAL : generates
   SIGNAL ||--o{ SIGNAL_EVIDENCE : cites
-  INSTRUMENT ||--o{ DRAWING : annotates
-  INSTRUMENT ||--o{ PAPER_ORDER : simulates
-  PAPER_ORDER ||--o{ PAPER_FILL : settles
+  SIGNAL ||--o{ RECOMMENDATION_LOG : journals
+  RECOMMENDATION_LOG ||--o| RECOMMENDATION_EVAL : evaluates
+  INSTRUMENT ||--o{ MANUAL_POSITION : tracks
 ```
 
 ---
@@ -109,9 +104,9 @@ flowchart LR
   Markets --> Chart["Chart Workspace & Drawings"]
   Chart --> Research["Fundamentals / IDX Flow / Patterns"]
   Research --> AI["Local AI (FTS5 + Ollama / Abstain)"]
-  Research --> Backtest["Walk-Forward Backtest Lab"]
-  Backtest --> Paper["SIMULATED Paper Portfolio & Kill Switch"]
-  Paper --> Export["Export MD / HTML / CSV / Encrypted Bundle"]
+  Research --> HistoricalTest["Walk-Forward Historical Test"]
+  HistoricalTest --> Journal["Immutable Recommendation Journal"]
+  Journal --> Export["Export MD / HTML / CSV / Encrypted Bundle"]
 ```
 
 ---

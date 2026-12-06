@@ -15,7 +15,7 @@ Author: Adrian Syah Abidin.
 | 6 | Strategy DSL, event-driven backtester, risk, paper portfolio | VERIFIED | `crates/strategy`, `crates/backtest`, `crates/risk` | `bb65326` |
 | 7 | Quant ML, FTS5 retrieval, local AI assistant (Ollama) | VERIFIED | `crates/ml`, `crates/retrieval`, Ollama `gemma4:e2b` spike | `bb65326` |
 | 8 | KMP Android app, UniFFI Rust bindings, on-device AI | VERIFIED | `crates/ffi`, `apps/mobile`, `RRCN3008VYE` screenshots & `apksigner` | `d94e462` / `feat/continue-enrich-v1` (verified) |
-| 9 | Hardening, verification, packaging, screenshots, docs, release | VERIFIED (Public GitHub `v1.1.0`–`v1.2.3`; Windows Authenticode cert absent on host) | `dist/release/`, `docs/ui-audit/AUDIT.md`, `docs/EVIDENCE.md`, `DESIGN.md`, `README.md` | `v1.2.3` |
+| 9 | Hardening, verification, packaging, screenshots, docs, release | VERIFIED (Public GitHub `v1.1.0`–`v1.2.3`; `v2.0.0-rc.1` real-data integrity prerelease; Windows Authenticode cert absent on host) | `dist/release/`, `docs/reality/REALITY_MATRIX.md`, `docs/EVIDENCE.md`, `README.md` | `v2.0.0-rc.1` |
 
 ## Requirement Traceability Matrix
 | ID | Priority | Sprint | State | Implementation Paths | Verification | Evidence |
@@ -42,11 +42,11 @@ Author: Adrian Syah Abidin.
 | R20 | P1 | 8 | VERIFIED | `crates/ffi`, `apps/mobile` | `apksigner verify`, physical device `RRCN3008VYE` | `dist/release/MarketPlus-v1.0.0-android-arm64.apk` |
 | R21 | P1 | 9 | VERIFIED | `README.md`, `dist/release/` | `SHA256SUMS.txt`, `sbom.spdx.json`, GitHub Releases | `docs/EVIDENCE.md`, `docs/SECURITY_AUDIT.md` |
 
-## Release Artifacts (`dist/release/` — v1.2.2)
-- `MarketPlus-v1.2.2-windows-x64-setup.exe` (`4,277,763` bytes / `4.08 MiB`): SHA-256 `fd11acd608ff2f93c97393b8c43fffa2298dee90bdaab9845b19c9daa6e9f3ac` (unsigned NSIS installer)
-- `MarketPlus-v1.2.2-android-arm64.apk` (`25,624,744` bytes, `versionCode 122`): SHA-256 `82c456a6916741c7c4a78c66d162f98e23f2717de92269d7a79186bb25079c63` (v2-signed arm64-v8a APK; live verified on `RRCN3008VYE` with `ADB_FATAL_COUNT=0`)
-- `SHA256SUMS.txt` & `sbom.spdx.json` (`887` SPDX packages, SHA-256 `d998d6f76cc23586f9adf0f1b0aa2b8c713ad017ad92568f4b9a10ff8dbc9001`)
-- Live Market Acceptance & Evidence Report (`docs/EVIDENCE.md`, `docs/LIVE_ACCEPTANCE_REPORT.md`): Verified IDX `BBCA`, Crypto `LTCUSDT` & `BNBUSDT`, Forex `USDJPY` `M5` + replay, `MA7/30/50`, `MACD`, `Bollinger`, `Volume`, `Fibonacci` retracements, Reversals/Continuations (incl. `Symmetrical Triangle`), Harmonics (`Gartley`/`Butterfly`/`Bat`/`Crab` + PRZ), Elliott Wave, and Wolfe Wave Point-5 `BUY`/`SELL` triangles + `1-3-5`/`2-4` channels across Desktop & Android (`39/39` Rust tests passed; clippy `-D warnings` & `cargo fmt --check` clean; public repository `https://github.com/Adrian463588/market-plus`).
+## Release Artifacts (`dist/release/` — `v2.0.0-rc.1`)
+- `MarketPlus-v2.0.0-rc.1-windows-x64-setup.exe` (`4,343,643` bytes / `4.14 MiB`): SHA-256 `1235a793697686ef848defcb00184e507a8d396464e80fddc6dd228663901067` (unsigned NSIS installer)
+- `MarketPlus-v2.0.0-rc.1-android-arm64.apk` (`27,004,271` bytes, `versionCode 200`): SHA-256 `f4259a9a38cc75e0adaf98d043fad9ed2a9662d6abe39885c618d12c58f7bd52` (v2-signed arm64-v8a APK; live verified on `RRCN3008VYE` with `ADB_FATAL_COUNT=0`)
+- `SHA256SUMS.txt` (`340` bytes) & `sbom.spdx.json` (`160,649` bytes, `887` SPDX packages, SHA-256 `abed00d339e4121abba59c235bdff4a8c56de16427d54a2dec46036ab92ebfc7`)
+- Reality Gate & Device Verification (`docs/reality/REALITY_MATRIX.md`, `docs/EVIDENCE.md`): Verified IDX `BBCA` & `TLKM`, Crypto `LTCUSDT`, `BNBUSDT`, `ETHUSDT`, Forex `USDJPY` `M5` & `EURUSD` `M5`, Recommendation Journal (`0004_recommendation_journal.sql`), independent Python cross-checks (`failures=0`), physical `RRCN3008VYE` screenshots & offline Wi-Fi-cut recovery (`ADB_FATAL_COUNT=0`), and 5-cycle live soak (`35/35` OK, `PARTIAL` for full overnight soak).
 
 ## Active External Limitations (Recorded Truthfully)
 1. **Windows Authenticode Code-Signing Certificate**: Not configured on build host; `MarketPlus-v1.2.2-windows-x64-setup.exe` is unsigned.
