@@ -1969,6 +1969,9 @@ impl MarketPlusEngine {
             ));
         }
         const JOB_ID: &str = "crypto-kline-stream";
+        let handle = tokio::runtime::Handle::try_current().map_err(|_| {
+            MarketError::Internal("Async Tokio runtime required for live WebSocket stream".into())
+        })?;
         self.cancellations.cancel(JOB_ID);
         let cancel = self.cancellations.register(JOB_ID);
         let iid = instrument_id.clone();
@@ -1981,13 +1984,13 @@ impl MarketPlusEngine {
 
         let stream_iid = iid.clone();
         let stream_cancel = cancel.clone();
-        tokio::spawn(async move {
+        handle.spawn(async move {
             binance
                 .stream_klines_to_channel(stream_iid, interval, bus, stream_cancel, Some(tx))
                 .await;
         });
 
-        tokio::spawn(async move {
+        handle.spawn(async move {
             while let Some(msg) = rx.recv().await {
                 if cancel.load(std::sync::atomic::Ordering::SeqCst) {
                     break;
@@ -2215,14 +2218,30 @@ mod tests {
     }
 
     #[test]
-    fn start_crypto_stream_rejects_non_binance_instruments() {
+    fn start_crypto_stream_rejects_non_binance_and_no_runtime_without_panic() {
         let engine = MarketPlusEngine::open_in_memory().unwrap();
         let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
         let err = engine
             .start_crypto_stream(&bbca, Interval::M1, Arc::new(|_| {}))
             .unwrap_err();
         assert!(matches!(err, MarketError::InvalidInput(_)));
+        let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let runtime_err = engine
+            .start_crypto_stream(&btc, Interval::M1, Arc::new(|_| {}))
+            .unwrap_err();
+        assert!(matches!(runtime_err, MarketError::Internal(_)));
         assert!(!engine.stop_crypto_stream(None));
+    }
+
+    #[tokio::test]
+    async fn start_crypto_stream_starts_and_stops_inside_tokio_runtime() {
+        let engine = MarketPlusEngine::open_in_memory().unwrap();
+        let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let job_id = engine
+            .start_crypto_stream(&btc, Interval::M1, Arc::new(|_| {}))
+            .unwrap();
+        assert_eq!(job_id, "crypto-kline-stream");
+        assert!(engine.stop_crypto_stream(None));
     }
 
     #[tokio::test]

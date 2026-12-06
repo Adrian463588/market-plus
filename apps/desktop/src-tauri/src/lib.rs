@@ -672,7 +672,7 @@ async fn analyze_forex_m5_live(
 }
 
 #[tauri::command]
-fn start_crypto_stream(
+async fn start_crypto_stream(
     app: tauri::AppHandle,
     engine: State<'_, MarketPlusEngine>,
     instrument_key: String,
