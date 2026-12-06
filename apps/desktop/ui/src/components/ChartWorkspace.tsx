@@ -28,6 +28,15 @@ import {
 } from '../ipc';
 import { ChartDrawingOverlay, DrawingTool } from './ChartDrawingOverlay';
 
+export interface PlanOverlay {
+  entryLow?: number;
+  entryHigh?: number;
+  stop?: number;
+  tp1?: number;
+  tp2?: number;
+  isWatchOnly?: boolean;
+}
+
 export interface ChartWorkspaceProps {
   instrument: Instrument;
   interval: string;
@@ -40,6 +49,7 @@ export interface ChartWorkspaceProps {
   theme: 'light' | 'dark';
   loading: boolean;
   staleLabel?: string | null;
+  planLines?: PlanOverlay | null;
   onIntervalChange: (iv: string) => void;
   onRangeChange: (range: string) => void;
   onRefresh: () => void;
@@ -105,6 +115,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
   theme,
   loading,
   staleLabel,
+  planLines,
   onIntervalChange,
   onRangeChange,
   onRefresh,
@@ -123,15 +134,18 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
   const [showIndicatorsMenu, setShowIndicatorsMenu] = useState(false);
   const [showDrawingsList, setShowDrawingsList] = useState(false);
 
-  const [showSma7, setShowSma7] = useState(true);
-  const [showSma20, setShowSma20] = useState(false);
+  const [showSma7, setShowSma7] = useState(false);
+  const [showSma20, setShowSma20] = useState(true);
   const [showSma30, setShowSma30] = useState(true);
-  const [showSma50, setShowSma50] = useState(true);
+  const [showSma45, setShowSma45] = useState(true);
+  const [showSma50, setShowSma50] = useState(false);
   const [showBollinger, setShowBollinger] = useState(true);
   const [showFibonacci, setShowFibonacci] = useState(false);
   const [showWaveSignals, setShowWaveSignals] = useState(true);
   const [showRsiPane, setShowRsiPane] = useState(true);
   const [showMacdPane, setShowMacdPane] = useState(false);
+  const [showStochPane, setShowStochPane] = useState(false);
+  const [showPlanLines, setShowPlanLines] = useState(false);
 
   const [fibLevels, setFibLevels] = useState<FibonacciLevels | null>(null);
   const [showTable, setShowTable] = useState(false);
@@ -168,10 +182,10 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
 
   // Isolate drawings & auto-fibonacci strictly per active instrumentKey + interval
   useEffect(() => {
-    const scope = `${instrumentKey}:${interval}`;
+    const scope = `${instrumentKey}:all`;
     reqKeyRef.current = scope;
     api
-      .listDrawings(instrumentKey, interval)
+      .listDrawings(instrumentKey)
       .then((list) => {
         if (reqKeyRef.current === scope) setDrawings(list);
       })
@@ -290,11 +304,30 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
     void syncDrawingListToDisk(drawings, next);
   }, [drawings, redoStack, syncDrawingListToDisk]);
 
-  // Global keyboard shortcuts for chart annotations (Esc, Delete, Ctrl+Z, Ctrl+Y)
+  // Global keyboard shortcuts for chart annotations (T/H/F/R tools, Esc, Delete, Ctrl+Z, Ctrl+Y)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (document.activeElement as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 't') {
+          setTool((prev) => (prev === 'trendline' ? 'none' : 'trendline'));
+          return;
+        }
+        if (lower === 'h') {
+          setTool((prev) => (prev === 'hline' ? 'none' : 'hline'));
+          return;
+        }
+        if (lower === 'f') {
+          setTool((prev) => (prev === 'fib' ? 'none' : 'fib'));
+          return;
+        }
+        if (lower === 'r') {
+          setTool((prev) => (prev === 'rect' ? 'none' : 'rect'));
+          return;
+        }
+      }
       if (e.key === 'Escape') {
         if (tool !== 'none') {
           setTool('none');
@@ -454,10 +487,33 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
     if (showSma7) addOverlay('sma7', '#0D9488');
     if (showSma20) addOverlay('sma20', '#6366F1');
     if (showSma30) addOverlay('sma30', '#3455A4');
+    if (showSma45) addOverlay('sma45', '#F59E0B');
     if (showSma50) addOverlay('sma50', '#D97706');
     if (showBollinger) {
       addOverlay('bb_upper', '#64748B');
       addOverlay('bb_lower', '#64748B');
+    }
+
+    if (showPlanLines && planLines) {
+      const levels: Array<[string, number | undefined, string]> = [
+        [planLines.isWatchOnly ? 'Watch Low' : 'Entry Low', planLines.entryLow, '#3B82F6'],
+        [planLines.isWatchOnly ? 'Watch High' : 'Entry High', planLines.entryHigh, '#3B82F6'],
+        ['Stop / Inval', planLines.stop, '#EF4444'],
+        ['TP1', planLines.tp1, '#16A34A'],
+        ['TP2', planLines.tp2, '#15803D'],
+      ];
+      levels.forEach(([title, price, color]) => {
+        if (typeof price === 'number' && Number.isFinite(price)) {
+          mainSeries.createPriceLine({
+            price,
+            color,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title,
+          });
+        }
+      });
     }
 
     if (showFibonacci && fibLevels) {
@@ -557,7 +613,8 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
       rsiLine.setData(pts);
     }
 
-    if (showMacdPane && indicators.macd_line) {
+    const macdArr = indicators.macd_line ?? indicators.macd;
+    if (showMacdPane && macdArr) {
       const paneIdx = showRsiPane ? 2 : 1;
       const macdLine = chart.addSeries(
         LineSeries,
@@ -567,13 +624,49 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
       macdLine.setData(
         visibleBars
           .map((b, i) => {
-            const val = indicators.macd_line[i];
+            const val = macdArr[i];
             return val !== null && val !== undefined
               ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
               : null;
           })
           .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
       );
+    }
+
+    if (showStochPane && indicators.stoch_k) {
+      const paneIdx = 1 + (showRsiPane ? 1 : 0) + (showMacdPane ? 1 : 0);
+      const stochK = chart.addSeries(
+        LineSeries,
+        { color: '#38BDF8', lineWidth: 1, priceLineVisible: false },
+        paneIdx
+      );
+      stochK.setData(
+        visibleBars
+          .map((b, i) => {
+            const val = indicators.stoch_k[i];
+            return val !== null && val !== undefined
+              ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
+              : null;
+          })
+          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
+      );
+      if (indicators.stoch_d) {
+        const stochD = chart.addSeries(
+          LineSeries,
+          { color: '#F59E0B', lineWidth: 1, priceLineVisible: false },
+          paneIdx
+        );
+        stochD.setData(
+          visibleBars
+            .map((b, i) => {
+              const val = indicators.stoch_d[i];
+              return val !== null && val !== undefined
+                ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
+                : null;
+            })
+            .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
+        );
+      }
     }
 
     if (customSeries) {
@@ -629,12 +722,16 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
     showSma7,
     showSma20,
     showSma30,
+    showSma45,
     showSma50,
     showBollinger,
     showFibonacci,
     showWaveSignals,
     showRsiPane,
     showMacdPane,
+    showStochPane,
+    showPlanLines,
+    planLines,
     fibLevels,
     patterns,
     indicators,
@@ -795,6 +892,17 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
             <option value="line">Line</option>
           </select>
 
+          {planLines && (
+            <button
+              className={`mp-btn ${showPlanLines ? 'mp-btn-primary' : ''}`}
+              aria-pressed={showPlanLines}
+              style={{ minHeight: '30px', padding: '2px 10px', fontSize: '12px' }}
+              onClick={() => setShowPlanLines((v) => !v)}
+            >
+              Show Plan
+            </button>
+          )}
+
           <button
             className={`mp-btn ${showIndicatorsMenu ? 'mp-btn-primary' : ''}`}
             style={{ minHeight: '30px', padding: '2px 10px', fontSize: '12px' }}
@@ -845,15 +953,17 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
           style={{ padding: '8px 12px', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
         >
           {[
-            ['MA7', showSma7, setShowSma7],
             ['MA20', showSma20, setShowSma20],
             ['MA30', showSma30, setShowSma30],
+            ['MA45', showSma45, setShowSma45],
+            ['MA7', showSma7, setShowSma7],
             ['MA50', showSma50, setShowSma50],
             ['Bollinger', showBollinger, setShowBollinger],
             ['Auto Fib', showFibonacci, setShowFibonacci],
             ['Wolfe W5', showWaveSignals, setShowWaveSignals],
             ['RSI(14)', showRsiPane, setShowRsiPane],
             ['MACD', showMacdPane, setShowMacdPane],
+            ['Stoch(14,3)', showStochPane, setShowStochPane],
           ].map(([label, val, setter]) => (
             <button
               key={label as string}

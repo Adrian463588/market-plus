@@ -792,6 +792,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -846,6 +848,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_fn_method_mobileengine_explain_grounded(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_export_encrypted_bundle_json(`ptr`: Pointer,`passphrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_fetch_batch_quotes_json(`ptr`: Pointer,`instrumentKeys`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_fetch_live_quote_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1035,6 +1039,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_export_encrypted_bundle_json(
     ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_fetch_batch_quotes_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_fetch_live_quote_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_fibonacci_levels_json(
@@ -1143,6 +1149,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_export_encrypted_bundle_json() != 17572.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_fetch_batch_quotes_json() != 48348.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_fetch_live_quote_json() != 65349.toShort()) {
@@ -1630,6 +1639,8 @@ public interface MobileEngineInterface {
     
     fun `exportEncryptedBundleJson`(`passphrase`: kotlin.String): kotlin.String
     
+    fun `fetchBatchQuotesJson`(`instrumentKeys`: List<kotlin.String>): kotlin.String
+    
     fun `fetchLiveQuoteJson`(`instrumentKey`: kotlin.String): kotlin.String
     
     fun `fibonacciLevelsJson`(`instrumentKey`: kotlin.String, `interval`: kotlin.String): kotlin.String
@@ -1949,6 +1960,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     uniffiRustCallWithError(FfiMarketException) { _status ->
     UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_export_encrypted_bundle_json(
         it, FfiConverterString.lower(`passphrase`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `fetchBatchQuotesJson`(`instrumentKeys`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_fetch_batch_quotes_json(
+        it, FfiConverterSequenceString.lower(`instrumentKeys`),_status)
 }
     }
     )

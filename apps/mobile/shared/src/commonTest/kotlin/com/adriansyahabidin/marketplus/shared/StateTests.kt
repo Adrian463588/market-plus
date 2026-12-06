@@ -179,4 +179,47 @@ class StateTests {
         assertEquals(1, onSol.activeDrawings().size)
         assertEquals(11, MobileDrawingTool.entries.size)
     }
+
+    @Test
+    fun analysisConsistencyWarningsAndMa2045DefaultsTrackPerSymbol() {
+        val bbcaKey = "IDX:BBCA:equity:IDR"
+        val warnCard = LiveEquityCard(
+            symbol = "BBCA",
+            asOfDate = "2026-12-06",
+            barsCount = 210,
+            latestClose = 6100.0,
+            latestVolume = 100_000.0,
+            rating = "Hold",
+            ratingScore = 52.0,
+            peRatio = 13.0,
+            pbRatio = 2.6,
+            roePct = 20.0,
+            netMarginPct = 50.0,
+            signal = "Hold",
+            confidence = 0.45,
+            entryLow = 5950.0,
+            entryHigh = 6100.0,
+            stopLoss = 5700.0,
+            target1 = 6200.0,
+            target2 = 6400.0,
+            rr1 = 0.7,
+            rr2 = 1.2,
+            indicatorsSummary = "SMA20 5980 · SMA30 5950 · SMA45 5910",
+            isWatchOnly = true,
+            warnings = listOf("TP1 below 1.00R — downgraded to Hold / Watch levels."),
+        )
+        val st = MobileUiState(
+            selectedKey = bbcaKey,
+            ma20 = listOf(5980.0),
+            ma30 = listOf(5950.0),
+            ma45 = listOf(5910.0),
+            showPlanOnChart = true,
+            equityByKey = mapOf(bbcaKey to warnCard),
+        )
+        assertTrue(st.showPlanOnChart)
+        assertEquals(5980.0, st.ma20.first())
+        assertEquals(5910.0, st.ma45.first())
+        assertTrue(st.activeEquity()?.isWatchOnly == true)
+        assertEquals(1, st.activeEquity()?.warnings?.size)
+    }
 }

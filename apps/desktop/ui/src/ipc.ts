@@ -421,6 +421,8 @@ export const api = {
     call<Bar[]>('refresh_bars_range', { instrumentKey, interval, rangeCode, limit }),
   fetchLiveQuote: (instrumentKey: string) =>
     call<LiveQuote>('fetch_live_quote', { instrumentKey }),
+  fetchBatchQuotes: (instrumentKeys: string[]) =>
+    call<LiveQuote[]>('fetch_batch_quotes', { instrumentKeys }),
   calculateIndicators: (instrumentKey: string, interval: string) =>
     call<Record<string, Array<number | null>>>('calculate_indicators', { instrumentKey, interval }),
   evalCustomIndicator: (instrumentKey: string, interval: string, expr: string) =>
@@ -547,6 +549,8 @@ export interface EquityResearchReport {
       resistance_levels: number[];
     };
     reasoning: string[];
+    is_watch_only?: boolean;
+    warnings?: string[];
   };
 }
 
@@ -613,6 +617,8 @@ export interface CryptoMicrostructureAnalysis {
     risk_reward_1: number;
     risk_reward_2: number;
     reasoning: string[];
+    is_watch_only?: boolean;
+    warnings?: string[];
   };
   disclaimer: string;
 }

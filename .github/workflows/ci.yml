@@ -12,6 +12,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Enforce no-mock runtime guard
+        working-directory: .
+        run: bash scripts/no-mock-guard.sh
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -28,6 +31,9 @@ jobs:
         working-directory: apps/desktop/ui
     steps:
       - uses: actions/checkout@v4
+      - name: Enforce no-mock runtime guard
+        working-directory: .
+        run: bash scripts/no-mock-guard.sh
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -42,6 +48,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Enforce no-mock runtime guard
+        working-directory: .
+        run: bash scripts/no-mock-guard.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
