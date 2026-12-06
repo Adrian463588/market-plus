@@ -4,12 +4,13 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const cargo = fs.readFileSync(path.join(root, 'Cargo.lock'), 'utf8');
 const pkgs = [];
+const spdxId = (source, coordinate) => `SPDXRef-${source}-${coordinate.replace(/[^a-zA-Z0-9.-]/g, '-')}`;
 const re = /name = "([^"]+)"\r?\nversion = "([^"]+)"/g;
 let m;
 while ((m = re.exec(cargo)) !== null) {
   pkgs.push({
     name: m[1],
-    SPDXID: `SPDXRef-cargo-${m[1].replace(/[^a-zA-Z0-9.-]/g, '-')}-${m[2]}`,
+    SPDXID: spdxId('cargo', `${m[1]}-${m[2]}`),
     versionInfo: m[2],
     filesAnalyzed: false,
     downloadLocation: 'NOASSERTION',
@@ -24,7 +25,7 @@ for (const [p, meta] of Object.entries(npmLock.packages || {})) {
   if (meta.version) {
     pkgs.push({
       name,
-      SPDXID: `SPDXRef-npm-${name.replace(/[^a-zA-Z0-9.-]/g, '-')}-${meta.version}`,
+      SPDXID: spdxId('npm', `${name}-${meta.version}`),
       versionInfo: meta.version,
       filesAnalyzed: false,
       licenseDeclared: meta.license || 'NOASSERTION',
@@ -53,7 +54,7 @@ if (androidReportPath) {
     const name = `${resolvedGroup}:${resolvedArtifact}`;
     androidPackages.set(coordinate, {
       name,
-      SPDXID: `SPDXRef-gradle-${coordinate.replace(/[^a-zA-Z0-9.-]/g, '-')}`,
+      SPDXID: spdxId('gradle', coordinate),
       versionInfo: version,
       filesAnalyzed: false,
       downloadLocation: 'NOASSERTION',
