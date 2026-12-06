@@ -276,6 +276,12 @@ pub fn evaluate_signal(
         _ => None,
     };
 
+    let stance = match direction {
+        SignalDirection::Buy => "lean bullish",
+        SignalDirection::Sell => "lean bearish",
+        _ => "remain neutral",
+    };
+
     Ok(Signal {
         id: format!("sig-{}", &inputs_hash[..16]),
         instrument_id: last.instrument_id.clone(),
@@ -289,8 +295,7 @@ pub fn evaluate_signal(
         invalidation_price: inv_price,
         freshness: "fresh".into(),
         reason: format!(
-            "{} -> score {final_score} (active weight {:.0}%)",
-            spec.name,
+            "Moving averages and momentum {stance} ({final_score:+} score across {:.0}% active factor weight).",
             active_weight * 100.0
         ),
         inputs_hash,

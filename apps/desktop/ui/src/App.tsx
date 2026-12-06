@@ -371,6 +371,50 @@ export function App() {
 
   const lastBar = bars[bars.length - 1];
 
+  const liveInspector = useMemo(() => {
+    const activeSym = selectedInstrument.id.symbol.toUpperCase();
+    if (forexM5 && (forexM5.instrument_key === selectedKey || activeSym === 'USDJPY')) {
+      const dir = forexM5.setup.direction;
+      const badgeClass = dir === 'Long' ? 'mp-badge-up' : dir === 'Short' ? 'mp-badge-down' : 'mp-badge-amber';
+      return {
+        badgeClass,
+        label: `${forexM5.setup.pair} ${dir.toUpperCase()} (${(forexM5.setup.confidence * 100).toFixed(0)}%) · M5`,
+        summary: `M5 close ${forexM5.setup.last_close.toFixed(3)} across ${forexM5.bars_count} bars with ${forexM5.setup.estimated_spread_pips.toFixed(1)} pip spread.`,
+        entry: forexM5.setup.entry_price.toFixed(3),
+        invalidation: `${forexM5.setup.stop_loss.toFixed(3)} (${forexM5.setup.stop_pips.toFixed(1)}p)`,
+        targets: `${forexM5.setup.take_profit_1.toFixed(3)} / ${forexM5.setup.take_profit_2.toFixed(3)}`,
+        drivers: forexM5.setup.reasoning.slice(0, 3),
+      };
+    }
+    if (cryptoFlow && (cryptoFlow.symbol.toUpperCase() === activeSym || selectedInstrument.id.asset_class === 'crypto')) {
+      const dir = cryptoFlow.setup.direction;
+      const badgeClass = dir.includes('Long') ? 'mp-badge-up' : dir.includes('Short') ? 'mp-badge-down' : 'mp-badge-amber';
+      return {
+        badgeClass,
+        label: `${cryptoFlow.symbol} ${dir.toUpperCase()} (${(cryptoFlow.setup.confidence * 100).toFixed(0)}%) · Flow`,
+        summary: `${cryptoFlow.wyckoff_phase} · Spot CVD ${cryptoFlow.cvd_bias} (${cryptoFlow.trade_count} trades).`,
+        entry: `${cryptoFlow.setup.entry_zone_low.toFixed(2)} – ${cryptoFlow.setup.entry_zone_high.toFixed(2)}`,
+        invalidation: `${cryptoFlow.setup.stop_loss.toFixed(2)} USDT`,
+        targets: `${cryptoFlow.setup.take_profit_1.toFixed(2)} / ${cryptoFlow.setup.take_profit_2.toFixed(2)}`,
+        drivers: cryptoFlow.setup.reasoning.slice(0, 3),
+      };
+    }
+    if (equityReport && (equityReport.instrument_key === selectedKey || equityReport.symbol.toUpperCase() === activeSym)) {
+      const sig = equityReport.setup.signal;
+      const badgeClass = sig === 'Buy' ? 'mp-badge-up' : sig === 'Sell' ? 'mp-badge-down' : 'mp-badge-amber';
+      return {
+        badgeClass,
+        label: `${equityReport.symbol} ${sig.toUpperCase()} (${(equityReport.setup.confidence * 100).toFixed(0)}%) · IDX`,
+        summary: `Closes at ${equityReport.latest_close.toLocaleString()} IDR (${equityReport.as_of_date}). Fundamentals rated ${equityReport.rating.rating} (${equityReport.rating.composite_score.toFixed(0)}/100).`,
+        entry: `${equityReport.setup.entry_zone_low.toLocaleString()} – ${equityReport.setup.entry_zone_high.toLocaleString()}`,
+        invalidation: `${equityReport.setup.stop_loss.toLocaleString()} IDR`,
+        targets: `${equityReport.setup.target_1.toLocaleString()} / ${equityReport.setup.target_2.toLocaleString()}`,
+        drivers: equityReport.setup.reasoning.slice(0, 3),
+      };
+    }
+    return null;
+  }, [cryptoFlow, equityReport, forexM5, selectedInstrument.id.asset_class, selectedInstrument.id.symbol, selectedKey]);
+
   return (
     <div className="mp-shell">
       <header className="mp-topbar">
@@ -486,7 +530,12 @@ export function App() {
                     {lastBar ? `Latest close ${lastBar.close}` : 'Ready for price refresh or CSV import'}
                   </div>
                 </div>
-                <div className="mp-kpi-card" style={{ borderLeftColor: 'var(--mp-up)' }}>
+                <div
+                  className="mp-kpi-card"
+                  style={{
+                    borderLeftColor: providers.filter((p) => p.healthy).length > 0 ? 'var(--mp-up)' : 'var(--mp-warning)',
+                  }}
+                >
                   <div className="mp-label">Data Sources</div>
                   <div style={{ fontSize: '22px', fontWeight: 700, margin: '4px 0' }}>
                     {providers.length > 0
@@ -503,7 +552,7 @@ export function App() {
                     {ollamaHealth?.model_ready ? ollamaHealth.configured_model : 'Offline Summary Mode'}
                   </div>
                   <div className="mp-muted" style={{ fontSize: '13px' }}>
-                    {ollamaHealth?.model_ready ? 'Local model connected' : 'Uses verified rule-based factor notes'}
+                    {ollamaHealth?.model_ready ? 'Local model connected' : 'Summarizes verified indicators and price levels locally'}
                   </div>
                 </div>
               </div>
@@ -1185,9 +1234,41 @@ export function App() {
                 </button>
               </div>
               {!backtest && (
-                <div className="mp-empty" style={{ marginTop: '12px' }}>
-                  Tests moving-average trend & RSI rules chronologically across a 70% In-Sample / 30% Out-of-Sample split with transaction fees, slippage, and exchange lot rules. Click <strong>Run Backtest</strong> after loading price history.
-                </div>
+                <>
+                  <div className="mp-empty" style={{ marginTop: '12px' }}>
+                    Evaluates moving-average trend and momentum rules chronologically across training and out-of-sample test windows, including brokerage fees, slippage, and exchange lot rules. Click <strong>Run Backtest</strong> after loading price history.
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: '12px',
+                      marginTop: '14px',
+                    }}
+                  >
+                    <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--mp-pastel-blue)', border: '1px solid var(--mp-border)' }}>
+                      <div className="mp-label">Strategy Rules</div>
+                      <strong style={{ display: 'block', margin: '4px 0' }}>MA Alignment + RSI Filter</strong>
+                      <div className="mp-muted" style={{ fontSize: '12px' }}>
+                        Enters only on the next bar open after signal confirmation with causal indicators and zero lookahead bias.
+                      </div>
+                    </div>
+                    <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--mp-pastel-mint)', border: '1px solid var(--mp-border)' }}>
+                      <div className="mp-label">Cost & Lot Guardrails</div>
+                      <strong style={{ display: 'block', margin: '4px 0' }}>Realistic Execution Model</strong>
+                      <div className="mp-muted" style={{ fontSize: '12px' }}>
+                        Applies chronological 70/30 train-test evaluation, venue commissions, market impact slippage, and IDX 100-share lots.
+                      </div>
+                    </div>
+                    <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--mp-pastel-lavender)', border: '1px solid var(--mp-border)' }}>
+                      <div className="mp-label">Quick Start</div>
+                      <strong style={{ display: 'block', margin: '4px 0' }}>Three-Step Run</strong>
+                      <div className="mp-muted" style={{ fontSize: '12px' }}>
+                        1. Refresh live prices on Markets or Chart · 2. Click Run Backtest above · 3. Inspect CAGR, Sharpe, Max DD, and trades.
+                      </div>
+                    </div>
+                  </div>
+                </>
               )}
               {backtest && (
                 <div style={{ marginTop: '12px' }}>
@@ -1369,7 +1450,22 @@ export function App() {
 
         <aside className="mp-inspector" aria-label={t.inspectorTitle}>
           <strong>{t.inspectorTitle}</strong>
-          {signal ? (
+          {liveInspector ? (
+            <>
+              <span className={`mp-badge ${liveInspector.badgeClass}`}>{liveInspector.label}</span>
+              <div style={{ padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '13px', display: 'grid', gap: '6px' }}>
+                <div>{liveInspector.summary}</div>
+                <div><strong>Entry Zone:</strong> {liveInspector.entry}</div>
+                <div className="mp-down"><strong>Stop-Loss:</strong> {liveInspector.invalidation}</div>
+                <div className="mp-up"><strong>Targets:</strong> {liveInspector.targets}</div>
+                {liveInspector.drivers.map((d, idx) => (
+                  <div key={idx} className="mp-muted" style={{ fontSize: '12px' }}>
+                    • {d}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : signal ? (
             <>
               <span
                 className={`mp-badge ${
@@ -1383,7 +1479,7 @@ export function App() {
                 {signal.direction.toUpperCase()} ({signal.score >= 0 ? '+' : ''}{signal.score}) · {signal.strategy_version}
               </span>
               <div style={{ padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '13px' }}>
-                <div><strong>Reason:</strong> {signal.reason}</div>
+                <div><strong>Summary:</strong> {signal.reason}</div>
                 {signal.invalidation_price && (
                   <div className="mp-down" style={{ marginTop: '4px' }}>
                     Invalidation: {signal.invalidation_price}
@@ -1398,7 +1494,7 @@ export function App() {
             </>
           ) : (
             <div className="mp-muted" style={{ fontSize: '13px' }}>
-              Load price history to inspect signal score, invalidation price, and supporting factors.
+              Load price history or run live research to inspect signal direction, invalidation level, and key drivers.
             </div>
           )}
 

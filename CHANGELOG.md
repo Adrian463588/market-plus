@@ -2,6 +2,13 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [1.2.1] - 2026-12-06 (UI/UX Polish, Live Signal Sync & Resilient HTTP Retries)
+### Changed & Fixed
+- **HTTP Retry Resilience & Humanized Signal Copy (`crates/market-data`, `crates/strategy`)**: Added `send_get_with_retry` (one automatic 350ms backoff retry on transport or `408`/`429`/`5xx` errors) across `BinanceProvider`, `YahooPublicProvider`, and `GateDerivativesProvider`, and replaced robotic `"-> score ... (active weight ...)"` text in `evaluate_signal` with clear natural phrasing.
+- **Desktop UI/UX Polish (`apps/desktop/ui`)**: Fixed `Data Sources` KPI left border to show `--mp-warning` (amber) instead of green when disconnected, humanized `Research Assistant` and `Backtest Lab` copy, filled the empty pre-run `Backtest Lab` void with a structured 3-card Bento guide (`Strategy Rules`, `Cost & Lot Guardrails`, `Quick Start`), and synchronized the right-side `Signal Inspector` with active `equityReport` / `cryptoFlow` / `forexM5` live analyses.
+- **Android Scannable Grids, Compact Numbers & Signal Sync (`apps/mobile`)**: Replaced cramped dot-separated text walls on live `BBCA`, `LTCUSDT`/`BNBUSDT`, and `USDJPY` cards with 2- and 3-column `MetricTile` grids and compact formatted numbers (`485.40M`, `13.61M`, `6,100 IDR`), synchronized `Signal Summary` inside `onRunLiveAnalysis` so it always matches the active live symbol, and added `formatFriendlyError` so transient network issues never leak raw URLs.
+- **Verification**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings), `39/39` Rust tests, ESLint (`0` errors), Vitest (`2/2`), Playwright E2E (`1440px` + `1024px`), `live_acceptance_tests`, signed `v1.2.1` APK (`versionCode = 121`, `apksigner` v2 verified) on `RRCN3008VYE` (`ADB_FATAL_COUNT=0`), and Windows NSIS installer.
+
 ## [1.2.0] - 2026-12-06 (Full Pattern Recognition, Fibonacci, Wolfe Wave Signals & Public Release)
 ### Added
 - **Indicators & Fibonacci (`crates/indicators`)**: Added `"sma7"` (`MA7`) and `"volume"` to `compute_bundle`, plus `FibonacciLevels` / `fibonacci_retracements` (`0%`–`100%` ratios across lookback closed bars).

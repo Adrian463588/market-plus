@@ -387,6 +387,29 @@ fn build_http_client(user_agent: &str, timeout_secs: u64) -> Client {
     builder.build().unwrap_or_else(|_| Client::new())
 }
 
+/// Returns `true` when an HTTP status warrants a short backoff retry.
+pub fn should_retry_http_status(status: reqwest::StatusCode) -> bool {
+    status.is_server_error() || status.as_u16() == 429 || status.as_u16() == 408
+}
+
+/// Sends a GET request with one automatic retry after 350ms on transient network or 5xx/429 failures.
+async fn send_get_with_retry(
+    client: &Client,
+    url: &str,
+) -> Result<reqwest::Response, reqwest::Error> {
+    match client.get(url).send().await {
+        Ok(resp) if should_retry_http_status(resp.status()) => {
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            client.get(url).send().await
+        }
+        Ok(resp) => Ok(resp),
+        Err(_first_err) => {
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            client.get(url).send().await
+        }
+    }
+}
+
 /// Public Binance Spot adapter (uses `data-api.binance.vision` default public endpoint).
 pub struct BinanceProvider {
     client: Client,
@@ -547,10 +570,7 @@ impl BinanceProvider {
             limit.clamp(10, 1000)
         );
         let t0 = std::time::Instant::now();
-        let resp = self
-            .client
-            .get(&url)
-            .send()
+        let resp = send_get_with_retry(&self.client, &url)
             .await
             .map_err(|e| MarketError::Offline(format!("Binance aggTrades error: {e}")))?;
         let status = resp.status();
@@ -727,7 +747,7 @@ impl MarketDataProvider for BinanceProvider {
             limit.clamp(1, 1000)
         );
         let t0 = std::time::Instant::now();
-        let resp = self.client.get(&url).send().await.map_err(|e| {
+        let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
             let msg = format!("Binance network error: {e}");
             self.record_outcome(false, t0.elapsed().as_millis() as u64, Some(msg.clone()));
             MarketError::Offline(msg)
@@ -770,10 +790,7 @@ impl MarketDataProvider for BinanceProvider {
             limit.clamp(5, 100)
         );
         let t0 = std::time::Instant::now();
-        let resp = self
-            .client
-            .get(&url)
-            .send()
+        let resp = send_get_with_retry(&self.client, &url)
             .await
             .map_err(|e| MarketError::Offline(format!("Binance depth error: {e}")))?;
         let ms = t0.elapsed().as_millis() as u64;
@@ -1465,10 +1482,7 @@ impl YahooPublicProvider {
             self.base_url, yahoo_symbol, iv_str, range
         );
         let t0 = std::time::Instant::now();
-        let resp = self
-            .client
-            .get(&url)
-            .send()
+        let resp = send_get_with_retry(&self.client, &url)
             .await
             .map_err(|e| MarketError::Offline(format!("Yahoo chart error: {e}")))?;
         let status = resp.status();
@@ -1641,10 +1655,7 @@ impl YahooPublicProvider {
             "{}/ws/fundamentals-timeseries/v1/finance/timeseries/{}?type=annualTotalRevenue,annualNetIncome,annualTotalAssets,annualTotalLiabilitiesNetMinorityInterest,annualStockholdersEquity,annualBasicEPS,annualOrdinarySharesNumber,annualOperatingCashFlow,quarterlyNetIncome,quarterlyTotalRevenue&period1=1640995200&period2={}",
             self.base_url, yahoo_symbol, now_sec
         );
-        let resp = self
-            .client
-            .get(&url)
-            .send()
+        let resp = send_get_with_retry(&self.client, &url)
             .await
             .map_err(|e| MarketError::Offline(format!("Yahoo fundamentals error: {e}")))?;
         if !resp.status().is_success() {
@@ -1775,10 +1786,7 @@ impl GateDerivativesProvider {
             "{}/api/v4/futures/usdt/funding_rate?contract={}&limit=3",
             self.base_url, contract
         );
-        let stats_resp = self
-            .client
-            .get(&stats_url)
-            .send()
+        let stats_resp = send_get_with_retry(&self.client, &stats_url)
             .await
             .map_err(|e| MarketError::Offline(format!("Gate contract_stats error: {e}")))?;
         if !stats_resp.status().is_success() {
@@ -1792,7 +1800,7 @@ impl GateDerivativesProvider {
             .await
             .map_err(|e| MarketError::Offline(e.to_string()))?;
 
-        let fund_text = match self.client.get(&fund_url).send().await {
+        let fund_text = match send_get_with_retry(&self.client, &fund_url).await {
             Ok(r) if r.status().is_success() => r.text().await.unwrap_or_else(|_| "[]".into()),
             _ => "[]".into(),
         };
@@ -2090,5 +2098,20 @@ mod tests {
                 .unwrap();
         assert!(snap.oi_delta_pct > 1.0);
         assert!((snap.funding_rate_pct - 0.00531).abs() < 1e-6);
+    }
+
+    #[test]
+    fn retry_status_classification_matches_transient_errors() {
+        assert!(should_retry_http_status(
+            reqwest::StatusCode::TOO_MANY_REQUESTS
+        ));
+        assert!(should_retry_http_status(
+            reqwest::StatusCode::SERVICE_UNAVAILABLE
+        ));
+        assert!(should_retry_http_status(
+            reqwest::StatusCode::REQUEST_TIMEOUT
+        ));
+        assert!(!should_retry_http_status(reqwest::StatusCode::OK));
+        assert!(!should_retry_http_status(reqwest::StatusCode::BAD_REQUEST));
     }
 }
