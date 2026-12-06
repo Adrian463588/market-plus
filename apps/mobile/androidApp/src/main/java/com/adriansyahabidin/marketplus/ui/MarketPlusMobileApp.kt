@@ -39,6 +39,48 @@ private fun formatCurrencyAmount(raw: String): String {
     }.format(d)
 }
 
+private fun formatCompactNumber(v: Double): String {
+    val absV = kotlin.math.abs(v)
+    return when {
+        absV >= 1_000_000_000_000.0 -> "%.2fT".format(v / 1_000_000_000_000.0)
+        absV >= 1_000_000_000.0 -> "%.2fB".format(v / 1_000_000_000.0)
+        absV >= 1_000_000.0 -> "%.2fM".format(v / 1_000_000.0)
+        absV >= 1_000.0 -> "%.1fK".format(v / 1_000.0)
+        else -> "%.2f".format(v)
+    }
+}
+
+private fun formatWholeNumber(v: Double): String = "%,.0f".format(Locale.US, v)
+
+@Composable
+private fun MetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+) {
+    Surface(
+        modifier = modifier,
+        color = containerColor,
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = valueColor
+            )
+        }
+    }
+}
+
 @Composable
 private fun TabIcon(tab: MobileNavTab, tint: Color) {
     Canvas(modifier = Modifier.size(20.dp)) {
@@ -364,34 +406,42 @@ fun MarketPlusMobileApp(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = cardBorder
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("${eq.symbol} · Close %.0f IDR".format(eq.latestClose), fontWeight = FontWeight.Bold)
-                                            Text(
-                                                "${eq.signal} (%.0f%%)".format(eq.confidence * 100.0),
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (eq.signal == "Buy") MarketPlusPalette.LightUp else if (eq.signal == "Sell") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
-                                            )
+                                            Text("${eq.symbol} · ${formatWholeNumber(eq.latestClose)} IDR", fontWeight = FontWeight.Bold)
+                                            Surface(
+                                                color = (if (eq.signal == "Buy") MarketPlusPalette.LightUp else if (eq.signal == "Sell") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary).copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    "${eq.signal} (%.0f%%)".format(eq.confidence * 100.0),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (eq.signal == "Buy") MarketPlusPalette.LightUp else if (eq.signal == "Sell") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
-                                        Text("As of ${eq.asOfDate} (${eq.barsCount} bars) · Fundamental ${eq.rating} (%.0f/100)".format(eq.ratingScore), style = MaterialTheme.typography.bodySmall)
                                         Text(
-                                            "Entry %.0f–%.0f · SL %.0f · TP1 %.0f (%.2fR) · TP2 %.0f (%.2fR)".format(
-                                                eq.entryLow, eq.entryHigh, eq.stopLoss, eq.target1, eq.rr1, eq.target2, eq.rr2
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            "P/E %.2fx · P/B %.2fx · ROE %.1f%% · Net Margin %.1f%%".format(
-                                                eq.peRatio ?: 0.0, eq.pbRatio ?: 0.0, eq.roePct ?: 0.0, eq.netMarginPct ?: 0.0
-                                            ),
+                                            "As of ${eq.asOfDate} · ${eq.barsCount} bars · Fundamental ${eq.rating} (%.0f/100)".format(eq.ratingScore),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("Entry Zone", "${formatWholeNumber(eq.entryLow)}–${formatWholeNumber(eq.entryHigh)}", Modifier.weight(1f))
+                                            MetricTile("Stop-Loss", formatWholeNumber(eq.stopLoss), Modifier.weight(1f), valueColor = MarketPlusPalette.LightDown)
+                                            MetricTile("Targets", "${formatWholeNumber(eq.target1)} / ${formatWholeNumber(eq.target2)}", Modifier.weight(1f), valueColor = MarketPlusPalette.LightUp)
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("P/E Ratio", eq.peRatio?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f))
+                                            MetricTile("P/B Ratio", eq.pbRatio?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f))
+                                            MetricTile("ROE", eq.roePct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f))
+                                            MetricTile("Net Margin", eq.netMarginPct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f))
+                                        }
                                         Text(eq.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -405,52 +455,68 @@ fun MarketPlusMobileApp(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = cardBorder
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text("${cr.symbol} · Spot %.2f USDT".format(cr.spotPrice), fontWeight = FontWeight.Bold)
-                                            Text(cr.direction, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Surface(
+                                                color = (if (cr.direction.contains("Long", true)) MarketPlusPalette.LightUp else if (cr.direction.contains("Short", true)) MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary).copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    cr.direction,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (cr.direction.contains("Long", true)) MarketPlusPalette.LightUp else if (cr.direction.contains("Short", true)) MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
-                                        Text(cr.wyckoffPhase, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            "CVD (${cr.tradeCount} trades): %.2f (%s) · Spread %.2f bps · Book %+.1f%%".format(
-                                                cr.cvdNet, cr.cvdBias, cr.spreadBps, cr.obImbalancePct
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        Text(
-                                            "VAL %.2f · POC %.2f · VAH %.2f".format(cr.valPrice, cr.pocPrice, cr.vahPrice),
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        Text(
-                                            "Accumulation: ${cr.accRange}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MarketPlusPalette.LightUp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            "Distribution: ${cr.distRange}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MarketPlusPalette.LightDown,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Text(cr.wyckoffPhase, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile(
+                                                "Spot CVD (${cr.tradeCount}t)",
+                                                "${formatCompactNumber(cr.cvdNet)} (${cr.cvdBias})",
+                                                Modifier.weight(1f)
+                                            )
+                                            MetricTile("Spread", "%.2f bps".format(cr.spreadBps), Modifier.weight(0.75f))
+                                            MetricTile("Order Book", "%+.1f%%".format(cr.obImbalancePct), Modifier.weight(0.85f))
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("VAL", "%.2f".format(cr.valPrice), Modifier.weight(1f))
+                                            MetricTile("POC", "%.2f".format(cr.pocPrice), Modifier.weight(1f))
+                                            MetricTile("VAH", "%.2f".format(cr.vahPrice), Modifier.weight(1f))
+                                        }
                                         cr.openInterest?.let { oi ->
-                                            Text(
-                                                "Perp OI %.0f (Δ %+.2f%%) · Funding %+.4f%%".format(oi, cr.oiDeltaPct ?: 0.0, cr.fundingPct ?: 0.0),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                MetricTile("Perp OI", "${formatCompactNumber(oi)} (%+.2f%%)".format(cr.oiDeltaPct ?: 0.0), Modifier.weight(1f))
+                                                MetricTile("Funding Rate", "%+.4f%%".format(cr.fundingPct ?: 0.0), Modifier.weight(1f))
+                                            }
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile(
+                                                "Accumulation Zone",
+                                                cr.accRange,
+                                                Modifier.weight(1f),
+                                                valueColor = MarketPlusPalette.LightUp,
+                                                containerColor = MarketPlusPalette.LightUp.copy(alpha = 0.08f)
+                                            )
+                                            MetricTile(
+                                                "Distribution Zone",
+                                                cr.distRange,
+                                                Modifier.weight(1f),
+                                                valueColor = MarketPlusPalette.LightDown,
+                                                containerColor = MarketPlusPalette.LightDown.copy(alpha = 0.08f)
                                             )
                                         }
-                                        Text(
-                                            "Entry ${cr.entryRange} · SL %.2f · TP1 %.2f · TP2 %.2f (${cr.rrSummary})".format(
-                                                cr.stopLoss, cr.tp1, cr.tp2
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("Entry Zone", cr.entryRange, Modifier.weight(1f))
+                                            MetricTile("Stop-Loss", "%.2f".format(cr.stopLoss), Modifier.weight(0.85f), valueColor = MarketPlusPalette.LightDown)
+                                            MetricTile("TP1 / TP2", "%.2f / %.2f (%s)".format(cr.tp1, cr.tp2, cr.rrSummary), Modifier.weight(1.15f), valueColor = MarketPlusPalette.LightUp)
+                                        }
                                     }
                                 }
                             }
@@ -463,29 +529,34 @@ fun MarketPlusMobileApp(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = cardBorder
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text("${fx.pair} (M5) · %.3f".format(fx.lastClose), fontWeight = FontWeight.Bold)
-                                            Text(
-                                                "${fx.direction} (%.0f%%)".format(fx.confidence * 100.0),
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (fx.direction == "Long") MarketPlusPalette.LightUp else if (fx.direction == "Short") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
-                                            )
+                                            Surface(
+                                                color = (if (fx.direction == "Long") MarketPlusPalette.LightUp else if (fx.direction == "Short") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary).copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    "${fx.direction} (%.0f%%)".format(fx.confidence * 100.0),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (fx.direction == "Long") MarketPlusPalette.LightUp else if (fx.direction == "Short") MarketPlusPalette.LightDown else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
-                                        Text("${fx.barsCount} M5 bars · Spread %.1f pips".format(fx.spreadPips), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(
-                                            "Entry %.3f · SL %.3f (%.1fp) · TP1 %.3f (+%.1fp) · TP2 %.3f (+%.1fp)".format(
-                                                fx.entryPrice, fx.stopLoss, fx.stopPips, fx.tp1, fx.tp1Pips, fx.tp2, fx.tp2Pips
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Text("${fx.barsCount} M5 bars · Estimated spread %.1f pips".format(fx.spreadPips), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MetricTile("Entry", "%.3f".format(fx.entryPrice), Modifier.weight(0.8f))
+                                            MetricTile("Stop-Loss", "%.3f (%.1fp)".format(fx.stopLoss, fx.stopPips), Modifier.weight(1f), valueColor = MarketPlusPalette.LightDown)
+                                            MetricTile("TP1 / TP2", "%.3f / %.3f".format(fx.tp1, fx.tp2), Modifier.weight(1.2f), valueColor = MarketPlusPalette.LightUp)
+                                        }
                                         Text(fx.indicatorsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("M5 Replay: ${fx.replaySummary}", style = MaterialTheme.typography.bodySmall)
+                                        MetricTile("M5 Walk-Forward Replay", fx.replaySummary, Modifier.fillMaxWidth())
                                     }
                                 }
                             }
@@ -509,16 +580,33 @@ fun MarketPlusMobileApp(
                                 val sig = state.signal
                                 if (sig == null) {
                                     Text(
-                                        "Refresh prices first to view trend score, invalidation price, and supporting factors.",
+                                        "Refresh prices or run live research to inspect signal score, invalidation level, and key drivers.",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 } else {
-                                    Text(
-                                        "${sig.direction.uppercase()} · Score ${sig.score}",
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    val sigSym = sig.instrumentKey.split(":").getOrNull(1) ?: sig.instrumentKey
+                                    val sigColor = when (sig.direction.lowercase()) {
+                                        "buy" -> MarketPlusPalette.LightUp
+                                        "sell" -> MarketPlusPalette.LightDown
+                                        else -> MaterialTheme.colorScheme.primary
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "$sigSym · ${sig.direction.uppercase()} · Score ${sig.score}",
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = sigColor
+                                        )
+                                        Text(
+                                            sig.freshness,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(sig.reason, style = MaterialTheme.typography.bodySmall)
                                     sig.invalidationPrice?.let {
                                         Text("Invalidation level: $it", color = MarketPlusPalette.LightDown, style = MaterialTheme.typography.bodySmall)

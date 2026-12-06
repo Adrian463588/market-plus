@@ -12,14 +12,14 @@
 
 ## Download Market Plus
 
-> **Release Status (`v1.2.0` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
-> Verified `v1.2.0` installers, full causal indicators (`MA7`/`MA30`/`MA50`/`MACD`/`Bollinger`/`Volume`/`Fibonacci`), structural/harmonic/Elliott/Wolfe Wave `BUY`/`SELL` Point-5 signals, and live multi-asset acceptance outputs have been built, verified, and published cleanly (see [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)).
+> **Release Status (`v1.2.1` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
+> Verified `v1.2.1` installers, full causal indicators (`MA7`/`MA30`/`MA50`/`MACD`/`Bollinger`/`Volume`/`Fibonacci`), structural/harmonic/Elliott/Wolfe Wave `BUY`/`SELL` Point-5 signals, Desktop UI/UX polish & synced `Signal Inspector`, scannable Android `MetricTile` research grids & synced `Signal Summary`, and resilient HTTP retries have been built, verified, and published cleanly (see [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.2.0-windows-x64-setup.exe` (NSIS, 4.07 MiB / `4,267,633` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `4ec2611048340bdef284fcfb91b3e0a024079cca180f35d369f83e61abe2c6be` |
-| **Android** | `MarketPlus-v1.2.0-android-arm64.apk` (24.37 MiB / `25,559,208` bytes, `versionCode 120`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `3824abcc8d2588668e91706ea32ad8322f794607e27417fae701ce482316f718` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `799c8f245e84f1721879a71e52b4f6b435f61a107fa51dac8799f33201dbcd58`) |
+| **Windows** | `MarketPlus-v1.2.1-windows-x64-setup.exe` (NSIS, 4.08 MiB / `4,275,722` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `2b2007c7a8be74edbfcd6334b62d0a304f03a728248dccb6d272e856505a439d` |
+| **Android** | `MarketPlus-v1.2.1-android-arm64.apk` (24.42 MiB / `25,608,360` bytes, `versionCode 121`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `e8d71958d07f6ba8277fb577e72d9211c3ab95c42b9fb61bac5fb20d983722ae` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `c9b9cbf524e80c3bd51348e5730f83726cb27c4edc33bbcd6a386b5a7430b083`) |
 
 ---
 

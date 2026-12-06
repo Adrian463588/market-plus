@@ -19,6 +19,25 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private var rustEngine: MobileEngine? = null
 
+    private fun formatFriendlyError(t: Throwable): String {
+        val raw = (t.message ?: "").trim()
+        val lower = raw.lowercase()
+        if (lower.contains("error sending request") ||
+            lower.contains("network error") ||
+            lower.contains("timeout") ||
+            lower.contains("timed out") ||
+            lower.contains("dns") ||
+            lower.contains("failed to connect") ||
+            lower.contains("unable to resolve") ||
+            lower.contains("connection reset") ||
+            lower.contains("broken pipe")
+        ) {
+            return "Unable to reach live market data right now. Check your internet connection and tap retry."
+        }
+        val cleaned = raw.removePrefix("msg=").trim()
+        return if (cleaned.isEmpty()) "Something unexpected happened. Please try again." else cleaned
+    }
+
     private fun parseDoubleArray(obj: JSONObject, key: String): List<Double?> {
         val arr = obj.optJSONArray(key) ?: return emptyList()
         return List(arr.length()) { idx -> if (arr.isNull(idx)) null else arr.optDouble(idx) }
@@ -167,7 +186,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             } catch (t: Throwable) {
                                 withContext(Dispatchers.Main) {
-                                    state = state.copy(loading = false, errorMessage = t.message)
+                                    state = state.copy(loading = false, errorMessage = formatFriendlyError(t))
                                 }
                             }
                         }
@@ -191,7 +210,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             } catch (t: Throwable) {
                                 withContext(Dispatchers.Main) {
-                                    state = state.copy(errorMessage = t.message)
+                                    state = state.copy(errorMessage = formatFriendlyError(t))
                                 }
                             }
                         }
@@ -205,11 +224,11 @@ class MainActivity : ComponentActivity() {
                                 eng.submitPaperOrder("mob-${System.currentTimeMillis()}", state.selectedKey, "buy", qty, px)
                                 val port = eng.paperPortfolioJson()
                                 withContext(Dispatchers.Main) {
-                                    state = state.copy(portfolioJson = port, statusMessage = "Paper order recorded.")
+                                    state = state.copy(portfolioJson = port, errorMessage = null, statusMessage = "Paper order recorded.")
                                 }
                             } catch (t: Throwable) {
                                 withContext(Dispatchers.Main) {
-                                    state = state.copy(errorMessage = t.message)
+                                    state = state.copy(errorMessage = formatFriendlyError(t))
                                 }
                             }
                         }
@@ -275,10 +294,29 @@ class MainActivity : ComponentActivity() {
                                             tech.optDouble("adx14"),
                                         )
                                     )
+                                    val syncedSignal = MobileSignal(
+                                        instrumentKey = targetKey,
+                                        direction = card.signal.lowercase(),
+                                        score = ((card.confidence * 100.0).toInt()).let {
+                                            if (card.signal.equals("Sell", ignoreCase = true)) -it else it
+                                        },
+                                        strategyVersion = "equity-live",
+                                        invalidationPrice = "%,.0f IDR".format(card.stopLoss),
+                                        freshness = card.asOfDate,
+                                        reason = "${card.symbol} closed at %,.0f IDR with ${card.rating} fundamentals (%.0f/100). Entry %,.0f–%,.0f, TP1 %,.0f.".format(
+                                            card.latestClose,
+                                            card.ratingScore,
+                                            card.entryLow,
+                                            card.entryHigh,
+                                            card.target1
+                                        )
+                                    )
                                     withContext(Dispatchers.Main) {
                                         state = state.copy(
                                             liveBusy = false,
                                             liveEquity = card,
+                                            signal = syncedSignal,
+                                            errorMessage = null,
                                             statusMessage = "Live ${card.symbol} research updated (${card.asOfDate})"
                                         )
                                     }
@@ -313,10 +351,28 @@ class MainActivity : ComponentActivity() {
                                         rrSummary = "%.2fR / %.2fR".format(setup.optDouble("risk_reward_1"), setup.optDouble("risk_reward_2")),
                                         disclaimer = json.optString("disclaimer"),
                                     )
+                                    val syncedSignal = MobileSignal(
+                                        instrumentKey = targetKey,
+                                        direction = when {
+                                            card.direction.contains("Long", ignoreCase = true) -> "buy"
+                                            card.direction.contains("Short", ignoreCase = true) -> "sell"
+                                            else -> "hold"
+                                        },
+                                        score = card.obImbalancePct.toInt().coerceIn(-100, 100),
+                                        strategyVersion = "crypto-flow",
+                                        invalidationPrice = "%.2f USDT".format(card.stopLoss),
+                                        freshness = "live",
+                                        reason = "${card.symbol} spot %.2f USDT (${card.wyckoffPhase}). Spot CVD is ${card.cvdBias} with %.2f bps spread.".format(
+                                            card.spotPrice,
+                                            card.spreadBps
+                                        )
+                                    )
                                     withContext(Dispatchers.Main) {
                                         state = state.copy(
                                             liveBusy = false,
                                             liveCrypto = card,
+                                            signal = syncedSignal,
+                                            errorMessage = null,
                                             statusMessage = "Live ${card.symbol} flow & OI updated"
                                         )
                                     }
@@ -354,17 +410,39 @@ class MainActivity : ComponentActivity() {
                                             replay.optDouble("max_drawdown_pips"),
                                         ),
                                     )
+                                    val syncedSignal = MobileSignal(
+                                        instrumentKey = targetKey,
+                                        direction = when {
+                                            card.direction.equals("Long", ignoreCase = true) -> "buy"
+                                            card.direction.equals("Short", ignoreCase = true) -> "sell"
+                                            else -> "hold"
+                                        },
+                                        score = ((card.confidence * 100.0).toInt()).let {
+                                            if (card.direction.equals("Short", ignoreCase = true)) -it else it
+                                        },
+                                        strategyVersion = "fx-m5",
+                                        invalidationPrice = "%.3f".format(card.stopLoss),
+                                        freshness = "live M5",
+                                        reason = "${card.pair} M5 setup at %.3f (${card.barsCount} bars, %.1f pip spread). Stop %.3f, TP1 %.3f.".format(
+                                            card.lastClose,
+                                            card.spreadPips,
+                                            card.stopLoss,
+                                            card.tp1
+                                        )
+                                    )
                                     withContext(Dispatchers.Main) {
                                         state = state.copy(
                                             liveBusy = false,
                                             liveForex = card,
+                                            signal = syncedSignal,
+                                            errorMessage = null,
                                             statusMessage = "Live ${card.pair} M5 setup updated (${card.barsCount} bars)"
                                         )
                                     }
                                 }
                             } catch (t: Throwable) {
                                 withContext(Dispatchers.Main) {
-                                    state = state.copy(liveBusy = false, errorMessage = t.message)
+                                    state = state.copy(liveBusy = false, errorMessage = formatFriendlyError(t))
                                 }
                             }
                         }
