@@ -5,8 +5,8 @@
 use market_plus_backtest::{run_walk_forward_backtest, BacktestConfig, BacktestReport};
 use market_plus_domain::{
     AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval,
-    MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder, ProviderStatus,
-    SecretStore, Signal,
+    MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder,
+    ProviderEntitlement, ProviderStatus, SecretStore, Signal,
 };
 use market_plus_flow::{
     analyze_broker_flow, analyze_crypto_microstructure, compute_flow_event_study,
@@ -22,9 +22,9 @@ use market_plus_indicators::{
     closes, compute_bundle, eval_safe_expression, fibonacci_retracements, rsi, FibonacciLevels,
 };
 use market_plus_market_data::{
-    BinanceProvider, CancellationRegistry, EventBus, FearGreedPoint, FxProvider,
-    GateDerivativesProvider, IdxAdapter, InMemorySecretStore, NewsSentimentFeed,
-    YahooPublicProvider,
+    validate_readonly_provider_key, BinanceProvider, CancellationRegistry, EventBus,
+    FearGreedPoint, FxProvider, GateDerivativesProvider, GateSpotProvider, IdxAdapter,
+    InMemorySecretStore, NewsSentimentFeed, YahooPublicProvider,
 };
 use market_plus_ml::{train_and_evaluate_baseline, ModelCard};
 use market_plus_patterns::{
@@ -125,6 +125,7 @@ pub struct MarketPlusEngine {
     pub cancellations: CancellationRegistry,
     pub secrets: Arc<dyn SecretStore>,
     pub binance: Arc<BinanceProvider>,
+    pub gate_spot: Arc<GateSpotProvider>,
     pub fx: Arc<FxProvider>,
     pub idx: Arc<IdxAdapter>,
     pub yahoo: Arc<YahooPublicProvider>,
@@ -144,6 +145,7 @@ impl MarketPlusEngine {
             None => SqliteResearchStore::open_in_memory()?,
         };
         let binance = Arc::new(BinanceProvider::default());
+        let gate_spot = Arc::new(GateSpotProvider::default());
         let fx = Arc::new(FxProvider::new(secrets.clone()));
         let idx = Arc::new(IdxAdapter::new(secrets.clone()));
         let yahoo = Arc::new(YahooPublicProvider::default());
@@ -161,6 +163,7 @@ impl MarketPlusEngine {
             cancellations: CancellationRegistry::default(),
             secrets,
             binance,
+            gate_spot,
             fx,
             idx,
             yahoo,
@@ -306,11 +309,18 @@ impl MarketPlusEngine {
         limit: usize,
     ) -> Result<Vec<Bar>, MarketError> {
         let bars = match instrument_id.asset_class {
-            AssetClass::Crypto => {
-                self.binance
-                    .fetch_history(instrument_id, interval, limit)
-                    .await?
-            }
+            AssetClass::Crypto => match self
+                .binance
+                .fetch_history(instrument_id, interval, limit)
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => {
+                    self.gate_spot
+                        .fetch_history(instrument_id, interval, limit)
+                        .await?
+                }
+            },
             AssetClass::Fx => {
                 let y_sym = format!("{}=X", instrument_id.symbol);
                 let range = if interval == Interval::D1 { "2y" } else { "5d" };
@@ -534,7 +544,10 @@ impl MarketPlusEngine {
         &self,
         instrument_id: &InstrumentId,
     ) -> Result<OrderBookBundle, MarketError> {
-        let snap = self.binance.fetch_order_book(instrument_id, 20).await?;
+        let snap = match self.binance.fetch_order_book(instrument_id, 20).await {
+            Ok(s) => s,
+            Err(_) => self.gate_spot.fetch_order_book(instrument_id, 20).await?,
+        };
         let metrics = compute_order_book_metrics(&snap);
         Ok(OrderBookBundle {
             snapshot: snap,
@@ -710,9 +723,11 @@ impl MarketPlusEngine {
     pub fn provider_statuses(&self) -> Vec<ProviderStatus> {
         vec![
             self.binance.status(),
+            self.gate_spot.status(),
+            self.gate.status(),
+            self.yahoo.status(),
             self.fx.status(),
             self.idx.status(),
-            self.yahoo.status(),
         ]
     }
 
@@ -720,6 +735,7 @@ impl MarketPlusEngine {
         let allowed = [
             "idx_licensed_api_key",
             "oanda_v20_api_key",
+            "twelvedata_api_key",
             "coingecko_api_key",
         ];
         if !allowed.contains(&key_name) {
@@ -727,7 +743,76 @@ impl MarketPlusEngine {
                 "Unsupported credential key '{key_name}'"
             )));
         }
+        validate_readonly_provider_key(key_name, value)?;
         self.secrets.set_secret(key_name, value)
+    }
+
+    pub async fn test_provider_connection(
+        &self,
+        provider_id: &str,
+    ) -> Result<ProviderStatus, MarketError> {
+        match provider_id {
+            "binance_public" => {
+                let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT")?;
+                let _ = self.binance.fetch_history(&btc, Interval::H1, 2).await;
+                Ok(self.binance.status())
+            }
+            "gate_spot" => {
+                let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT")?;
+                let _ = self.gate_spot.fetch_history(&btc, Interval::H1, 2).await;
+                Ok(self.gate_spot.status())
+            }
+            "gate_futures_usdt" => {
+                let _ = self.gate.fetch_derivatives_snapshot("BTC_USDT", 2).await;
+                Ok(self.gate.status())
+            }
+            "yahoo_public" => {
+                let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR")?;
+                let _ = self
+                    .yahoo
+                    .fetch_chart(&bbca, "BBCA.JK", Interval::D1, "5d")
+                    .await;
+                Ok(self.yahoo.status())
+            }
+            "fx_reference" => {
+                let usdidr = InstrumentId::new("FX_REF", "USDIDR", AssetClass::Fx, "IDR")?;
+                let _ = self.fx.fetch_history(&usdidr, Interval::D1, 5).await;
+                Ok(self.fx.status())
+            }
+            "alternative_fng" => {
+                let t0 = std::time::Instant::now();
+                match self.news.fetch_fear_and_greed(1).await {
+                    Ok(_) => Ok(ProviderStatus {
+                        id: "alternative_fng".into(),
+                        name: "Alternative.me Fear & Greed".into(),
+                        entitlement: ProviderEntitlement::PublicFree,
+                        configured: true,
+                        healthy: true,
+                        delay_label: "Daily Sentiment Index".into(),
+                        terms_url: "https://alternative.me/crypto/fear-and-greed-index/".into(),
+                        last_sync_ts: Some(chrono::Utc::now().timestamp_millis()),
+                        last_latency_ms: Some(t0.elapsed().as_millis() as u64),
+                        last_error: None,
+                    }),
+                    Err(e) => Ok(ProviderStatus {
+                        id: "alternative_fng".into(),
+                        name: "Alternative.me Fear & Greed".into(),
+                        entitlement: ProviderEntitlement::PublicFree,
+                        configured: true,
+                        healthy: false,
+                        delay_label: "Daily Sentiment Index".into(),
+                        terms_url: "https://alternative.me/crypto/fear-and-greed-index/".into(),
+                        last_sync_ts: Some(chrono::Utc::now().timestamp_millis()),
+                        last_latency_ms: Some(t0.elapsed().as_millis() as u64),
+                        last_error: Some(e.to_string()),
+                    }),
+                }
+            }
+            "idx_authorized" => Ok(self.idx.status()),
+            other => Err(MarketError::InvalidInput(format!(
+                "Unknown provider_id '{other}'"
+            ))),
+        }
     }
 
     pub fn export_encrypted_bundle(
@@ -1025,15 +1110,40 @@ impl MarketPlusEngine {
         &self,
         instrument_id: &InstrumentId,
     ) -> Result<CryptoMicrostructureAnalysis, MarketError> {
-        let bars = self
+        let (bars, order_book, raw_trades, _spot_provider_id) = match self
             .binance
             .fetch_history(instrument_id, Interval::H4, 150)
-            .await?;
+            .await
+        {
+            Ok(b) => {
+                let ob = self.binance.fetch_order_book(instrument_id, 50).await;
+                let tr = self.binance.fetch_agg_trades(instrument_id, 500).await;
+                match (ob, tr) {
+                    (Ok(book), Ok(trades)) => (b, book, trades, "binance_public"),
+                    _ => {
+                        let gb = self
+                            .gate_spot
+                            .fetch_history(instrument_id, Interval::H4, 150)
+                            .await?;
+                        let gob = self.gate_spot.fetch_order_book(instrument_id, 50).await?;
+                        let gtr = self.gate_spot.fetch_agg_trades(instrument_id, 500).await?;
+                        (gb, gob, gtr, "gate_spot")
+                    }
+                }
+            }
+            Err(_) => {
+                let gb = self
+                    .gate_spot
+                    .fetch_history(instrument_id, Interval::H4, 150)
+                    .await?;
+                let gob = self.gate_spot.fetch_order_book(instrument_id, 50).await?;
+                let gtr = self.gate_spot.fetch_agg_trades(instrument_id, 500).await?;
+                (gb, gob, gtr, "gate_spot")
+            }
+        };
         self.store.upsert_bars(&bars)?;
 
-        let order_book = self.binance.fetch_order_book(instrument_id, 50).await?;
-        let agg_trades = self.binance.fetch_agg_trades(instrument_id, 500).await?;
-        let trades: Vec<TradePrint> = agg_trades
+        let trades: Vec<TradePrint> = raw_trades
             .into_iter()
             .map(|t| TradePrint {
                 price: t.price,
@@ -1125,5 +1235,10 @@ mod tests {
             .get_bars(&bbca, Interval::D1, None, 100)
             .unwrap()
             .is_empty());
+        let bad = engine.set_provider_credential("oanda_v20_api_key", "token_trade_withdraw");
+        assert!(matches!(bad, Err(MarketError::Unauthorized(_))));
+        assert!(engine
+            .set_provider_credential("twelvedata_api_key", "td_readonly_123456")
+            .is_ok());
     }
 }
