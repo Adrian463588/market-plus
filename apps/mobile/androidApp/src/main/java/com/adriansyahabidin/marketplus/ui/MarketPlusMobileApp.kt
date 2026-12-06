@@ -453,7 +453,12 @@ fun MarketPlusMobileApp(
                 .padding(padding)
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(16.dp),
+                .padding(
+                    start = 16.dp,
+                    top = 12.dp,
+                    end = 16.dp,
+                    bottom = if (state.tab == MobileNavTab.Markets) 0.dp else 12.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val activeErr = state.activeError()
@@ -517,6 +522,7 @@ fun MarketPlusMobileApp(
                     val sourceList = state.catalogRows()
                     LazyColumn(
                         modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item(key = "market-controls") {

@@ -408,11 +408,6 @@ class MainActivity : ComponentActivity() {
                             state.selectedKey,
                             runCatching { eng.listDrawingsJson(state.selectedKey, null) }.getOrDefault("[]")
                         )
-                        val initialQuote = runCatching { eng.fetchLiveQuoteJson(state.selectedKey) }
-                            .getOrNull()?.let { parseQuoteJson(state.selectedKey, it) }
-                        val batchQuotes = parseBatchQuotesJson(
-                            runCatching { eng.fetchBatchQuotesJson(insts.take(24).map { it.canonicalKey }) }.getOrDefault("[]")
-                        )
                         val track = parseJournalTrack(eng)
                         val recs = parseJournalEntries(eng)
                         val positions = parseManualPositions(eng)
@@ -421,11 +416,6 @@ class MainActivity : ComponentActivity() {
                         val staleMap = if (cachedBars.isNotEmpty()) {
                             mapOf(state.selectedKey to "Cached (as of ${Instant.ofEpochMilli(cachedBars.last().closeTs)}) — Stale until refreshed")
                         } else emptyMap()
-                        val mergedQuotes = buildMap {
-                            putAll(state.quoteByKey)
-                            putAll(batchQuotes)
-                            if (initialQuote != null) put(state.selectedKey, initialQuote)
-                        }
                         withContext(Dispatchers.Main) {
                             state = state.copy(
                                 instruments = insts,
@@ -437,7 +427,6 @@ class MainActivity : ComponentActivity() {
                                 ma50 = overlays.ma50,
                                 patterns = overlays.patterns,
                                 drawingsByKey = state.drawingsByKey + (state.selectedKey to initialDrawings),
-                                quoteByKey = mergedQuotes,
                                 journalTrackRecord = track,
                                 journalEntries = recs,
                                 manualPositions = positions,
@@ -445,6 +434,21 @@ class MainActivity : ComponentActivity() {
                                 watchlistKeys = wl,
                                 cachedStaleByKey = staleMap
                             )
+                        }
+                        val initialQuote = runCatching { eng.fetchLiveQuoteJson(state.selectedKey) }
+                            .getOrNull()?.let { parseQuoteJson(state.selectedKey, it) }
+                        val batchQuotes = parseBatchQuotesJson(
+                            runCatching { eng.fetchBatchQuotesJson(insts.take(24).map { it.canonicalKey }) }.getOrDefault("[]")
+                        )
+                        val mergedQuotes = buildMap {
+                            putAll(state.quoteByKey)
+                            putAll(batchQuotes)
+                            if (initialQuote != null) put(state.selectedKey, initialQuote)
+                        }
+                        if (mergedQuotes.isNotEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                state = state.copy(quoteByKey = mergedQuotes)
+                            }
                         }
                     } catch (t: Throwable) {
                         withContext(Dispatchers.Main) {

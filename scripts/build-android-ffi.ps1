@@ -12,6 +12,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 New-Item -ItemType Directory -Force -Path "apps/mobile/shared/src/androidMain/kotlin", "apps/mobile/androidApp/src/main/jniLibs/arm64-v8a" | Out-Null
 cargo run -p market-plus-ffi --bin uniffi-bindgen -- generate `
   --library target/release/market_plus_ffi.dll `
+  --config crates/ffi/uniffi.toml `
   --language kotlin `
   --out-dir apps/mobile/shared/src/androidMain/kotlin
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
