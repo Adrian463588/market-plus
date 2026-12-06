@@ -5,6 +5,30 @@ import App from './App';
 import { api } from './ipc';
 
 describe('Market Plus Desktop UI', () => {
+  it('clears previous symbols when the next provider search fails', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke: vi.fn().mockRejectedValue(new Error('offline')) });
+    const searchInstruments = vi.spyOn(api, 'searchInstruments').mockImplementation(async (query) => {
+      if (query !== 'SOL') throw new Error('Provider offline');
+      return [{
+        id: { venue: 'BINANCE', symbol: 'SOLUSDT', asset_class: 'crypto', quote_currency: 'USDT' },
+        name: 'Solana', tick_size: '0.01', lot_size: '0.001', timezone: 'UTC', sector: null, active: true,
+      }];
+    });
+    const view = render(<App />);
+    try {
+      const input = screen.getByRole('textbox', { name: 'Search any symbol' });
+      fireEvent.change(input, { target: { value: 'SOL' } });
+      expect(await screen.findByRole('button', { name: /SOLUSDT Solana/ })).toBeInTheDocument();
+      fireEvent.change(input, { target: { value: 'ZZZZ' } });
+      await waitFor(() => expect(searchInstruments).toHaveBeenCalledWith('ZZZZ', undefined));
+      expect(screen.queryByRole('button', { name: /SOLUSDT Solana/ })).not.toBeInTheDocument();
+    } finally {
+      view.unmount();
+      searchInstruments.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('filters a screener snapshot by asset class and keeps the source visible', async () => {
     const screenInstruments = vi.spyOn(api, 'screenInstruments').mockResolvedValue([
       {

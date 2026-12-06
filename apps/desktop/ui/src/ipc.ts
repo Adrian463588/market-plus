@@ -168,6 +168,7 @@ export interface ScreenerRow {
   provider_id?: string | null;
   as_of_ts?: number | null;
   relative_volume?: number | null;
+  change_comparable?: boolean | null;
 }
 
 export interface BacktestMetrics {

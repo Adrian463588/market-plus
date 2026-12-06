@@ -867,22 +867,25 @@ pub struct ScreenerRow {
     pub as_of_ts: Option<i64>,
     #[serde(default)]
     pub relative_volume: Option<f64>,
+    #[serde(default)]
+    pub change_comparable: Option<bool>,
 }
 
 pub fn evaluate_screener(instrument_id: &InstrumentId, bars: &[Bar]) -> Option<ScreenerRow> {
-    let bars = &bars[..=bars.iter().rposition(|bar| bar.is_final)?];
-    let last = bars.last()?;
+    let end = bars.iter().rposition(|bar| bar.is_final)?;
+    let last = &bars[end];
+    let start = bars[..end]
+        .iter()
+        .rposition(|bar| !bar.is_final || bar.provider_id != last.provider_id)
+        .map_or(0, |index| index + 1);
+    let bars = &bars[start..=end];
     let relative_volume = bars
         .len()
         .checked_sub(21)
         .filter(|_| last.volume_kind == VolumeKind::ExchangeVolume)
         .and_then(|start| {
             let prior = &bars[start..bars.len() - 1];
-            if prior.iter().any(|bar| {
-                !bar.is_final
-                    || bar.volume_kind != last.volume_kind
-                    || bar.provider_id != last.provider_id
-            }) {
+            if prior.iter().any(|bar| bar.volume_kind != last.volume_kind) {
                 return None;
             }
             let total = prior
@@ -900,7 +903,8 @@ pub fn evaluate_screener(instrument_id: &InstrumentId, bars: &[Bar]) -> Option<S
     } else {
         last_close
     };
-    let change_pct = if prev_close > 0.0 {
+    let change_comparable = cs.len() >= 2 && prev_close > 0.0;
+    let change_pct = if change_comparable {
         ((last_close - prev_close) / prev_close) * 100.0
     } else {
         0.0
@@ -927,6 +931,7 @@ pub fn evaluate_screener(instrument_id: &InstrumentId, bars: &[Bar]) -> Option<S
         provider_id: Some(last.provider_id.clone()),
         as_of_ts: Some(last.close_ts),
         relative_volume,
+        change_comparable: Some(change_comparable),
     })
 }
 
@@ -949,7 +954,9 @@ mod tests {
 
         bars[19].provider_id = "other_feed".into();
         let row = evaluate_screener(&instrument, &bars).unwrap();
-        assert!(serde_json::to_value(row).unwrap()["relative_volume"].is_null());
+        let report = serde_json::to_value(row).unwrap();
+        assert!(report["relative_volume"].is_null());
+        assert_eq!(report["change_comparable"].as_bool(), Some(false));
     }
 
     fn mk_ohlc(rows: &[(f64, f64, f64, f64)]) -> Vec<Bar> {

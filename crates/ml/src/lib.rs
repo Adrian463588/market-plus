@@ -60,11 +60,13 @@ pub fn build_causal_features(bars: &[Bar]) -> Result<(Vec<[f64; 4]>, Vec<f64>), 
     if bars.windows(2).any(|pair| {
         pair[0].instrument_id != pair[1].instrument_id
             || pair[0].interval != pair[1].interval
+            || pair[0].provider_id != pair[1].provider_id
             || pair[0].close_ts >= pair[1].close_ts
     }) || bars.iter().any(|bar| !bar.is_final)
     {
         return Err(MarketError::InvalidInput(
-            "ML requires closed bars in chronological order for one instrument and interval".into(),
+            "ML requires chronological closed bars from one provider, instrument and interval"
+                .into(),
         ));
     }
     let cs = closes(bars);
@@ -389,6 +391,9 @@ mod tests {
             serde_json::Value::Null
         );
         bars.swap(42, 43);
+        assert!(train_and_evaluate_baseline(&bars, 0.7, 3).is_err());
+        bars.swap(42, 43);
+        bars[42].provider_id = "other_feed".into();
         assert!(train_and_evaluate_baseline(&bars, 0.7, 3).is_err());
     }
 }

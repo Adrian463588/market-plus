@@ -94,6 +94,7 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResults, setSearchResults] = useState<Instrument[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const [interval, setInterval] = useState('1d');
   const [rangeCode, setRangeCode] = useState('6M');
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -359,28 +360,34 @@ export function App() {
   // Debounced live provider search for global symbol lookup
   useEffect(() => {
     const q = search.trim();
-    if (!searchOpen && !q) {
+    setSearching(false);
+    setSearchError(false);
+    if (!searchOpen) {
       setSearchResults([]);
       return;
     }
+    const localMatches = instruments.filter(
+      (i) =>
+        (assetFilter === 'all' || i.id.asset_class === assetFilter || (assetFilter === 'equity' && i.id.asset_class === 'index')) &&
+        (!q || i.id.symbol.toLowerCase().includes(q.toLowerCase()) || i.name.toLowerCase().includes(q.toLowerCase()))
+    );
     if (!isTauriRuntime()) {
-      const localMatches = instruments.filter(
-        (i) =>
-          (assetFilter === 'all' || i.id.asset_class === assetFilter || (assetFilter === 'equity' && i.id.asset_class === 'index')) &&
-          (!q || i.id.symbol.toLowerCase().includes(q.toLowerCase()) || i.name.toLowerCase().includes(q.toLowerCase()))
-      );
       setSearchResults(localMatches);
       return;
     }
     let cancelled = false;
+    setSearchResults([]);
+    setSearching(true);
     const timer = window.setTimeout(async () => {
-      setSearching(true);
       try {
         const ac = assetFilter === 'all' ? undefined : assetFilter;
         const found = await api.searchInstruments(q, ac);
         if (!cancelled) setSearchResults(found);
       } catch {
-        // Fallback to local filter on transient error
+        if (!cancelled) {
+          setSearchResults(localMatches);
+          setSearchError(true);
+        }
       } finally {
         if (!cancelled) setSearching(false);
       }
@@ -529,6 +536,9 @@ export function App() {
     (screenMarket === 'equity' && id.asset_class === 'index')
   ).sort((a, b) => {
     if (screenSort === 'volume') return (b.relative_volume ?? -1) - (a.relative_volume ?? -1);
+    if ((a.change_comparable === false) !== (b.change_comparable === false)) {
+      return a.change_comparable === false ? 1 : -1;
+    }
     if (screenSort === 'losers') return a.change_pct - b.change_pct;
     return b.change_pct - a.change_pct;
   });
@@ -828,11 +838,16 @@ export function App() {
                   Esc
                 </button>
               </div>
+              {searchError && (
+                <div className="mp-muted" role="status" style={{ fontSize: '12px', padding: '8px' }}>
+                  Provider search unavailable. Check your connection and try again.
+                </div>
+              )}
               {searching ? (
                 <div className="mp-muted" style={{ fontSize: '12px', padding: '8px' }}>Searching providers...</div>
-              ) : searchResults.length === 0 ? (
+              ) : searchResults.length === 0 && !searchError ? (
                 <div className="mp-muted" style={{ fontSize: '12px', padding: '8px' }}>
-                  Type a symbol like BBCA, BMRI, SOLUSDT, XRPUSDT, AUDJPY, or ^JKSE.
+                  {search.trim() ? 'No symbols match this search.' : 'Search by symbol or name.'}
                 </div>
               ) : (
                 searchResults.slice(0, 20).map((inst) => (
@@ -1349,8 +1364,8 @@ export function App() {
                             ? <button className="mp-btn-ghost" onClick={() => void handleSelectInstrument(instrument)}>{r.instrument_id.symbol}</button>
                             : <strong>{r.instrument_id.symbol}</strong>}</td>
                           <td>{r.last_close.toFixed(2)}</td>
-                          <td className={r.change_pct >= 0 ? 'mp-up' : 'mp-down'}>
-                            {r.change_pct >= 0 ? '+' : ''}{r.change_pct.toFixed(2)}%
+                          <td className={r.change_comparable === false ? 'mp-muted' : r.change_pct >= 0 ? 'mp-up' : 'mp-down'}>
+                            {r.change_comparable === false ? '—' : `${r.change_pct >= 0 ? '+' : ''}${r.change_pct.toFixed(2)}%`}
                           </td>
                           <td>{r.relative_volume == null ? '—' : `${r.relative_volume.toFixed(2)}×`}</td>
                           <td>{r.rsi14?.toFixed(1) ?? '—'}</td>

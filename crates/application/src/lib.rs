@@ -1000,7 +1000,12 @@ impl MarketPlusEngine {
     ) -> Result<ModelCard, MarketError> {
         let mut bars = self.get_bars(instrument_id, interval, None, 1000)?;
         bars.retain(|bar| bar.is_final);
-        train_and_evaluate_baseline(&bars, 0.70, 5)
+        let start = bars.last().map_or(0, |last| {
+            bars.iter()
+                .rposition(|bar| bar.provider_id != last.provider_id)
+                .map_or(0, |index| index + 1)
+        });
+        train_and_evaluate_baseline(&bars[start..], 0.70, 5)
     }
 
     pub async fn ollama_health(&self) -> OllamaHealth {
