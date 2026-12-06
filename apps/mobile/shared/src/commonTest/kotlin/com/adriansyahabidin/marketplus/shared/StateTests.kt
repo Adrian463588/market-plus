@@ -8,6 +8,17 @@ import kotlin.test.assertTrue
 
 class StateTests {
     @Test
+    fun catalogUsesCurrentRemoteRowsAndKeepsWatchlistLocal() {
+        val bbca = MobileInstrument("IDX:BBCA:equity:IDR", "IDX", "BBCA", "equity", "IDR", "Bank Central Asia", "Asia/Jakarta")
+        val inco = MobileInstrument("IDX:INCO:equity:IDR", "IDX", "INCO", "equity", "IDR", "Vale Indonesia", "Asia/Jakarta")
+        val state = MobileUiState(instruments = listOf(bbca), searchResults = listOf(inco),
+            assetFilter = "equity", watchlistKeys = listOf(bbca.canonicalKey))
+        assertEquals(listOf(inco), state.catalogRows())
+        assertEquals(listOf(bbca), state.copy(assetFilter = "watchlist").catalogRows())
+        assertEquals(emptyList(), state.copy(searchResults = emptyList(), searchQuery = "inco").catalogRows())
+    }
+
+    @Test
     fun defaultStateUsesCanonicalInstrumentKey() {
         val st = MobileUiState()
         assertEquals("BINANCE:BTCUSDT:crypto:USDT", st.selectedKey)

@@ -21,6 +21,9 @@ data class MobileInstrument(
     val quoteCurrency: String,
     val name: String,
     val timezone: String,
+    val tickSize: String = "0.0001",
+    val lotSize: String = "0.001",
+    val sector: String? = null,
 )
 
 data class MobileBar(
@@ -374,6 +377,7 @@ data class MobileUiState(
     val assetFilter: String = "all",
     val searchResults: List<MobileInstrument> = emptyList(),
     val searching: Boolean = false,
+    val searchFailed: Boolean = false,
     val bars: List<MobileBar> = emptyList(),
     val ma7: List<Double?> = emptyList(),
     val ma20: List<Double?> = emptyList(),
@@ -420,6 +424,22 @@ data class MobileUiState(
     fun activeStatus(): String? = statusByKey[selectedKey]
     fun activeError(): UiError? = errorByKey[selectedKey]
     fun activeCachedStale(): String? = cachedStaleByKey[selectedKey]
+
+    fun catalogRows(): List<MobileInstrument> {
+        val query = searchQuery.trim()
+        val remote = assetFilter != "watchlist" && searchResults.isNotEmpty()
+        val source = if (remote) searchResults else instruments
+        return source.filter { instrument ->
+            val inScope = when (assetFilter) {
+                "watchlist" -> instrument.canonicalKey in watchlistKeys
+                "equity" -> instrument.assetClass == "equity" || instrument.assetClass == "index"
+                "crypto", "fx" -> instrument.assetClass == assetFilter
+                else -> true
+            }
+            inScope && (remote || instrument.symbol.contains(query, ignoreCase = true) ||
+                instrument.name.contains(query, ignoreCase = true))
+        }
+    }
 }
 
 object MobileStrings {
