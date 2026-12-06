@@ -1,0 +1,45 @@
+# Rust
+/target/
+**/*.rs.bk
+Cargo.lock.bak
+
+# Node / Frontend
+node_modules/
+apps/desktop/ui/dist/
+apps/desktop/ui/.vite/
+playwright-report/
+test-results/
+
+# Tauri
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Gradle / Android
+apps/mobile/.gradle/
+apps/mobile/**/build/
+apps/mobile/local.properties
+*.iml
+.idea/
+
+# Local databases, caches, and secrets
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.parquet
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Temporary & OS files
+.DS_Store
+Thumbs.db
+scratch/
+design/scripts/*.tmp.*
