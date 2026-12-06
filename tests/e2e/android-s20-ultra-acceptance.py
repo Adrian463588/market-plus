@@ -220,24 +220,29 @@ def main():
         relaunch_count = int(re.search(r"Draw \((\d+)\)", draw_relaunch.get("text") or "").group(1))
         assert relaunch_count == after_count, f"Drawings did not persist across restart: {relaunch_count} != {after_count}"
 
-        # Zero cross-symbol bleed check (switch to BBCA -> 0 unless user drew on BBCA separately)
+        # Zero cross-symbol bleed check (switch to BBCA via IDX filter chip -> 0 drawings on BBCA)
         switcher = find_by_desc(nodes, "Switch symbol, currently ")
         btc_sym = switcher.get("content-desc").split("currently ", 1)[1]
         if btc_sym != "BBCA":
             tap_node(switcher)
             time.sleep(0.8)
             sheet = dump_nodes()
+            idx_chip = find_by_text(sheet, "IDX")
+            if idx_chip is not None:
+                tap_node(idx_chip)
+                time.sleep(1.0)
+                sheet = dump_nodes()
             bbca_row = find_by_text(sheet, "BBCA")
             if bbca_row is None:
                 bbca_row = find_by_text(sheet, "★ BBCA")
-            if bbca_row is not None:
-                tap_node(bbca_row)
-                time.sleep(1.8)
-                bbca_nodes = dump_nodes()
-                bbca_draw = find_by_text(bbca_nodes, "Draw (")
-                if bbca_draw is not None:
-                    bbca_count = int(re.search(r"Draw \((\d+)\)", bbca_draw.get("text") or "").group(1))
-                    assert bbca_count == 0, f"Cross-symbol drawing bleed detected on BBCA: {bbca_count}"
+            assert bbca_row is not None, "BBCA row not found after tapping IDX filter chip"
+            tap_node(bbca_row)
+            time.sleep(1.8)
+            bbca_nodes = dump_nodes()
+            bbca_draw = find_by_text(bbca_nodes, "Draw (")
+            if bbca_draw is not None:
+                bbca_count = int(re.search(r"Draw \((\d+)\)", bbca_draw.get("text") or "").group(1))
+                assert bbca_count == 0, f"Cross-symbol drawing bleed detected on BBCA: {bbca_count}"
         report["checks"]["t06_drawing_hide_show_persist_no_bleed"] = {
             "initial": initial_draw_count,
             "after_draw": after_count,
