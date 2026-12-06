@@ -12,20 +12,16 @@
 
 ## Download Market Plus
 
-[Download the latest published builds (v2.2.0)](https://github.com/Adrian463588/market-plus/releases/tag/v2.2.0)
+[Download the latest published builds (v2.3.0)](https://github.com/Adrian463588/market-plus/releases/tag/v2.3.0)
 
-The **2.3.0 candidate** adds native launch icons and splash branding, provider-backed symbol search, and an IDX, crypto and FX screener for cached chart history. See the [Sprint 10 ledger](docs/EXECUTION_LEDGER.md#sprint-10--native-recovery-and-market-research) for validation and release status.
-
-On the candidate, select IDX or Crypto to browse the KSEI share register or the Binance and Indodax spot catalogs. Search for `inco`, `antm`, `SHIBA`, `EUR/USD`, or `GOLDUSD` directly. Gold aliases resolve to the spot `XAUUSD` quote. Historical gold candles need a Twelve Data feed that covers XAU/USD. Market Plus shows the source of each quote.
-
-> **Release Status (`v2.2.0` — GitHub `https://github.com/Adrian463588/market-plus`):**
-> **Harness-v2 Alignment Release**: Unifies chart overlays on **MA20 / MA30 / MA45** + **Stoch(14,3)** + `macd_line`, enforces causal pattern-family mutual exclusion, adds instrument tick-rounding + `TP1 >= 1.0R` Hold/Watch downgrade (`is_watch_only`) + Wyckoff/CVD divergence context, loads drawings across all timeframes (`1m..1M`), adds `T/H/F/R` drawing shortcuts & `Show Plan` dashed overlay, populates live batch Watchlist/Markets row quotes, compacts status into one `DataStateChip`, organizes secondary tools under `More / Labs` (`labs.paperTrading: OFF`), and removes Android's fixed Research symbol chips in favor of global TopBar symbol search (`SymbolSearchSheet`). Verified across 20 live symbols (`0` failures), Playwright E2E (`1440px`/`1024px`), native Windows executable capture (`windows_native_terminal.png`), and physical Samsung `RRCN3008VYE` (`ADB_FATAL_COUNT=0`).
+> **Release Status (`v2.3.0` — GitHub `https://github.com/Adrian463588/market-plus`):**
+> **Sprint 11 Release**: Ships live Binance WebSocket kline streaming (`Live stream` event updates + reconnect/gap backfill), sourced Yahoo Finance & CoinTelegraph RSS news sentiment provenance indexed into SQLite FTS5, calibrated Rust L2 logistic regression `ModelCard` evaluation UI on Desktop & Android, original candlestick-plus launcher branding, KSEI/Binance/Indodax catalog browsing & cached-history Screener (`inco`, `antm`, `SHIBA`, `GOLDUSD -> XAUUSD`), SQLite security fix (`RUSTSEC-2026-0459`), and `1.0x`/`1.3x`/`2.0x` large-text Android layout reflow. Verified across `cargo test --workspace`, `LIVE_REALITY_GATE=1` (`20/20`), live WS & catalog e2e tests, Playwright E2E, installed Windows launch outside the repository (`1456x939`), and same-signature Android upgrade (`v2.2.0 -> v2.3.0`, `versionCode 230`) on physical Samsung `RRCN3008VYE` (`ADB_FATAL_COUNT=0`). See [Sprint 11 ledger](docs/EXECUTION_LEDGER.md#sprint-11--streaming-news-provenance-accessibility-and-signed-v230-release).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v2.2.0-windows-x64-setup.exe` (NSIS, 4.21 MiB / `4,415,941` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `c2a909cf02f76255b9fab4a217e8ffab3284e523c4c30d79c40a5f14968c31b3` |
-| **Android** | `MarketPlus-v2.2.0-android-arm64.apk` (26.28 MiB / `27,561,327` bytes, `versionCode 220`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `c8ff314c8aaf73c846eebc3160a951a61b7ea60effee50d6588892abd511e938` |
-| **Manifests** | `SHA256SUMS.txt` (`295` bytes) · `sbom.spdx.json` (`160,639` bytes) | — | Generated from built binaries & lockfiles (`887` SPDX packages · SHA-256: `c443d0d347cc393df5a18788b0b869ae369fe5e46fea711dc4a909eaac533c77`) |
+| **Windows** | `MarketPlus-v2.3.0-windows-x64-setup.exe` (NSIS, 4.48 MiB / `4,697,064` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `b5d76e202ac5199324c89559d76deb1ca4d7e2bb871f25b36b5c887cbb1106cf` |
+| **Android** | `MarketPlus-v2.3.0-android-arm64.apk` (34.67 MiB / `36,353,362` bytes, `versionCode 230`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `474f264d0ec6861987f46c43bd4af9d9eef680756688a414e7d44fc2a807101` |
+| **Manifests** | `SHA256SUMS.txt` (`289` bytes) · `sbom.spdx.json` (`211,041` bytes) | — | Generated from built binaries, Cargo, npm & Gradle deps (`984` SPDX packages · SHA-256: `9834da37cc861987f46c43bd4af9d9eef680756688a414e7d44fc2a8a76af04c2`) |
 
 ---
 

@@ -2,16 +2,21 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
-## [Unreleased] — 2.3.0 candidate
+## [2.3.0] - 2026-12-06 (Live Streaming, News Provenance, Accessibility & Signed Upgrade)
 
-- Install the original candlestick-plus mark on Windows and Android, with adaptive, round and monochrome launcher resources on Android.
-- Generate API-safe Android UniFFI bindings and run Android lint in CI.
-- Update bundled SQLite to address [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459).
-- Normalize exchange suffixes and currency-pair separators in provider-backed search. Exact matches appear first and FX results require catalog or provider metadata.
-- Browse the KSEI share register and Binance and Indodax spot catalogs. Resolve lowercase IDX tickers, Shiba Inu by name, and GOLDUSD to XAU/USD. Search filters and empty states now work on Android Markets and the symbol sheet.
-- Fix the Markets blank screen caused by a mismatch between the native IDX calendar response and the desktop UI.
-- Screen cached market history by market, percentage move or relative volume. Rows link to available charts and show the source and timestamp of the latest closed bar.
-- Evaluate the Rust logistic regression on chronological closed bars with training-only scaling, a one-bar minimum purge, log loss and balanced accuracy. BBCA and SOLUSDT trailed the base-rate baseline on both Brier score and log loss, so the app continues to use deterministic research signals.
+### Added & Fixed
+- **Live Binance Kline Streaming (`crates/market-data`, `crates/application`, `apps/desktop`)**:
+  - Implemented `BinanceProvider::parse_stream_kline`, `stream_klines_to_channel`, reconnect backoff, and gap backfill in `stream_klines_with_backoff`, emitting `"market:kline-update"` Tauri events for Desktop charts (`Live stream` badge + 5s poll fallback).
+  - Fixed `#[tauri::command] async fn start_crypto_stream` to execute inside Tauri's Tokio runtime and guarded `MarketPlusEngine::start_crypto_stream` with `tokio::runtime::Handle::try_current()`.
+- **Sourced News Sentiment & Rust ML Model Card (`crates/market-data`, `crates/storage`, `crates/application`, `crates/ffi`, `apps/desktop`, `apps/mobile`)**:
+  - Added public Yahoo Finance & CoinTelegraph RSS headline ingestion (`parse_rss_timestamp_ms`, `clean_rss_text`, `StoredNewsSentiment`) indexed into SQLite FTS5 for offline grounded fallback citations.
+  - Wired Sourced News Sentiment provenance tables and calibrated L2 logistic regression `ModelCard` UI across Desktop (`Sentiment` & `Historical Test`) and Android (`Research` tab), keeping deterministic strategy rules authoritative when ML trails baseline Brier/LogLoss.
+- **Native Branding, Provider Catalogs, Screener & Large-Text Accessibility**:
+  - Install the original candlestick-plus mark on Windows and Android, with adaptive, round and monochrome launcher resources on Android.
+  - Generate API-safe Android UniFFI bindings (`--config crates/ffi/uniffi.toml`) for both `arm64-v8a` and `x86_64`, and run Android lint in CI.
+  - Update bundled SQLite to address [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459).
+  - Normalize exchange suffixes and currency-pair separators in provider-backed search; browse KSEI share register and Binance/Indodax spot catalogs (`inco`, `antm`, `SHIBA`, `GOLDUSD -> XAUUSD`).
+  - Commit SQLite initial state synchronously on Android `MainActivity` startup (`LaunchedEffect(Unit)`), refine bottom navigation spacing for `1.0x`/`1.3x`/`2.0x` large-text scaling (`MarketPlusMobileApp.kt`), fix Desktop `Markets` IDX calendar wire mismatch, and ship cached-history Screener + `v2.3.0` / `versionCode 230` signed release.
 
 ## [2.2.0] - 2026-12-06 (Harness-v2 Alignment, Analysis Consistency & Cross-Platform UI Polish)
 ### Added & Changed
