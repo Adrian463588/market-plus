@@ -11,6 +11,7 @@ while ((m = re.exec(cargo)) !== null) {
     name: m[1],
     SPDXID: `SPDXRef-cargo-${m[1].replace(/[^a-zA-Z0-9.-]/g, '-')}-${m[2]}`,
     versionInfo: m[2],
+    filesAnalyzed: false,
     downloadLocation: 'NOASSERTION',
   });
 }
@@ -25,10 +26,41 @@ for (const [p, meta] of Object.entries(npmLock.packages || {})) {
       name,
       SPDXID: `SPDXRef-npm-${name.replace(/[^a-zA-Z0-9.-]/g, '-')}-${meta.version}`,
       versionInfo: meta.version,
+      filesAnalyzed: false,
       licenseDeclared: meta.license || 'NOASSERTION',
       downloadLocation: 'NOASSERTION',
     });
   }
+}
+
+const androidReportPath = process.argv[3];
+if (androidReportPath) {
+  const report = fs.readFileSync(androidReportPath, 'utf8');
+  if (!report.includes('releaseRuntimeClasspath') || !report.includes('BUILD SUCCESSFUL')) {
+    throw new Error('Expected a successful Gradle releaseRuntimeClasspath dependency report');
+  }
+  const androidPackages = new Map();
+  for (const line of report.split(/\r?\n/)) {
+    if (/\(c\)|FAILED/.test(line)) continue;
+    const match = line.match(/(?:\+---|\\---) ([^:\s]+):([^:\s]+)(?::([^\s]+))?(?: -> ([^\s]+))?/);
+    if (!match) continue;
+    const [, group, artifact, requested, selected] = match;
+    const coordinate = selected?.includes(':')
+      ? selected
+      : `${group}:${artifact}:${selected ?? requested ?? ''}`;
+    const [resolvedGroup, resolvedArtifact, version] = coordinate.split(':');
+    if (!version) continue;
+    const name = `${resolvedGroup}:${resolvedArtifact}`;
+    androidPackages.set(coordinate, {
+      name,
+      SPDXID: `SPDXRef-gradle-${coordinate.replace(/[^a-zA-Z0-9.-]/g, '-')}`,
+      versionInfo: version,
+      filesAnalyzed: false,
+      downloadLocation: 'NOASSERTION',
+    });
+  }
+  if (!androidPackages.size) throw new Error('No Android runtime dependencies found in the report');
+  pkgs.push(...androidPackages.values());
 }
 
 const sbom = {
