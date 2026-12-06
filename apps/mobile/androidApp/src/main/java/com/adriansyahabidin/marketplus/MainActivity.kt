@@ -898,6 +898,7 @@ class MainActivity : ComponentActivity() {
                     onSelectSymbol = { key -> loadSymbolWorkspace(key, state.interval, state.rangeCode, forceRefresh = false) },
                     onSearchQueryChange = { query -> searchCatalog(query, state.assetFilter) },
                     onAssetFilterChange = { filter -> searchCatalog(state.searchQuery, filter) },
+                    onMarketSortChange = { sort -> updateState { it.copy(marketSort = sort) } },
                     onSelectSearchInstrument = { inst ->
                         lifecycleScope.launch(Dispatchers.IO) {
                             runCatching {

@@ -277,4 +277,39 @@ class StateTests {
         assertEquals("CoinTelegraph RSS", onBtc.activeNews().first().sourceName)
         assertEquals(334, onBtc.activeModelCard()?.trainSamples)
     }
+
+    @Test
+    fun catalogSortRanksQuotedInstrumentsAndKeepsMissingQuotesLast() {
+        val bbca = MobileInstrument("IDX:BBCA:equity:IDR", "IDX", "BBCA", "equity", "IDR", "Bank Central Asia", "Asia/Jakarta")
+        val btc = MobileInstrument("BINANCE:BTCUSDT:crypto:USDT", "BINANCE", "BTCUSDT", "crypto", "USDT", "Bitcoin", "UTC")
+        val sol = MobileInstrument("BINANCE:SOLUSDT:crypto:USDT", "BINANCE", "SOLUSDT", "crypto", "USDT", "Solana", "UTC")
+        val unquoted = MobileInstrument("IDX:TLKM:equity:IDR", "IDX", "TLKM", "equity", "IDR", "Telkom", "Asia/Jakarta")
+        val quotes = mapOf(
+            bbca.canonicalKey to MobileQuote(bbca.canonicalKey, price = 8700.0, changePct24h = 0.5),
+            btc.canonicalKey to MobileQuote(btc.canonicalKey, price = 95000.0, changePct24h = 1.2),
+            sol.canonicalKey to MobileQuote(sol.canonicalKey, price = 180.0, changePct24h = 5.4),
+        )
+        val base = MobileUiState(
+            instruments = listOf(bbca, unquoted, btc, sol),
+            quoteByKey = quotes,
+        )
+        assertEquals(listOf("BBCA", "TLKM", "BTCUSDT", "SOLUSDT"), base.catalogRows().map { it.symbol })
+
+        val byMove = base.copy(marketSort = MobileMarketSort.CHANGE_DESC).catalogRows()
+        assertEquals(listOf("SOLUSDT", "BTCUSDT", "BBCA", "TLKM"), byMove.map { it.symbol })
+
+        val byPrice = base.copy(marketSort = MobileMarketSort.PRICE_DESC).catalogRows()
+        assertEquals(listOf("BTCUSDT", "BBCA", "SOLUSDT", "TLKM"), byPrice.map { it.symbol })
+    }
+
+    @Test
+    fun drawingVisibilityTogglePreservesLockedAndAnchors() {
+        val anchors = listOf(MobileDrawingAnchor(1_700_000_000_000L, 100.0), MobileDrawingAnchor(1_700_086_400_000L, 110.0))
+        val d = MobileDrawing("dr-1", "BINANCE:BTCUSDT:crypto:USDT", "1d", "trendline", anchors, locked = true, hidden = false, revision = 1)
+        val hidden = d.copy(hidden = true, revision = d.revision + 1)
+        assertTrue(hidden.hidden)
+        assertTrue(hidden.locked)
+        assertEquals(anchors, hidden.anchors)
+        assertEquals(2, hidden.revision)
+    }
 }

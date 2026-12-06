@@ -1,5 +1,6 @@
 package com.adriansyahabidin.marketplus.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,9 +25,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -224,7 +227,10 @@ private fun CatalogStatus(state: MobileUiState, empty: Boolean, search: (String)
     }
     Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (state.searchFailed) {
-        TextButton(onClick = { search(state.searchQuery) }) { Text("Retry search") }
+        TextButton(
+            onClick = { search(state.searchQuery) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+        ) { Text("Retry search") }
     }
 }
 
@@ -338,6 +344,7 @@ fun MarketPlusMobileApp(
     onRetry: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onAssetFilterChange: (String) -> Unit = {},
+    onMarketSortChange: (MobileMarketSort) -> Unit = {},
     onSelectSearchInstrument: (MobileInstrument) -> Unit = { onSelectSymbol(it.canonicalKey) },
     onSelectInterval: (String) -> Unit = {},
     onSelectRange: (String) -> Unit = {},
@@ -363,11 +370,13 @@ fun MarketPlusMobileApp(
     var passphrase by remember { mutableStateOf("market-plus-sync") }
     var exportedJson by remember { mutableStateOf("") }
     val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val effectiveFullscreen = state.fullscreenChart || (state.tab == MobileNavTab.Chart && isLandscape)
 
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         topBar = {
-            if (!state.fullscreenChart) {
+            if (!effectiveFullscreen) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp,
@@ -394,12 +403,14 @@ fun MarketPlusMobileApp(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.align(Alignment.CenterVertically)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = "Switch symbol, currently $topSym" }
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
                                 Text(
                                     text = "Market Plus",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.semantics { heading() }
                                 )
                                 Text(
                                     text = "$topSym ▾ · Switch",
@@ -445,7 +456,7 @@ fun MarketPlusMobileApp(
             }
         },
         bottomBar = {
-            if (!state.fullscreenChart) {
+            if (!effectiveFullscreen) {
                 MarketPlusNavigation(state.tab, state.locale, onSelectTab)
             }
         }
@@ -556,6 +567,19 @@ fun MarketPlusMobileApp(
                                         )
                                     }
                                 }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    MobileMarketSort.entries.forEach { sortOpt ->
+                                        FilterChip(
+                                            selected = state.marketSort == sortOpt,
+                                            onClick = { onMarketSortChange(sortOpt) },
+                                            label = { Text("Sort: ${sortOpt.label}") },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                        )
+                                    }
+                                }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = onRefreshFeed,
@@ -637,7 +661,15 @@ fun MarketPlusMobileApp(
                                         }
                                         TextButton(
                                             onClick = { onToggleWatchlist(inst.canonicalKey) },
-                                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .semantics {
+                                                    contentDescription = if (state.watchlistKeys.contains(inst.canonicalKey)) {
+                                                        "Remove ${inst.symbol} from watchlist"
+                                                    } else {
+                                                        "Add ${inst.symbol} to watchlist"
+                                                    }
+                                                }
                                         ) {
                                             Text(if (state.watchlistKeys.contains(inst.canonicalKey)) "★" else "☆")
                                         }
@@ -701,7 +733,15 @@ fun MarketPlusMobileApp(
                             }
                             TextButton(
                                 onClick = { onToggleWatchlist(state.selectedKey) },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .semantics {
+                                        contentDescription = if (state.watchlistKeys.contains(state.selectedKey)) {
+                                            "Remove $activeSym from watchlist"
+                                        } else {
+                                            "Add $activeSym to watchlist"
+                                        }
+                                    }
                             ) {
                                 Text(if (state.watchlistKeys.contains(state.selectedKey)) "★" else "☆")
                             }
@@ -718,7 +758,7 @@ fun MarketPlusMobileApp(
                                 selected = state.interval == iv,
                                 onClick = { onSelectInterval(iv) },
                                 label = { Text(iv) },
-                                modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             )
                         }
                     }
@@ -761,10 +801,19 @@ fun MarketPlusMobileApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${selectedDrawing.drawingType}${if (selectedDrawing.locked) " (Locked)" else ""}",
+                                    text = "${selectedDrawing.drawingType}${if (selectedDrawing.locked) " (Locked)" else ""}${if (selectedDrawing.hidden) " (Hidden)" else ""}",
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.weight(1f)
                                 )
+                                TextButton(
+                                    onClick = {
+                                        onUpdateDrawing(
+                                            selectedDrawing.copy(hidden = !selectedDrawing.hidden, revision = selectedDrawing.revision + 1),
+                                            true
+                                        )
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) { Text(if (selectedDrawing.hidden) "Show" else "Hide") }
                                 TextButton(
                                     onClick = {
                                         onUpdateDrawing(
@@ -864,7 +913,7 @@ fun MarketPlusMobileApp(
                                 selected = state.rangeCode == rc,
                                 onClick = { onSelectRange(rc) },
                                 label = { Text(rc) },
-                                modifier = Modifier.defaultMinSize(minHeight = 36.dp)
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             )
                         }
                     }
@@ -898,6 +947,14 @@ fun MarketPlusMobileApp(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         ) {
                             Text("Fit")
+                        }
+                        if (effectiveFullscreen) {
+                            OutlinedButton(
+                                onClick = { onSelectTab(MobileNavTab.Markets) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("Markets")
+                            }
                         }
                         OutlinedButton(
                             onClick = onToggleFullscreenChart,
@@ -1002,7 +1059,7 @@ fun MarketPlusMobileApp(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(MobileStrings.researchHeading(state.locale), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(MobileStrings.researchHeading(state.locale), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                                         state.activeStatus()?.let { fresh ->
                                             Text(fresh, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -1452,7 +1509,7 @@ fun MarketPlusMobileApp(
                             border = cardBorder
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Track Record", fontWeight = FontWeight.Bold)
+                                Text("Track Record", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                                 val tr = state.journalTrackRecord
                                 Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     MetricTile("Logged / Open", "${tr?.totalLogged ?: 0} / ${tr?.openCount ?: 0}", Modifier.weight(1f).fillMaxHeight())
@@ -1753,7 +1810,7 @@ fun MarketPlusMobileApp(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Chart Drawing Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Chart Drawing Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = onToggleMagnetSnap,
@@ -1802,6 +1859,42 @@ fun MarketPlusMobileApp(
                         }
                     }
                 }
+                val sheetDrawings = state.activeDrawings()
+                if (sheetDrawings.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Text("Saved Drawings (${sheetDrawings.size})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(sheetDrawings, key = { it.id }) { drw ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${drw.drawingType}${if (drw.hidden) " (Hidden)" else ""}${if (drw.locked) " (Locked)" else ""}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { onUpdateDrawing(drw.copy(hidden = !drw.hidden, revision = drw.revision + 1), true) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) { Text(if (drw.hidden) "Show" else "Hide") }
+                                TextButton(
+                                    onClick = { onUpdateDrawing(drw.copy(locked = !drw.locked, revision = drw.revision + 1), true) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) { Text(if (drw.locked) "Unlock" else "Lock") }
+                                TextButton(
+                                    onClick = { onDeleteDrawing(drw.id) },
+                                    enabled = !drw.locked,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -1813,7 +1906,7 @@ fun MarketPlusMobileApp(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Select Instrument", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Select Instrument", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = onSearchQueryChange,
@@ -1831,7 +1924,7 @@ fun MarketPlusMobileApp(
                             selected = state.assetFilter == af,
                             onClick = { onAssetFilterChange(af) },
                             label = { Text(lbl) },
-                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
                 }

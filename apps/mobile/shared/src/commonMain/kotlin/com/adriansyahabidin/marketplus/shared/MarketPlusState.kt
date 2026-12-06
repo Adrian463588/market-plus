@@ -385,6 +385,12 @@ data class MobileDrawing(
     val updatedTs: Long = 0L,
 )
 
+enum class MobileMarketSort(val label: String) {
+    DEFAULT("Default"),
+    CHANGE_DESC("% Move"),
+    PRICE_DESC("Price")
+}
+
 data class MobileUiState(
     val tab: MobileNavTab = MobileNavTab.Markets,
     val locale: AppLocale = AppLocale.EN,
@@ -401,6 +407,7 @@ data class MobileUiState(
     val chartStyle: MobileChartStyle = MobileChartStyle.CANDLES,
     val searchQuery: String = "",
     val assetFilter: String = "all",
+    val marketSort: MobileMarketSort = MobileMarketSort.DEFAULT,
     val searchResults: List<MobileInstrument> = emptyList(),
     val searching: Boolean = false,
     val searchFailed: Boolean = false,
@@ -459,7 +466,7 @@ data class MobileUiState(
         val query = searchQuery.trim()
         val remote = assetFilter != "watchlist" && searchResults.isNotEmpty()
         val source = if (remote) searchResults else instruments
-        return source.filter { instrument ->
+        val filtered = source.filter { instrument ->
             val inScope = when (assetFilter) {
                 "watchlist" -> instrument.canonicalKey in watchlistKeys
                 "equity" -> instrument.assetClass == "equity" || instrument.assetClass == "index"
@@ -468,6 +475,17 @@ data class MobileUiState(
             }
             inScope && (remote || instrument.symbol.contains(query, ignoreCase = true) ||
                 instrument.name.contains(query, ignoreCase = true))
+        }
+        return when (marketSort) {
+            MobileMarketSort.DEFAULT -> filtered
+            MobileMarketSort.CHANGE_DESC -> filtered.sortedWith(
+                compareBy<MobileInstrument> { quoteByKey[it.canonicalKey]?.changePct24h == null }
+                    .thenByDescending { quoteByKey[it.canonicalKey]?.changePct24h ?: Double.NEGATIVE_INFINITY }
+            )
+            MobileMarketSort.PRICE_DESC -> filtered.sortedWith(
+                compareBy<MobileInstrument> { quoteByKey[it.canonicalKey]?.price == null }
+                    .thenByDescending { quoteByKey[it.canonicalKey]?.price ?: Double.NEGATIVE_INFINITY }
+            )
         }
     }
 }
