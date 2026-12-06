@@ -5,6 +5,24 @@ import App from './App';
 import { api } from './ipc';
 
 describe('Market Plus Desktop UI', () => {
+  it('opens Markets with the flat IDX calendar response used by the native app', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke: vi.fn(async (command: string) => {
+      if (command === 'idx_market_status') {
+        return { wib_date: '2026-12-06', wib_time: '20:30', timezone: 'Asia/Jakarta', is_trading_day: false, session_state: 'closed', holiday_name: null };
+      }
+      if (command === 'diagnostics_snapshot' || command === 'ollama_health' || command === 'journal_track_record') return null;
+      return [];
+    }) });
+    const view = render(<App />);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Markets' }));
+      expect(await screen.findByText(/IDX \(2026-12-06 20:30\): closed/)).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('clears previous symbols when the next provider search fails', async () => {
     vi.stubGlobal('__TAURI_INTERNALS__', { invoke: vi.fn().mockRejectedValue(new Error('offline')) });
     const searchInstruments = vi.spyOn(api, 'searchInstruments').mockImplementation(async (query) => {

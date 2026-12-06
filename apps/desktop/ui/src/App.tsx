@@ -95,6 +95,7 @@ export function App() {
   const [searchResults, setSearchResults] = useState<Instrument[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
+  const [searchLimit, setSearchLimit] = useState(40);
   const [interval, setInterval] = useState('1d');
   const [rangeCode, setRangeCode] = useState('6M');
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -284,7 +285,10 @@ export function App() {
           // Auto-fetch live history for newly discovered or uncached symbols
           b = await api
             .refreshBarsRange(targetKey, targetIv, rangeCode, 250)
-            .catch(() => []);
+            .catch((error) => {
+              if (activeReqSeqRef.current === reqSeq) setErrorMsg(String(error));
+              return [];
+            });
           if (activeReqSeqRef.current !== reqSeq) return;
           if (b.length > 0) {
             freshSessionKeysRef.current[`${targetKey}:${targetIv}`] = true;
@@ -362,6 +366,7 @@ export function App() {
     const q = search.trim();
     setSearching(false);
     setSearchError(false);
+    setSearchLimit(40);
     if (!searchOpen) {
       setSearchResults([]);
       return;
@@ -680,12 +685,12 @@ export function App() {
     }
     if (
       selectedInstrument.id.asset_class === 'equity' &&
-      idxStatus?.session?.session_state?.toLowerCase().includes('closed')
+      idxStatus?.session_state?.toLowerCase().includes('closed')
     ) {
       return {
         label: 'CLOSED',
         badgeClass: 'mp-badge-blue',
-        title: `IDX ${idxStatus.session.wib_date} ${idxStatus.session.wib_time}`,
+        title: `IDX ${idxStatus.wib_date} ${idxStatus.wib_time}`,
       };
     }
     if (liveQuote) {
@@ -850,7 +855,7 @@ export function App() {
                   {search.trim() ? 'No symbols match this search.' : 'Search by symbol or name.'}
                 </div>
               ) : (
-                searchResults.slice(0, 20).map((inst) => (
+                searchResults.slice(0, searchLimit).map((inst) => (
                   <button
                     key={canonicalKey(inst.id)}
                     className="mp-search-row"
@@ -865,6 +870,11 @@ export function App() {
                     </span>
                   </button>
                 ))
+              )}
+              {searchResults.length > searchLimit && (
+                <button className="mp-btn" onClick={() => setSearchLimit(limit => limit + 40)}>
+                  Show more ({searchResults.length - searchLimit} remaining)
+                </button>
               )}
             </div>
           )}
@@ -1007,7 +1017,7 @@ export function App() {
                   const k = canonicalKey(inst.id);
                   const pinned = watchlistKeys.includes(k);
                   const rowQ = (k === selectedKey && liveQuote) ? liveQuote : batchQuotes[k];
-                  const pct = rowQ?.change_pct_24h;
+                  const pct = rowQ?.change_pct;
                   return (
                     <button
                       key={k}
@@ -1131,7 +1141,7 @@ export function App() {
                     )}
                     {idxStatus && (
                       <span className="mp-muted" style={{ marginLeft: '12px' }}>
-                        IDX ({idxStatus.session.wib_date} {idxStatus.session.wib_time}): {idxStatus.session.session_state}
+                        IDX ({idxStatus.wib_date} {idxStatus.wib_time}): {idxStatus.session_state}
                       </span>
                     )}
                   </div>
@@ -1163,7 +1173,7 @@ export function App() {
                     {filteredInstruments.slice(0, 12).map((inst) => {
                       const k = canonicalKey(inst.id);
                       const rowQ = (k === selectedKey && liveQuote) ? liveQuote : batchQuotes[k];
-                      const pct = rowQ?.change_pct_24h;
+                      const pct = rowQ?.change_pct;
                       return (
                         <tr key={k}>
                           <td><strong>{inst.id.symbol}</strong> <span className="mp-muted" style={{ fontSize: '11px' }}>{inst.name}</span></td>
@@ -1176,7 +1186,7 @@ export function App() {
                           </td>
                           <td>
                             <span className={`mp-badge ${rowQ ? 'mp-badge-up' : 'mp-badge-blue'}`} style={{ fontSize: '10px' }}>
-                              {rowQ ? 'LIVE' : 'READY'}
+                              {rowQ?.market_state ?? 'READY'}
                             </span>
                           </td>
                           <td>
@@ -2505,7 +2515,7 @@ export function App() {
                   ) : (
                     <span className="mp-muted">
                       {selectedInstrument.id.asset_class === 'equity'
-                        ? idxStatus?.broker_summary_status ?? 'IDX broker summary requires authorized CSV or licensed provider.'
+                        ? 'IDX broker summary requires authorized CSV or licensed provider.'
                         : 'Select Refresh Prices or open Crypto & FX to load order book / flow.'}
                     </span>
                   )}
