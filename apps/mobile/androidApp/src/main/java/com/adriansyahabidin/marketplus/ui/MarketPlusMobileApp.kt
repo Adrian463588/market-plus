@@ -493,39 +493,41 @@ fun MarketPlusMobileApp(
                 }
             }
 
-            state.activeCachedStale()?.let { staleTxt ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MarketPlusTokens.warningContainer(state.darkTheme)),
-                    border = cardBorder
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            if (!effectiveFullscreen) {
+                state.activeCachedStale()?.let { staleTxt ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MarketPlusTokens.warningContainer(state.darkTheme)),
+                        border = cardBorder
                     ) {
-                        Text(
-                            text = staleTxt,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        TextButton(onClick = onRefreshFeed, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                            Text("Refresh")
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = staleTxt,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            TextButton(onClick = onRefreshFeed, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                Text("Refresh")
+                            }
                         }
                     }
                 }
-            }
 
-            if (state.tab != MobileNavTab.Research) {
-                state.statusMessage?.let { msg ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                        border = cardBorder
-                    ) {
-                        Text(
-                            text = msg,
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                if (state.tab != MobileNavTab.Research) {
+                    state.statusMessage?.let { msg ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                            border = cardBorder
+                        ) {
+                            Text(
+                                text = msg,
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             }
@@ -749,17 +751,19 @@ fun MarketPlusMobileApp(
                     }
 
                     // Scrollable Timeframe Strip (1m..1M including 30m)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M").forEach { iv ->
-                            FilterChip(
-                                selected = state.interval == iv,
-                                onClick = { onSelectInterval(iv) },
-                                label = { Text(iv) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                            )
+                    if (!effectiveFullscreen) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M").forEach { iv ->
+                                FilterChip(
+                                    selected = state.interval == iv,
+                                    onClick = { onSelectInterval(iv) },
+                                    label = { Text(iv) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                )
+                            }
                         }
                     }
 
@@ -896,7 +900,7 @@ fun MarketPlusMobileApp(
                             magnetSnap = state.magnetSnap,
                             fitTrigger = fitTrigger,
                             darkTheme = state.darkTheme,
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier.fillMaxWidth().weight(1f).defaultMinSize(minHeight = 200.dp),
                             onSelectDrawing = onSelectDrawing,
                             onCommitNewDrawing = onCommitNewDrawing,
                             onUpdateDrawing = onUpdateDrawing
@@ -904,17 +908,19 @@ fun MarketPlusMobileApp(
                     }
 
                     // Independent Range Selector (1D..All)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf("1D", "5D", "1M", "3M", "6M", "1Y", "All").forEach { rc ->
-                            FilterChip(
-                                selected = state.rangeCode == rc,
-                                onClick = { onSelectRange(rc) },
-                                label = { Text(rc) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                            )
+                    if (!effectiveFullscreen) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf("1D", "5D", "1M", "3M", "6M", "1Y", "All").forEach { rc ->
+                                FilterChip(
+                                    selected = state.rangeCode == rc,
+                                    onClick = { onSelectRange(rc) },
+                                    label = { Text(rc) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                )
+                            }
                         }
                     }
 
@@ -985,7 +991,7 @@ fun MarketPlusMobileApp(
                     }
 
                     // Collapsible Contextual Research Summary synced strictly to active symbol
-                    if (!state.fullscreenChart) {
+                    if (!effectiveFullscreen) {
                         val activeSig = state.activeSignal()
                         Surface(
                             onClick = { showChartResearchDrawer = !showChartResearchDrawer },
