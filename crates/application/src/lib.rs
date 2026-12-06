@@ -5,7 +5,7 @@
 use market_plus_backtest::{run_walk_forward_backtest, BacktestConfig, BacktestReport};
 use market_plus_domain::{
     idx_calendar::{idx_session_status, IdxMarketStatus},
-    AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval,
+    AssetClass, Bar, Drawing, GroundedExplanation, Instrument, InstrumentId, Interval, LiveQuote,
     MarketDataProvider, MarketError, OrderBookSnapshot, OrderSide, PaperOrder, ProviderEntitlement,
     ProviderStatus, SecretStore, Signal,
 };
@@ -230,6 +230,69 @@ impl MarketPlusEngine {
                 active: true,
             },
             Instrument {
+                id: InstrumentId::new("BINANCE", "XRPUSDT", AssetClass::Crypto, "USDT")?,
+                name: "Ripple (XRP) / Tether USD".into(),
+                tick_size: Decimal::new(1, 4),
+                lot_size: Decimal::ONE,
+                timezone: "UTC".into(),
+                sector: Some("Payments Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("BINANCE", "SOLUSDT", AssetClass::Crypto, "USDT")?,
+                name: "Solana / Tether USD".into(),
+                tick_size: Decimal::new(1, 2),
+                lot_size: Decimal::new(1, 3),
+                timezone: "UTC".into(),
+                sector: Some("Layer-1 Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("BINANCE", "TRXUSDT", AssetClass::Crypto, "USDT")?,
+                name: "TRON / Tether USD".into(),
+                tick_size: Decimal::new(1, 5),
+                lot_size: Decimal::ONE,
+                timezone: "UTC".into(),
+                sector: Some("Layer-1 Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("BINANCE", "DOGEUSDT", AssetClass::Crypto, "USDT")?,
+                name: "Dogecoin / Tether USD".into(),
+                tick_size: Decimal::new(1, 5),
+                lot_size: Decimal::ONE,
+                timezone: "UTC".into(),
+                sector: Some("Meme / Payments Crypto".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("FX_REF", "AUDJPY", AssetClass::Fx, "JPY")?,
+                name: "Australian Dollar / Japanese Yen".into(),
+                tick_size: Decimal::new(1, 3),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("Major FX Cross".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("FX_REF", "GBPUSD", AssetClass::Fx, "USD")?,
+                name: "British Pound / US Dollar".into(),
+                tick_size: Decimal::new(1, 4),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("Major FX".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("FX_REF", "AUDUSD", AssetClass::Fx, "USD")?,
+                name: "Australian Dollar / US Dollar".into(),
+                tick_size: Decimal::new(1, 4),
+                lot_size: Decimal::from(1000),
+                timezone: "UTC".into(),
+                sector: Some("Major FX".into()),
+                active: true,
+            },
+            Instrument {
                 id: InstrumentId::new("FX_REF", "USDJPY", AssetClass::Fx, "JPY")?,
                 name: "US Dollar / Japanese Yen".into(),
                 tick_size: Decimal::new(1, 3),
@@ -292,6 +355,24 @@ impl MarketPlusEngine {
                 sector: Some("Banking".into()),
                 active: true,
             },
+            Instrument {
+                id: InstrumentId::new("IDX", "BBNI", AssetClass::Equity, "IDR")?,
+                name: "Bank Negara Indonesia (Persero) Tbk".into(),
+                tick_size: Decimal::from(10),
+                lot_size: Decimal::from(100),
+                timezone: "Asia/Jakarta".into(),
+                sector: Some("Banking".into()),
+                active: true,
+            },
+            Instrument {
+                id: InstrumentId::new("IDX", "IHSG", AssetClass::Index, "IDR")?,
+                name: "IDX Composite Index (^JKSE)".into(),
+                tick_size: Decimal::new(1, 2),
+                lot_size: Decimal::ONE,
+                timezone: "Asia/Jakarta".into(),
+                sector: Some("Benchmark Index".into()),
+                active: true,
+            },
         ];
         for inst in defaults {
             self.store.upsert_instrument(&inst)?;
@@ -304,6 +385,118 @@ impl MarketPlusEngine {
         asset_class: Option<AssetClass>,
     ) -> Result<Vec<Instrument>, MarketError> {
         self.store.list_instruments(asset_class)
+    }
+
+    pub fn ensure_instrument(&self, inst: &Instrument) -> Result<Instrument, MarketError> {
+        self.store.upsert_instrument(inst)?;
+        Ok(inst.clone())
+    }
+
+    pub async fn search_instruments(
+        &self,
+        query: &str,
+        asset_class: Option<AssetClass>,
+    ) -> Result<Vec<Instrument>, MarketError> {
+        let raw_q = query.trim();
+        let norm_q = raw_q.replace('/', "").to_uppercase();
+        let lower_q = raw_q.to_lowercase();
+        let matches = |inst: &Instrument| -> bool {
+            if lower_q.is_empty() {
+                return true;
+            }
+            inst.id.symbol.to_uppercase().contains(&norm_q)
+                || inst.id.symbol.to_lowercase().contains(&lower_q)
+                || inst.name.to_lowercase().contains(&lower_q)
+                || inst.id.venue.to_lowercase().contains(&lower_q)
+                || inst
+                    .sector
+                    .as_deref()
+                    .map(|s| s.to_lowercase().contains(&lower_q))
+                    .unwrap_or(false)
+        };
+
+        let local = self.store.list_instruments(asset_class)?;
+        let mut results: Vec<Instrument> = local.into_iter().filter(matches).collect();
+        let mut seen: std::collections::HashSet<String> =
+            results.iter().map(|i| i.id.canonical_key()).collect();
+
+        if !raw_q.is_empty() {
+            if matches!(asset_class, None | Some(AssetClass::Crypto)) {
+                if let Ok(catalog) = self.binance.fetch_spot_catalog().await {
+                    for inst in catalog.into_iter().filter(matches) {
+                        if seen.insert(inst.id.canonical_key()) {
+                            results.push(inst);
+                        }
+                    }
+                }
+            }
+            if matches!(
+                asset_class,
+                None | Some(AssetClass::Equity) | Some(AssetClass::Index) | Some(AssetClass::Fx)
+            ) {
+                let search_term = if raw_q.contains('/') && norm_q.len() == 6 {
+                    format!("{norm_q}=X")
+                } else {
+                    raw_q.to_string()
+                };
+                if let Ok(y_hits) = self.yahoo.search_symbols(&search_term).await {
+                    for inst in y_hits {
+                        if let Some(ac) = asset_class {
+                            if inst.id.asset_class != ac {
+                                continue;
+                            }
+                        }
+                        if seen.insert(inst.id.canonical_key()) {
+                            results.push(inst);
+                        }
+                    }
+                }
+                if matches!(asset_class, None | Some(AssetClass::Fx))
+                    && norm_q.len() == 6
+                    && norm_q.chars().all(|c| c.is_ascii_alphabetic())
+                {
+                    let quote = norm_q[3..6].to_string();
+                    if let Ok(iid) = InstrumentId::new("FX_REF", &norm_q, AssetClass::Fx, &quote) {
+                        if seen.insert(iid.canonical_key()) {
+                            let tick = if quote == "JPY" {
+                                Decimal::new(1, 3)
+                            } else if quote == "IDR" {
+                                Decimal::ONE
+                            } else {
+                                Decimal::new(1, 4)
+                            };
+                            results.push(Instrument {
+                                id: iid,
+                                name: format!("{}/{}", &norm_q[..3], quote),
+                                tick_size: tick,
+                                lot_size: Decimal::from(1000),
+                                timezone: "UTC".into(),
+                                sector: Some("FX Pair".into()),
+                                active: true,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        results.truncate(40);
+        Ok(results)
+    }
+
+    pub async fn fetch_live_quote(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<LiveQuote, MarketError> {
+        match instrument_id.asset_class {
+            AssetClass::Crypto => match self.binance.fetch_ticker_24hr(instrument_id).await {
+                Ok(q) => Ok(q),
+                Err(_) => self.gate_spot.fetch_ticker(instrument_id).await,
+            },
+            AssetClass::Equity | AssetClass::Index | AssetClass::Fx => {
+                let y_sym = YahooPublicProvider::yahoo_symbol_for(instrument_id);
+                self.yahoo.fetch_quote(instrument_id, &y_sym).await
+            }
+        }
     }
 
     pub fn upsert_watchlist(
@@ -337,6 +530,33 @@ impl MarketPlusEngine {
         interval: Interval,
         limit: usize,
     ) -> Result<Vec<Bar>, MarketError> {
+        self.refresh_bars_range(instrument_id, interval, None, limit)
+            .await
+    }
+
+    pub async fn refresh_bars_range(
+        &self,
+        instrument_id: &InstrumentId,
+        interval: Interval,
+        range_code: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Bar>, MarketError> {
+        let yahoo_range = match range_code {
+            Some("1D") => "1d",
+            Some("5D") => "5d",
+            Some("1M") => "1mo",
+            Some("3M") => "3mo",
+            Some("6M") => "6mo",
+            Some("1Y") => "1y",
+            Some("All") => "max",
+            _ => match interval {
+                Interval::Mo1 => "10y",
+                Interval::W1 => "5y",
+                Interval::D1 => "2y",
+                Interval::H4 | Interval::H1 | Interval::M30 | Interval::M15 => "1mo",
+                Interval::M5 | Interval::M1 => "5d",
+            },
+        };
         let bars = match instrument_id.asset_class {
             AssetClass::Crypto => match self
                 .binance
@@ -358,11 +578,10 @@ impl MarketPlusEngine {
                 {
                     td_bars
                 } else {
-                    let y_sym = format!("{}=X", instrument_id.symbol);
-                    let range = if interval == Interval::D1 { "2y" } else { "5d" };
+                    let y_sym = YahooPublicProvider::yahoo_symbol_for(instrument_id);
                     match self
                         .yahoo
-                        .fetch_chart(instrument_id, &y_sym, interval, range)
+                        .fetch_chart(instrument_id, &y_sym, interval, yahoo_range)
                         .await
                     {
                         Ok(v) => v,
@@ -376,13 +595,12 @@ impl MarketPlusEngine {
                 }
             }
             AssetClass::Equity | AssetClass::Index => {
-                if self.idx.has_licensed_key() {
+                if self.idx.has_licensed_key() && instrument_id.asset_class == AssetClass::Equity {
                     self.idx.fetch_licensed_history(instrument_id).await?
                 } else {
-                    let y_sym = format!("{}.JK", instrument_id.symbol);
-                    let range = if interval == Interval::D1 { "2y" } else { "5d" };
+                    let y_sym = YahooPublicProvider::yahoo_symbol_for(instrument_id);
                     self.yahoo
-                        .fetch_chart(instrument_id, &y_sym, interval, range)
+                        .fetch_chart(instrument_id, &y_sym, interval, yahoo_range)
                         .await?
                 }
             }
@@ -1111,11 +1329,7 @@ impl MarketPlusEngine {
         &self,
         instrument_id: &InstrumentId,
     ) -> Result<EquityResearchReport, MarketError> {
-        let y_sym = if instrument_id.venue == "IDX" {
-            format!("{}.JK", instrument_id.symbol)
-        } else {
-            instrument_id.symbol.clone()
-        };
+        let y_sym = YahooPublicProvider::yahoo_symbol_for(instrument_id);
         let (bars, actions) = self
             .yahoo
             .fetch_chart_with_events(instrument_id, &y_sym, Interval::D1, "2y")

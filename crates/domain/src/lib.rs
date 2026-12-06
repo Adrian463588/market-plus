@@ -112,6 +112,8 @@ pub enum Interval {
     M5,
     #[serde(rename = "15m")]
     M15,
+    #[serde(rename = "30m")]
+    M30,
     #[serde(rename = "1h")]
     H1,
     #[serde(rename = "4h")]
@@ -130,6 +132,7 @@ impl Interval {
             Self::M1 => "1m",
             Self::M5 => "5m",
             Self::M15 => "15m",
+            Self::M30 => "30m",
             Self::H1 => "1h",
             Self::H4 => "4h",
             Self::D1 => "1d",
@@ -143,6 +146,7 @@ impl Interval {
             Self::M1 => 60_000,
             Self::M5 => 300_000,
             Self::M15 => 900_000,
+            Self::M30 => 1_800_000,
             Self::H1 => 3_600_000,
             Self::H4 => 14_400_000,
             Self::D1 => 86_400_000,
@@ -597,6 +601,22 @@ pub struct GroundedExplanation {
     pub conflicting_evidence: Vec<String>,
     pub missing_data: Vec<String>,
     pub abstain: bool,
+}
+
+/// Real latest market quotation with full provenance and session state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveQuote {
+    pub instrument_id: InstrumentId,
+    pub price: f64,
+    pub change_pct: Option<f64>,
+    pub bid: Option<f64>,
+    pub ask: Option<f64>,
+    pub volume_24h: Option<f64>,
+    pub provider_id: String,
+    pub venue: String,
+    pub market_state: String,
+    pub as_of_ts: i64,
+    pub retrieved_ts: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

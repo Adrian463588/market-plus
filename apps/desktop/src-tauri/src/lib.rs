@@ -66,6 +66,7 @@ fn parse_interval(s: &str) -> Result<Interval, MarketError> {
         "1m" => Ok(Interval::M1),
         "5m" => Ok(Interval::M5),
         "15m" => Ok(Interval::M15),
+        "30m" => Ok(Interval::M30),
         "1h" => Ok(Interval::H1),
         "4h" => Ok(Interval::H4),
         "1d" => Ok(Interval::D1),
