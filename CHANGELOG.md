@@ -2,6 +2,17 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [Unreleased] — 2.3.0 candidate
+
+- Install the original candlestick-plus mark on Windows and Android, with adaptive, round and monochrome launcher resources on Android.
+- Generate API-safe Android UniFFI bindings and run Android lint in CI.
+- Update bundled SQLite to address [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459).
+- Normalize exchange suffixes and currency-pair separators in provider-backed search. Exact matches appear first and FX results require catalog or provider metadata.
+- Browse the KSEI share register and Binance and Indodax spot catalogs. Resolve lowercase IDX tickers, Shiba Inu by name, and GOLDUSD to XAU/USD. Search filters and empty states now work on Android Markets and the symbol sheet.
+- Fix the Markets blank screen caused by a mismatch between the native IDX calendar response and the desktop UI.
+- Screen cached market history by market, percentage move or relative volume. Rows link to available charts and show the source and timestamp of the latest closed bar.
+- Evaluate the Rust logistic regression on chronological closed bars with training-only scaling, a one-bar minimum purge, log loss and balanced accuracy. BBCA and SOLUSDT trailed the base-rate baseline on both Brier score and log loss, so the app continues to use deterministic research signals.
+
 ## [2.2.0] - 2026-12-06 (Harness-v2 Alignment, Analysis Consistency & Cross-Platform UI Polish)
 ### Added & Changed
 - **Guardrails & Architecture (`scripts/no-mock-guard.sh`, `.github/workflows/ci.yml`, `docs/audit-results.md`, `docs/adr/ADR-008-chart-engine-and-harness-v2-alignment.md`)**:

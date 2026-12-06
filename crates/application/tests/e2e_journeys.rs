@@ -19,6 +19,154 @@ fn fixtures_dir() -> PathBuf {
 }
 
 #[tokio::test]
+#[ignore = "requires real KSEI, Binance and Indodax catalog connections"]
+async fn browse_full_provider_catalogs() {
+    let engine = MarketPlusEngine::open_in_memory().unwrap();
+    let crypto = engine
+        .search_instruments("", Some(AssetClass::Crypto))
+        .await
+        .unwrap();
+    for venue in ["BINANCE", "INDODAX"] {
+        let count = crypto.iter().filter(|item| item.id.venue == venue).count();
+        println!("{venue} browse count={count}");
+        assert!(count > 100);
+    }
+    let equities = engine
+        .search_instruments("", Some(AssetClass::Equity))
+        .await
+        .unwrap();
+    println!("KSEI/IDX browse count={}", equities.len());
+    assert!(equities.len() > 500);
+    assert!(equities.iter().any(|item| item.id.symbol == "INCO"));
+    assert!(equities.iter().any(|item| item.id.symbol == "ANTM"));
+}
+
+#[tokio::test]
+#[ignore = "requires real Yahoo Finance, Indodax and Gold API connections"]
+async fn provider_search_covers_reported_missing_instruments() {
+    let engine = MarketPlusEngine::open_in_memory().unwrap();
+    for (query, class, expected) in [
+        ("inco", AssetClass::Equity, "INCO"),
+        ("antm", AssetClass::Equity, "ANTM"),
+        ("EUR/USD", AssetClass::Fx, "EURUSD"),
+        ("GOLDUSD", AssetClass::Fx, "XAUUSD"),
+    ] {
+        let items = engine.search_instruments(query, Some(class)).await.unwrap();
+        let selected = items
+            .iter()
+            .find(|item| item.id.symbol == expected)
+            .unwrap();
+        let quote = engine.fetch_live_quote(&selected.id).await.unwrap();
+        assert_eq!(quote.instrument_id, selected.id);
+        assert!(quote.price > 0.0 && quote.as_of_ts > 0);
+        println!(
+            "{query} -> {} via {}",
+            selected.id.canonical_key(),
+            quote.provider_id
+        );
+    }
+
+    let items = engine
+        .search_instruments("SHIBA", Some(AssetClass::Crypto))
+        .await
+        .unwrap();
+    let shiba = items
+        .iter()
+        .find(|item| item.id.venue == "INDODAX" && item.id.symbol == "SHIBIDR")
+        .unwrap();
+    engine.ensure_instrument(shiba).unwrap();
+    assert_eq!(shiba.lot_size, Decimal::ONE);
+    assert_eq!(shiba.tick_size, Decimal::new(1, 6));
+    let bars = engine
+        .refresh_bars(&shiba.id, Interval::D1, 20)
+        .await
+        .unwrap();
+    assert!(bars.len() >= 15);
+    assert!(bars
+        .iter()
+        .all(|bar| bar.instrument_id == shiba.id && bar.provider_id == "indodax_public"));
+    let quote = engine.fetch_live_quote(&shiba.id).await.unwrap();
+    assert_eq!(quote.instrument_id, shiba.id);
+    assert!(quote.price > 0.0);
+    println!(
+        "SHIBA -> SHIBIDR via {} with {} candles",
+        quote.provider_id,
+        bars.len()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires direct access to the public market data providers"]
+async fn provider_catalog_history_and_model_report_use_real_observations() {
+    let engine = MarketPlusEngine::open_in_memory().unwrap();
+    for (query, asset, symbol, interval, evaluate_model) in [
+        ("INCO.JK", AssetClass::Equity, "INCO", Interval::D1, false),
+        ("BBCA.JK", AssetClass::Equity, "BBCA", Interval::D1, true),
+        ("BMRI.JK", AssetClass::Equity, "BMRI", Interval::D1, false),
+        (
+            "SOL-USDT",
+            AssetClass::Crypto,
+            "SOLUSDT",
+            Interval::D1,
+            true,
+        ),
+        (
+            "XRP/USDT",
+            AssetClass::Crypto,
+            "XRPUSDT",
+            Interval::D1,
+            false,
+        ),
+        (
+            "TRXUSDT",
+            AssetClass::Crypto,
+            "TRXUSDT",
+            Interval::D1,
+            false,
+        ),
+        (
+            "DOGEUSDT",
+            AssetClass::Crypto,
+            "DOGEUSDT",
+            Interval::D1,
+            false,
+        ),
+        ("AUD / JPY", AssetClass::Fx, "AUDJPY", Interval::H1, false),
+        ("EURUSD", AssetClass::Fx, "EURUSD", Interval::H1, false),
+    ] {
+        let found = engine.search_instruments(query, Some(asset)).await.unwrap();
+        let instrument = found.first().expect("provider returned no instrument");
+        assert_eq!(instrument.id.symbol, symbol);
+        engine.ensure_instrument(instrument).unwrap();
+        let bars = engine
+            .refresh_bars(&instrument.id, interval, 500)
+            .await
+            .unwrap();
+        let last_closed = bars.iter().rev().find(|bar| bar.is_final).unwrap();
+        assert!(bars.len() >= 40, "{symbol}: insufficient history");
+        assert_eq!(last_closed.instrument_id, instrument.id);
+        assert!(last_closed.close > Decimal::ZERO);
+        println!(
+            "{} {} {} bars={} closed_ts={}",
+            symbol,
+            interval.as_str(),
+            last_closed.provider_id,
+            bars.len(),
+            last_closed.close_ts,
+        );
+        if evaluate_model {
+            let report = engine
+                .train_eval_ml_baseline(&instrument.id, interval)
+                .unwrap();
+            assert!(report.test_samples >= 40);
+            assert!(report.model_log_loss.unwrap().is_finite());
+            assert!(report.model_balanced_accuracy.is_some());
+            println!("{symbol} model {}", serde_json::to_string(&report).unwrap());
+        }
+    }
+}
+
+#[tokio::test]
 async fn e2e_idx_research_signal_event_study_and_grounded_report() {
     let engine = MarketPlusEngine::open_in_memory().unwrap();
     let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();

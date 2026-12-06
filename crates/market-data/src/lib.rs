@@ -19,6 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::broadcast;
 
+mod indodax;
+pub use indodax::IndodaxProvider;
+
 /// Bounded event bus with dedupe tracking and backpressure visibility.
 #[derive(Clone)]
 pub struct EventBus {
@@ -1533,6 +1536,50 @@ pub struct FxProvider {
 }
 
 impl FxProvider {
+    pub async fn fetch_gold_spot(
+        &self,
+        instrument: &InstrumentId,
+    ) -> Result<LiveQuote, MarketError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct GoldSpot {
+            price: f64,
+            symbol: String,
+            currency: String,
+            updated_at: chrono::DateTime<chrono::Utc>,
+        }
+        let data: GoldSpot =
+            send_get_with_retry(&self.client, "https://api.gold-api.com/price/XAU")
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(|err| MarketError::Offline(format!("Gold API: {err}")))?
+                .json()
+                .await
+                .map_err(|err| MarketError::InvalidInput(format!("Gold API response: {err}")))?;
+        if data.symbol != "XAU"
+            || data.currency != "USD"
+            || !data.price.is_finite()
+            || data.price <= 0.0
+        {
+            return Err(MarketError::InvalidInput(
+                "Gold API did not return a valid XAU/USD quote".into(),
+            ));
+        }
+        Ok(LiveQuote {
+            instrument_id: instrument.clone(),
+            price: data.price,
+            change_pct: None,
+            bid: None,
+            ask: None,
+            volume_24h: None,
+            provider_id: "gold_api".into(),
+            venue: "Gold API Spot".into(),
+            market_state: "Snapshot".into(),
+            as_of_ts: data.updated_at.timestamp_millis(),
+            retrieved_ts: chrono::Utc::now().timestamp_millis(),
+        })
+    }
+
     pub fn new(secrets: Arc<dyn SecretStore>) -> Self {
         let client = build_http_client("MarketPlus/2.0.0", 15);
         Self {
@@ -1958,11 +2005,76 @@ impl MarketDataProvider for FxProvider {
 /// Authorized IDX importer & key-gated adapter. Never fabricates IDX prices or broker data.
 pub struct IdxAdapter {
     secrets: Arc<dyn SecretStore>,
+    catalog: Mutex<Option<(std::time::Instant, Vec<Instrument>)>>,
 }
 
 impl IdxAdapter {
     pub fn new(secrets: Arc<dyn SecretStore>) -> Self {
-        Self { secrets }
+        Self {
+            secrets,
+            catalog: Mutex::new(None),
+        }
+    }
+
+    pub fn cached_share_catalog(&self) -> Option<Vec<Instrument>> {
+        let cache = self.catalog.lock().ok()?;
+        let (time, list) = cache.as_ref()?;
+        (time.elapsed() < Duration::from_secs(3600)).then(|| list.clone())
+    }
+
+    pub async fn public_share_catalog(&self) -> Result<Vec<Instrument>, MarketError> {
+        if let Some(list) = self.cached_share_catalog() {
+            return Ok(list);
+        }
+        let client = build_http_client("MarketPlus/2.3", 15);
+        let text = send_get_with_retry(
+            &client,
+            "https://web.ksei.co.id/services/registered-securities/shares?setLocale=id-ID",
+        )
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|err| MarketError::Offline(format!("KSEI share register: {err}")))?
+        .text()
+        .await
+        .map_err(|err| MarketError::Offline(format!("KSEI share register: {err}")))?;
+        let list = Self::parse_public_share_catalog(&text);
+        if list.is_empty() {
+            return Err(MarketError::Offline(
+                "KSEI share register returned no symbols".into(),
+            ));
+        }
+        if let Ok(mut cache) = self.catalog.lock() {
+            *cache = Some((std::time::Instant::now(), list.clone()));
+        }
+        Ok(list)
+    }
+
+    fn parse_public_share_catalog(html: &str) -> Vec<Instrument> {
+        html.split("<tr>")
+            .filter_map(|row| {
+                let (_, linked) =
+                    row.split_once("href=\"/services/registered-securities/shares/lc/")?;
+                let (symbol, fields) = linked.split_once('\u{22}')?;
+                if symbol.len() != 4 || !symbol.bytes().all(|byte| byte.is_ascii_uppercase()) {
+                    return None;
+                }
+                let (_, name_cell) = fields.split_once("<td>")?;
+                let (name, _) = name_cell.split_once("</td>")?;
+                let name = name.trim().replace("&amp;", "&");
+                if name.is_empty() || name.contains('<') {
+                    return None;
+                }
+                Some(Instrument {
+                    id: InstrumentId::new("IDX", symbol, AssetClass::Equity, "IDR").ok()?,
+                    name,
+                    tick_size: Decimal::ONE,
+                    lot_size: Decimal::from(100),
+                    timezone: "Asia/Jakarta".into(),
+                    sector: Some("KSEI share register".into()),
+                    active: true,
+                })
+            })
+            .collect()
     }
 
     pub fn has_licensed_key(&self) -> bool {

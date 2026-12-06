@@ -134,7 +134,10 @@ class MainActivity : ComponentActivity() {
                         assetClass = assetClass,
                         quoteCurrency = quoteCurrency,
                         name = o.optString("name", symbol),
-                        timezone = o.optString("timezone", "UTC")
+                        timezone = o.optString("timezone", "UTC"),
+                        tickSize = o.optString("tick_size", if (assetClass == "equity") "1" else "0.0001"),
+                        lotSize = o.optString("lot_size", if (assetClass == "equity") "100" else "0.001"),
+                        sector = if (o.isNull("sector")) null else o.optString("sector")
                     )
                 )
             }
@@ -149,10 +152,10 @@ class MainActivity : ComponentActivity() {
             put("quote_currency", inst.quoteCurrency)
         })
         put("name", inst.name)
-        put("tick_size", if (inst.assetClass == "equity") "1" else "0.0001")
-        put("lot_size", if (inst.assetClass == "equity") "100" else "0.001")
+        put("tick_size", inst.tickSize)
+        put("lot_size", inst.lotSize)
         put("timezone", inst.timezone)
-        put("sector", JSONObject.NULL)
+        put("sector", inst.sector ?: JSONObject.NULL)
         put("active", true)
     }.toString()
 
@@ -161,7 +164,7 @@ class MainActivity : ComponentActivity() {
         MobileQuote(
             instrumentKey = key,
             price = o.optDouble("price"),
-            changePct24h = if (o.isNull("change_pct_24h")) null else o.optDouble("change_pct_24h"),
+            changePct24h = o.optDouble("change_pct").takeIf { it.isFinite() },
             providerId = o.optString("provider_id"),
             marketState = o.optString("market_state", "LIVE"),
             asOfTs = o.optLong("as_of_ts"),
@@ -180,7 +183,7 @@ class MainActivity : ComponentActivity() {
                     MobileQuote(
                         instrumentKey = key,
                         price = o.optDouble("price"),
-                        changePct24h = if (o.isNull("change_pct_24h")) null else o.optDouble("change_pct_24h"),
+                        changePct24h = o.optDouble("change_pct").takeIf { it.isFinite() },
                         providerId = o.optString("provider_id"),
                         marketState = o.optString("market_state", "LIVE"),
                         asOfTs = o.optLong("as_of_ts"),
@@ -355,6 +358,31 @@ class MainActivity : ComponentActivity() {
                 savedLocaleName = next.locale.name
             }
 
+            fun searchCatalog(query: String, filter: String) {
+                searchJob?.cancel()
+                val asset = filter.takeIf { it in listOf("equity", "crypto", "fx") }
+                val needsProvider = filter != "watchlist" && (query.isNotBlank() || asset != null)
+                updateState {
+                    it.copy(searchQuery = query, assetFilter = filter, searchResults = emptyList(),
+                        searching = needsProvider, searchFailed = false)
+                }
+                if (!needsProvider) return
+                searchJob = lifecycleScope.launch {
+                    delay(220)
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val engine = checkNotNull(rustEngine)
+                            parseInstrumentsJson(engine.searchInstrumentsJson(query, asset))
+                        }
+                    }
+                    updateState {
+                        if (it.searchQuery != query || it.assetFilter != filter) it
+                        else it.copy(searchResults = result.getOrDefault(emptyList()),
+                            searching = false, searchFailed = result.isFailure)
+                    }
+                }
+            }
+
             LaunchedEffect(Unit) {
                 withContext(Dispatchers.IO) {
                     try {
@@ -454,6 +482,15 @@ class MainActivity : ComponentActivity() {
                     symbolLoadJob = lifecycleScope.launch(Dispatchers.IO) {
                         try {
                             val eng = rustEngine ?: error("Engine unavailable")
+                            val quote = runCatching { eng.fetchLiveQuoteJson(targetKey) }
+                                .getOrNull()?.let { parseQuoteJson(targetKey, it) }
+                            if (quote != null) {
+                                withContext(Dispatchers.Main) {
+                                    if (symbolLoadSeq.get() == seq) {
+                                        updateState { it.copy(quoteByKey = it.quoteByKey + (targetKey to quote)) }
+                                    }
+                                }
+                            }
                             val rawBars = if (forceRefresh) {
                                 eng.refreshBarsRange(targetKey, targetIv, targetRange, 250u)
                             } else {
@@ -473,8 +510,6 @@ class MainActivity : ComponentActivity() {
                                 targetKey,
                                 runCatching { eng.listDrawingsJson(targetKey, null) }.getOrDefault("[]")
                             )
-                            val quote = runCatching { eng.fetchLiveQuoteJson(targetKey) }
-                                .getOrNull()?.let { parseQuoteJson(targetKey, it) }
                             val batchQuotes = if (forceRefresh) {
                                 val keys = state.instruments.take(24).map { it.canonicalKey }
                                 if (keys.isNotEmpty()) {
@@ -808,31 +843,8 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     onSelectTab = { nextTab -> updateState { it.copy(tab = nextTab, fullscreenChart = false) } },
                     onSelectSymbol = { key -> loadSymbolWorkspace(key, state.interval, state.rangeCode, forceRefresh = false) },
-                    onSearchQueryChange = { q ->
-                        updateState { it.copy(searchQuery = q, searching = q.isNotBlank()) }
-                        searchJob?.cancel()
-                        if (q.isNotBlank()) {
-                            searchJob = lifecycleScope.launch(Dispatchers.IO) {
-                                delay(220)
-                                val eng = rustEngine ?: return@launch
-                                val ac = when (state.assetFilter) {
-                                    "equity", "crypto", "fx" -> state.assetFilter
-                                    else -> null
-                                }
-                                val results = parseInstrumentsJson(
-                                    runCatching { eng.searchInstrumentsJson(q, ac) }.getOrDefault("[]")
-                                )
-                                withContext(Dispatchers.Main) {
-                                    updateState { it.copy(searchResults = results, searching = false) }
-                                }
-                            }
-                        } else {
-                            updateState { it.copy(searchResults = emptyList(), searching = false) }
-                        }
-                    },
-                    onAssetFilterChange = { af ->
-                        updateState { it.copy(assetFilter = af) }
-                    },
+                    onSearchQueryChange = { query -> searchCatalog(query, state.assetFilter) },
+                    onAssetFilterChange = { filter -> searchCatalog(state.searchQuery, filter) },
                     onSelectSearchInstrument = { inst ->
                         lifecycleScope.launch(Dispatchers.IO) {
                             runCatching {

@@ -14,3 +14,8 @@ Use [REVIEW.md](REVIEW.md) for source precedence and unresolved decisions, and [
 - Enforce symbol-keyed state isolation on UI views so results, freshness banners, signals, or errors never render under a different symbol.
 - Keep one filled primary action per screen; map all errors through `UiErrorMapper` with a plain message, `Retry`, and collapsible technical `Details` (never display raw exceptions, URLs, or `msg=` prefixes).
 - Keep EN and ID copy concise, human, and aligned with the `DESIGN.md` glossary.
+
+## Native release verification
+
+- Generate the Android bindings with `crates/ffi/uniffi.toml` and verify both `:shared:lintDebug` and `:androidApp:lintDebug`. Debug APK checks and same-signature release upgrades are separate gates.
+- Use the Sprint 10 ledger for native acceptance and provider coverage. Set `MARKETPLUS_E2E_SCREENSHOTS` when running browser smoke tests into a separate evidence folder.

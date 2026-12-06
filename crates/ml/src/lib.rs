@@ -34,6 +34,16 @@ pub struct ModelCard {
     pub dataset_sha256: String,
     pub weights: Vec<f64>,
     pub bias: f64,
+    #[serde(default)]
+    pub prediction_horizon_bars: Option<usize>,
+    #[serde(default)]
+    pub model_log_loss: Option<f64>,
+    #[serde(default)]
+    pub naive_baseline_log_loss: Option<f64>,
+    #[serde(default)]
+    pub model_balanced_accuracy: Option<f64>,
+    #[serde(default)]
+    pub naive_baseline_balanced_accuracy: Option<f64>,
 }
 
 fn sigmoid(z: f64) -> f64 {
@@ -45,6 +55,18 @@ pub fn build_causal_features(bars: &[Bar]) -> Result<(Vec<[f64; 4]>, Vec<f64>), 
     if bars.len() < 40 {
         return Err(MarketError::InvalidInput(
             "ML pipeline requires at least 40 bars".into(),
+        ));
+    }
+    if bars.windows(2).any(|pair| {
+        pair[0].instrument_id != pair[1].instrument_id
+            || pair[0].interval != pair[1].interval
+            || pair[0].provider_id != pair[1].provider_id
+            || pair[0].close_ts >= pair[1].close_ts
+    }) || bars.iter().any(|bar| !bar.is_final)
+    {
+        return Err(MarketError::InvalidInput(
+            "ML requires chronological closed bars from one provider, instrument and interval"
+                .into(),
         ));
     }
     let cs = closes(bars);
@@ -87,8 +109,9 @@ pub fn train_and_evaluate_baseline(
     let (xs, ys) = build_causal_features(bars)?;
     let n = xs.len();
     let train_end = ((n as f64) * train_ratio.clamp(0.5, 0.85)) as usize;
-    let test_start = train_end + embargo_bars;
-    if test_start + 5 > n {
+    let embargo_bars = embargo_bars.max(1);
+    let test_start = train_end.saturating_add(embargo_bars);
+    if test_start > n - 5 {
         return Err(MarketError::InvalidInput(
             "Insufficient bars after train+embargo split for OOS evaluation".into(),
         ));
@@ -99,6 +122,26 @@ pub fn train_and_evaluate_baseline(
     let x_test = &xs[test_start..];
     let y_test = &ys[test_start..];
 
+    let train_count = x_train.len() as f64;
+    let train_mean: [f64; 4] =
+        std::array::from_fn(|j| x_train.iter().map(|x| x[j]).sum::<f64>() / train_count);
+    let train_scale: [f64; 4] = std::array::from_fn(|j| {
+        let std_dev = (x_train
+            .iter()
+            .map(|x| (x[j] - train_mean[j]).powi(2))
+            .sum::<f64>()
+            / train_count)
+            .sqrt();
+        if std_dev > 1e-9 {
+            std_dev
+        } else {
+            1.0
+        }
+    });
+    let normalized_train: Vec<[f64; 4]> = x_train
+        .iter()
+        .map(|x| std::array::from_fn(|j| (x[j] - train_mean[j]) / train_scale[j]))
+        .collect();
     let mut w = [0.0f64; 4];
     let mut b = 0.0f64;
     let lr = 0.05;
@@ -106,7 +149,7 @@ pub fn train_and_evaluate_baseline(
     for _epoch in 0..250 {
         let mut gw = [0.0f64; 4];
         let mut gb = 0.0f64;
-        for (xi, &yi) in x_train.iter().zip(y_train.iter()) {
+        for (xi, &yi) in normalized_train.iter().zip(y_train.iter()) {
             let z = b + w.iter().zip(xi.iter()).map(|(wj, xj)| wj * xj).sum::<f64>();
             let err = sigmoid(z) - yi;
             gb += err;
@@ -114,11 +157,15 @@ pub fn train_and_evaluate_baseline(
                 gw[j] += err * xi[j];
             }
         }
-        let m = x_train.len() as f64;
-        b -= lr * (gb / m);
+        b -= lr * (gb / train_count);
         for j in 0..4 {
-            w[j] -= lr * ((gw[j] / m) + l2 * w[j]);
+            w[j] -= lr * ((gw[j] / train_count) + l2 * w[j]);
         }
+    }
+    // Report coefficients in the original feature units used by existing callers.
+    for j in 0..4 {
+        w[j] /= train_scale[j];
+        b -= w[j] * train_mean[j];
     }
 
     let train_pos_rate = y_train.iter().sum::<f64>() / y_train.len() as f64;
@@ -129,6 +176,10 @@ pub fn train_and_evaluate_baseline(
     let mut naive_brier = 0.0;
     let mut model_correct = 0usize;
     let mut naive_correct = 0usize;
+    let mut class_count = [0usize; 2];
+    let mut model_class_correct = [0usize; 2];
+    let mut model_log_loss = 0.0;
+    let mut naive_log_loss = 0.0;
     let mut preds = Vec::with_capacity(x_test.len());
 
     for (xi, &yi) in x_test.iter().zip(y_test.iter()) {
@@ -137,8 +188,17 @@ pub fn train_and_evaluate_baseline(
         preds.push((p, yi));
         model_brier += (p - yi).powi(2);
         naive_brier += (naive_pred - yi).powi(2);
+        model_log_loss -= if yi == 1.0 { p.ln() } else { (-p).ln_1p() };
+        naive_log_loss -= if yi == 1.0 {
+            naive_pred.ln()
+        } else {
+            (-naive_pred).ln_1p()
+        };
+        let class = usize::from(yi == 1.0);
+        class_count[class] += 1;
         if (if p >= 0.5 { 1.0 } else { 0.0 } - yi).abs() < 0.5 {
             model_correct += 1;
+            model_class_correct[class] += 1;
         }
         if (naive_cls - yi).abs() < 0.5 {
             naive_correct += 1;
@@ -188,7 +248,7 @@ pub fn train_and_evaluate_baseline(
 
     Ok(ModelCard {
         model_name: "L2-Logistic-NextBar-Direction".into(),
-        version: "1.0.0".into(),
+        version: "1.1.0".into(),
         license: "Clean-room Rust implementation (Market Plus)".into(),
         features: vec![
             "ret_1bar_pct".into(),
@@ -211,6 +271,15 @@ pub fn train_and_evaluate_baseline(
         dataset_sha256,
         weights: w.to_vec(),
         bias: b,
+        prediction_horizon_bars: Some(1),
+        model_log_loss: Some(model_log_loss / tn),
+        naive_baseline_log_loss: Some(naive_log_loss / tn),
+        model_balanced_accuracy: (class_count[0] > 0 && class_count[1] > 0).then(|| {
+            (model_class_correct[0] as f64 / class_count[0] as f64
+                + model_class_correct[1] as f64 / class_count[1] as f64)
+                / 2.0
+        }),
+        naive_baseline_balanced_accuracy: (class_count[0] > 0 && class_count[1] > 0).then_some(0.5),
     })
 }
 
@@ -281,5 +350,50 @@ mod tests {
         assert_eq!(card.embargo_bars, 3);
         assert!(card.model_brier_score.is_finite());
         assert!(!card.calibration_bins.is_empty());
+        let report = serde_json::to_value(&card).unwrap();
+        assert!(report["model_log_loss"].as_f64().unwrap() > 0.0);
+        assert!(report["naive_baseline_log_loss"].as_f64().unwrap() > 0.0);
+        assert_eq!(
+            report["naive_baseline_balanced_accuracy"].as_f64(),
+            Some(0.5)
+        );
+        assert_eq!(report["prediction_horizon_bars"].as_u64(), Some(1));
+    }
+
+    #[test]
+    fn ml_rejects_non_chronological_input_and_enforces_a_one_bar_purge() {
+        let id = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let mut bars: Vec<Bar> = (0..100)
+            .map(|i| {
+                let price = Decimal::from(100 + i);
+                Bar {
+                    instrument_id: id.clone(),
+                    interval: Interval::H1,
+                    open_ts: i64::from(i) * 3_600_000,
+                    close_ts: i64::from(i + 1) * 3_600_000 - 1,
+                    open: price,
+                    high: price,
+                    low: price,
+                    close: price,
+                    volume: Decimal::ONE,
+                    volume_kind: VolumeKind::ExchangeVolume,
+                    provider_id: "fixture".into(),
+                    revision: 1,
+                    is_final: true,
+                    received_ts: i64::from(i + 1) * 3_600_000,
+                }
+            })
+            .collect();
+        let card = train_and_evaluate_baseline(&bars, 0.7, 0).unwrap();
+        assert_eq!(card.embargo_bars, 1);
+        assert_eq!(
+            serde_json::to_value(&card).unwrap()["model_balanced_accuracy"],
+            serde_json::Value::Null
+        );
+        bars.swap(42, 43);
+        assert!(train_and_evaluate_baseline(&bars, 0.7, 3).is_err());
+        bars.swap(42, 43);
+        bars[42].provider_id = "other_feed".into();
+        assert!(train_and_evaluate_baseline(&bars, 0.7, 3).is_err());
     }
 }

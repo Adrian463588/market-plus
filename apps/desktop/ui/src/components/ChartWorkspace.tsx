@@ -770,7 +770,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
 
   const livePrice = quote?.price ?? (lastBar ? Number(lastBar.close) : null);
   const pctChange =
-    quote?.change_pct_24h ??
+    quote?.change_pct ??
     (lastBar && prevBar && Number(prevBar.close) !== 0
       ? ((Number(lastBar.close) - Number(prevBar.close)) / Number(prevBar.close)) * 100
       : null);
@@ -1213,7 +1213,9 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
                 }}
               >
                 <div>
-                  <p>No price bars cached for <strong>{instrument.id.symbol}</strong> ({interval}).</p>
+                  {quote?.provider_id === 'gold_api'
+                    ? <p>Gold spot quote available. Historical candles require a configured Twelve Data feed.</p>
+                    : <p>No price bars cached for <strong>{instrument.id.symbol}</strong> ({interval}).</p>}
                   <button className="mp-btn mp-btn-primary" onClick={onRefresh}>
                     Fetch Live / Refresh
                   </button>

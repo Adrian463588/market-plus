@@ -25,7 +25,8 @@ use market_plus_indicators::{
 use market_plus_market_data::{
     validate_readonly_provider_key, BinanceProvider, CancellationRegistry, EventBus,
     FearGreedPoint, FxProvider, GateDerivativesProvider, GateSpotProvider, IdxAdapter,
-    InMemorySecretStore, NewsSentimentFeed, TwelveDataFxProvider, YahooPublicProvider,
+    InMemorySecretStore, IndodaxProvider, NewsSentimentFeed, TwelveDataFxProvider,
+    YahooPublicProvider,
 };
 use market_plus_ml::{train_and_evaluate_baseline, ModelCard};
 use market_plus_patterns::{
@@ -134,6 +135,7 @@ pub struct MarketPlusEngine {
     pub secrets: Arc<dyn SecretStore>,
     pub binance: Arc<BinanceProvider>,
     pub gate_spot: Arc<GateSpotProvider>,
+    pub indodax: Arc<IndodaxProvider>,
     pub fx: Arc<FxProvider>,
     pub twelvedata: Arc<TwelveDataFxProvider>,
     pub idx: Arc<IdxAdapter>,
@@ -174,6 +176,7 @@ impl MarketPlusEngine {
             secrets,
             binance,
             gate_spot,
+            indodax: Arc::new(IndodaxProvider::default()),
             fx,
             twelvedata,
             idx,
@@ -398,13 +401,13 @@ impl MarketPlusEngine {
         asset_class: Option<AssetClass>,
     ) -> Result<Vec<Instrument>, MarketError> {
         let raw_q = query.trim();
-        let norm_q = raw_q.replace('/', "").to_uppercase();
+        let norm_q = canonical_search_symbol(raw_q);
         let lower_q = raw_q.to_lowercase();
         let matches = |inst: &Instrument| -> bool {
             if lower_q.is_empty() {
                 return true;
             }
-            inst.id.symbol.to_uppercase().contains(&norm_q)
+            (!norm_q.is_empty() && canonical_search_symbol(&inst.id.symbol).contains(&norm_q))
                 || inst.id.symbol.to_lowercase().contains(&lower_q)
                 || inst.name.to_lowercase().contains(&lower_q)
                 || inst.id.venue.to_lowercase().contains(&lower_q)
@@ -415,69 +418,180 @@ impl MarketPlusEngine {
                     .unwrap_or(false)
         };
 
-        let local = self.store.list_instruments(asset_class)?;
+        let mut local = self.store.list_instruments(asset_class)?;
+        if asset_class == Some(AssetClass::Equity) {
+            local.extend(self.store.list_instruments(Some(AssetClass::Index))?);
+        }
         let mut results: Vec<Instrument> = local.into_iter().filter(matches).collect();
         let mut seen: std::collections::HashSet<String> =
             results.iter().map(|i| i.id.canonical_key()).collect();
 
-        if !raw_q.is_empty() {
-            if matches!(asset_class, None | Some(AssetClass::Crypto)) {
-                if let Ok(catalog) = self.binance.fetch_spot_catalog().await {
-                    for inst in catalog.into_iter().filter(matches) {
-                        if seen.insert(inst.id.canonical_key()) {
-                            results.push(inst);
+        if matches!(asset_class, None | Some(AssetClass::Fx))
+            && (norm_q == "XAUUSD"
+                || norm_q == "GOLD"
+                || (raw_q.is_empty() && asset_class == Some(AssetClass::Fx)))
+        {
+            let id = InstrumentId::new("FX_REF", "XAUUSD", AssetClass::Fx, "USD")?;
+            if seen.insert(id.canonical_key()) {
+                results.push(Instrument {
+                    id,
+                    name: "Gold spot (USD per troy ounce)".into(),
+                    tick_size: Decimal::new(1, 2),
+                    lot_size: Decimal::ONE,
+                    timezone: "UTC".into(),
+                    sector: Some("Precious metals".into()),
+                    active: true,
+                });
+            }
+        }
+
+        if raw_q.is_empty() {
+            let public = match asset_class {
+                Some(AssetClass::Equity) => self.idx.public_share_catalog().await?,
+                Some(AssetClass::Crypto) => {
+                    let (binance, indodax) = tokio::join!(
+                        self.binance.fetch_spot_catalog(),
+                        self.indodax.fetch_catalog()
+                    );
+                    match (binance, indodax) {
+                        (Ok(mut primary), Ok(regional)) => {
+                            primary.extend(regional);
+                            primary
                         }
+                        (Ok(catalog), _) | (_, Ok(catalog)) => catalog,
+                        (Err(error), _) => return Err(error),
                     }
                 }
-            }
-            if matches!(
-                asset_class,
-                None | Some(AssetClass::Equity) | Some(AssetClass::Index) | Some(AssetClass::Fx)
-            ) {
-                let search_term = if raw_q.contains('/') && norm_q.len() == 6 {
-                    format!("{norm_q}=X")
-                } else {
-                    raw_q.to_string()
-                };
-                if let Ok(y_hits) = self.yahoo.search_symbols(&search_term).await {
-                    for inst in y_hits {
-                        if let Some(ac) = asset_class {
-                            if inst.id.asset_class != ac {
-                                continue;
+                _ => Vec::new(),
+            };
+            results.extend(
+                public
+                    .into_iter()
+                    .filter(|inst| seen.insert(inst.id.canonical_key())),
+            );
+            return Ok(results);
+        }
+        if !raw_q.is_empty() {
+            let (crypto, regional, yahoo) = tokio::join!(
+                async {
+                    if matches!(asset_class, None | Some(AssetClass::Crypto)) {
+                        self.binance.fetch_spot_catalog().await
+                    } else {
+                        Ok(Vec::new())
+                    }
+                },
+                async {
+                    if matches!(asset_class, None | Some(AssetClass::Crypto)) {
+                        self.indodax.fetch_catalog().await
+                    } else {
+                        Ok(Vec::new())
+                    }
+                },
+                async {
+                    if asset_class == Some(AssetClass::Crypto) {
+                        return Ok(Vec::new());
+                    }
+                    let is_currency_query =
+                        asset_class == Some(AssetClass::Fx) || raw_q.contains('/');
+                    let search_term = if is_currency_query
+                        && norm_q.len() == 6
+                        && norm_q.bytes().all(|byte| byte.is_ascii_alphabetic())
+                    {
+                        format!("{norm_q}=X")
+                    } else {
+                        raw_q.to_string()
+                    };
+                    if matches!(asset_class, None | Some(AssetClass::Equity)) {
+                        if let Some(exact) = idx_search_term(raw_q) {
+                            if let Ok(found) = self.yahoo.search_symbols(&exact).await {
+                                if !found.is_empty() {
+                                    return Ok(found);
+                                }
                             }
                         }
+                    }
+                    self.yahoo.search_symbols(&search_term).await
+                }
+            );
+            let mut provider_failure = None;
+            let mut named_coins = std::collections::HashSet::new();
+            match regional {
+                Ok(catalog) => {
+                    for inst in catalog.into_iter().filter(matches) {
+                        if let Some(base) = inst.id.symbol.strip_suffix(&inst.id.quote_currency) {
+                            named_coins.insert(base.to_owned());
+                        }
                         if seen.insert(inst.id.canonical_key()) {
                             results.push(inst);
                         }
                     }
                 }
-                if matches!(asset_class, None | Some(AssetClass::Fx))
-                    && norm_q.len() == 6
-                    && norm_q.chars().all(|c| c.is_ascii_alphabetic())
-                {
-                    let quote = norm_q[3..6].to_string();
-                    if let Ok(iid) = InstrumentId::new("FX_REF", &norm_q, AssetClass::Fx, &quote) {
-                        if seen.insert(iid.canonical_key()) {
-                            let tick = if quote == "JPY" {
-                                Decimal::new(1, 3)
-                            } else if quote == "IDR" {
-                                Decimal::ONE
-                            } else {
-                                Decimal::new(1, 4)
-                            };
-                            results.push(Instrument {
-                                id: iid,
-                                name: format!("{}/{}", &norm_q[..3], quote),
-                                tick_size: tick,
-                                lot_size: Decimal::from(1000),
-                                timezone: "UTC".into(),
-                                sector: Some("FX Pair".into()),
-                                active: true,
-                            });
+                Err(error) => provider_failure = Some(error),
+            }
+            match crypto {
+                Ok(catalog) => {
+                    for inst in catalog.into_iter().filter(|inst| {
+                        matches(inst)
+                            || inst
+                                .id
+                                .symbol
+                                .strip_suffix(&inst.id.quote_currency)
+                                .is_some_and(|base| named_coins.contains(base))
+                    }) {
+                        if seen.insert(inst.id.canonical_key()) {
+                            results.push(inst);
                         }
                     }
                 }
+                Err(error) => provider_failure = Some(error),
             }
+            match yahoo {
+                Ok(catalog) => {
+                    for inst in catalog {
+                        let class = inst.id.asset_class;
+                        let in_scope = asset_class.is_none()
+                            || asset_class == Some(class)
+                            || (asset_class == Some(AssetClass::Equity)
+                                && class == AssetClass::Index);
+                        if in_scope && seen.insert(inst.id.canonical_key()) {
+                            results.push(inst);
+                        }
+                    }
+                }
+                Err(error) => provider_failure = Some(error),
+            }
+            if matches!(asset_class, None | Some(AssetClass::Equity)) {
+                let mut catalog = self.idx.cached_share_catalog();
+                if catalog.is_none()
+                    && (asset_class == Some(AssetClass::Equity)
+                        || (results.is_empty() && idx_search_term(raw_q).is_some()))
+                    && !results
+                        .iter()
+                        .any(|inst| inst.id.asset_class == AssetClass::Equity)
+                {
+                    match self.idx.public_share_catalog().await {
+                        Ok(list) => catalog = Some(list),
+                        Err(error) => provider_failure = Some(error),
+                    }
+                }
+                if let Some(catalog) = catalog {
+                    results.extend(
+                        catalog
+                            .into_iter()
+                            .filter(matches)
+                            .filter(|inst| seen.insert(inst.id.canonical_key())),
+                    );
+                }
+            }
+            if results.is_empty() {
+                if let Some(error) = provider_failure {
+                    return Err(error);
+                }
+            }
+            results.sort_by_key(|inst| {
+                let symbol = canonical_search_symbol(&inst.id.symbol);
+                (symbol != norm_q, !symbol.starts_with(&norm_q))
+            });
         }
         results.truncate(40);
         Ok(results)
@@ -488,6 +602,12 @@ impl MarketPlusEngine {
         instrument_id: &InstrumentId,
     ) -> Result<LiveQuote, MarketError> {
         match instrument_id.asset_class {
+            AssetClass::Crypto if instrument_id.venue == "INDODAX" => {
+                self.indodax.fetch_quote(instrument_id).await
+            }
+            AssetClass::Fx if instrument_id.symbol == "XAUUSD" => {
+                self.fx.fetch_gold_spot(instrument_id).await
+            }
             AssetClass::Crypto => match self.binance.fetch_ticker_24hr(instrument_id).await {
                 Ok(q) => Ok(q),
                 Err(_) => self.gate_spot.fetch_ticker(instrument_id).await,
@@ -610,6 +730,16 @@ impl MarketPlusEngine {
             _ => requested_range,
         };
         let bars = match instrument_id.asset_class {
+            AssetClass::Crypto if instrument_id.venue == "INDODAX" => {
+                self.indodax
+                    .fetch_history(instrument_id, interval, limit)
+                    .await?
+            }
+            AssetClass::Fx if instrument_id.symbol == "XAUUSD" => {
+                self.twelvedata
+                    .fetch_history(instrument_id, interval, limit)
+                    .await?
+            }
             AssetClass::Crypto => match self
                 .binance
                 .fetch_history(instrument_id, interval, limit)
@@ -851,6 +981,11 @@ impl MarketPlusEngine {
         &self,
         instrument_id: &InstrumentId,
     ) -> Result<OrderBookBundle, MarketError> {
+        if instrument_id.venue == "INDODAX" {
+            return Err(MarketError::Entitlement(
+                "Depth analysis on this screen is available for Binance and Gate.io spot".into(),
+            ));
+        }
         let snap = match self.binance.fetch_order_book(instrument_id, 20).await {
             Ok(s) => s,
             Err(_) => self.gate_spot.fetch_order_book(instrument_id, 20).await?,
@@ -992,8 +1127,14 @@ impl MarketPlusEngine {
         instrument_id: &InstrumentId,
         interval: Interval,
     ) -> Result<ModelCard, MarketError> {
-        let bars = self.get_bars(instrument_id, interval, None, 1000)?;
-        train_and_evaluate_baseline(&bars, 0.70, 5)
+        let mut bars = self.get_bars(instrument_id, interval, None, 1000)?;
+        bars.retain(|bar| bar.is_final);
+        let start = bars.last().map_or(0, |last| {
+            bars.iter()
+                .rposition(|bar| bar.provider_id != last.provider_id)
+                .map_or(0, |index| index + 1)
+        });
+        train_and_evaluate_baseline(&bars[start..], 0.70, 5)
     }
 
     pub async fn ollama_health(&self) -> OllamaHealth {
@@ -1532,6 +1673,9 @@ impl MarketPlusEngine {
         &self,
         instrument_id: &InstrumentId,
     ) -> Result<CryptoMicrostructureAnalysis, MarketError> {
+        if instrument_id.venue == "INDODAX" {
+            return Err(MarketError::Entitlement("Indodax spot quote and chart are available. Advanced flow requires Binance or Gate.io".into()));
+        }
         let (bars, order_book, raw_trades, _spot_provider_id) = match self
             .binance
             .fetch_history(instrument_id, Interval::H4, 150)
@@ -1669,6 +1813,12 @@ impl MarketPlusEngine {
             .await
         {
             Ok(b) if !b.is_empty() => (b, format!("Twelve Data FX M5 ({})", instrument_id.symbol)),
+            Err(error) if instrument_id.symbol == "XAUUSD" => return Err(error),
+            Ok(_) if instrument_id.symbol == "XAUUSD" => {
+                return Err(MarketError::Offline(
+                    "No XAU/USD candles returned by Twelve Data".into(),
+                ));
+            }
             _ => {
                 let yb = self
                     .yahoo
@@ -1793,9 +1943,38 @@ impl MarketPlusEngine {
     }
 }
 
+fn canonical_search_symbol(symbol: &str) -> String {
+    let symbol = symbol.trim().to_uppercase();
+    let symbol = symbol
+        .strip_suffix(".JK")
+        .or_else(|| symbol.strip_suffix("=X"))
+        .unwrap_or(&symbol);
+    match symbol.replace(['/', '-', '_', ' '], "").as_str() {
+        "GOLDUSD" => "XAUUSD".into(),
+        normalized => normalized.into(),
+    }
+}
+
+fn idx_search_term(symbol: &str) -> Option<String> {
+    let code = symbol.trim().to_ascii_uppercase();
+    let code = code.strip_suffix(".JK").unwrap_or(&code);
+    (code.len() == 4 && code.bytes().all(|byte| byte.is_ascii_uppercase()))
+        .then(|| format!("{code}.JK"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn instrument_search_prioritizes_exact_pairs_with_common_separators() {
+        assert_eq!(canonical_search_symbol("  eur / usd  "), "EURUSD");
+        assert_eq!(canonical_search_symbol("BBCA.JK"), "BBCA");
+        assert_eq!(canonical_search_symbol("SOL-USDT"), "SOLUSDT");
+        assert_eq!(canonical_search_symbol("GOLD/USD"), "XAUUSD");
+        assert_eq!(idx_search_term("antm"), Some("ANTM.JK".into()));
+        assert_eq!(idx_search_term("Antam Persero"), None);
+    }
 
     #[test]
     fn engine_seeds_metadata_and_diagnostics() {

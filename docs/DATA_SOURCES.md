@@ -17,3 +17,12 @@ All market data adapters live strictly in `crates/market-data` and normalize int
 ## Offline Cache & Test Fixture Boundary
 - Offline SQLite WAL cache (`crates/storage`) serves persisted records labeled with exact `provider_id` and `as_of` timestamps.
 - Synthetic test fixtures exist **only** under `tests/fixtures/` (`*.fixture.json` / `.csv`), never imported by production `src/` bundles or release builds.
+## Sprint 10 catalog additions
+
+| Source | Candidate coverage |
+|---|---|
+| [KSEI public share register](https://web.ksei.co.id/services/registered-securities/shares?setLocale=id-ID) | Security metadata used for IDX discovery. Quotes and candles still depend on the corresponding Yahoo Finance or authorized IDX feed. Register coverage can differ from the exchange's active trading list. |
+| [Indodax public REST API](https://github.com/btcid/indodax-official-api-docs/blob/master/Public-RestAPI.md) | Active spot pair metadata, externally observed price increments, quotes and OHLC. Candle intervals are 1m, 15m, 30m, 1h, 4h, 1d and 1w. |
+| [Gold API](https://gold-api.com/docs) | Timestamped XAU/USD spot snapshots in USD per troy ounce. Historical candles use the configured Twelve Data entitlement. |
+
+The app continues to use Binance Spot and Yahoo Finance for supported instrument search. It has no full-feed parity with CoinGecko, Pintu, Ajaib, MIFX or Finex. The live IDX broker summary remains entitlement-gated.

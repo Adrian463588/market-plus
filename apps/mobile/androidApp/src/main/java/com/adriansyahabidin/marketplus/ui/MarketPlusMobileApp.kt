@@ -213,6 +213,20 @@ private fun ResearchLoadingSkeleton() {
 }
 
 @Composable
+private fun CatalogStatus(state: MobileUiState, empty: Boolean, search: (String) -> Unit) {
+    val message = when {
+        state.searching -> "Searching providers…"
+        state.searchFailed -> "Provider search unavailable. Check your connection."
+        empty -> "No instruments match. Try a symbol or change the market filter."
+        else -> return
+    }
+    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (state.searchFailed) {
+        TextButton(onClick = { search(state.searchQuery) }) { Text("Retry search") }
+    }
+}
+
+@Composable
 private fun TabIcon(tab: MobileNavTab, tint: Color) {
     Canvas(modifier = Modifier.size(20.dp)) {
         val w = size.width
@@ -516,23 +530,8 @@ fun MarketPlusMobileApp(
                             Text("+ Symbol")
                         }
                     }
-                    val sourceList = if (state.searchQuery.isNotBlank() && state.searchResults.isNotEmpty()) {
-                        state.searchResults
-                    } else {
-                        state.instruments.filter { inst ->
-                            val filterMatch = when (state.assetFilter) {
-                                "watchlist" -> state.watchlistKeys.contains(inst.canonicalKey)
-                                "equity" -> inst.assetClass == "equity" || inst.assetClass == "index"
-                                "crypto", "fx" -> inst.assetClass == state.assetFilter
-                                else -> true
-                            }
-                            val q = state.searchQuery.trim().lowercase()
-                            val queryMatch = q.isEmpty() ||
-                                inst.symbol.lowercase().contains(q) ||
-                                inst.name.lowercase().contains(q)
-                            filterMatch && queryMatch
-                        }
-                    }
+                    val sourceList = state.catalogRows()
+                    CatalogStatus(state, sourceList.isEmpty(), onSearchQueryChange)
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(sourceList, key = { it.canonicalKey }) { inst ->
                             val selected = inst.canonicalKey == state.selectedKey
@@ -1706,24 +1705,13 @@ fun MarketPlusMobileApp(
                         )
                     }
                 }
-                val sheetItems = if (state.searchQuery.isNotBlank() && state.searchResults.isNotEmpty()) {
-                    state.searchResults
-                } else {
-                    state.instruments.filter { inst ->
-                        val fOk = when (state.assetFilter) {
-                            "equity" -> inst.assetClass == "equity" || inst.assetClass == "index"
-                            "crypto", "fx" -> inst.assetClass == state.assetFilter
-                            else -> true
-                        }
-                        val q = state.searchQuery.trim().lowercase()
-                        fOk && (q.isEmpty() || inst.symbol.lowercase().contains(q) || inst.name.lowercase().contains(q))
-                    }
-                }
+                val sheetItems = state.catalogRows()
+                CatalogStatus(state, sheetItems.isEmpty(), onSearchQueryChange)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(sheetItems.take(25), key = { it.canonicalKey }) { inst ->
+                    items(sheetItems, key = { it.canonicalKey }) { inst ->
                         Surface(
                             onClick = {
                                 onSelectSearchInstrument(inst)

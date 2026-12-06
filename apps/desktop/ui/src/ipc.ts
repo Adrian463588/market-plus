@@ -37,7 +37,7 @@ export interface Bar {
 export interface LiveQuote {
   instrument_id: InstrumentId;
   price: number;
-  change_pct_24h: number | null;
+  change_pct: number | null;
   bid: number | null;
   ask: number | null;
   volume_24h: number | null;
@@ -165,6 +165,10 @@ export interface ScreenerRow {
   sma50: number | null;
   bullish_alignment: boolean;
   latest_pattern: string | null;
+  provider_id?: string | null;
+  as_of_ts?: number | null;
+  relative_volume?: number | null;
+  change_comparable?: boolean | null;
 }
 
 export interface BacktestMetrics {
@@ -271,12 +275,7 @@ export interface IdxSessionStatus {
   holiday_name: string | null;
 }
 
-export interface IdxMarketStatus {
-  session: IdxSessionStatus;
-  lot_size: number;
-  broker_summary_available: boolean;
-  broker_summary_status: string;
-}
+export type IdxMarketStatus = IdxSessionStatus;
 
 export interface OllamaHealth {
   reachable: boolean;

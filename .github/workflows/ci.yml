@@ -58,6 +58,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,x86_64-linux-android
-      - name: Run Gradle unit tests & assembleDebug
+      - name: Run Android lint, unit tests and debug build
         working-directory: apps/mobile
-        run: chmod +x ./gradlew && ./gradlew testDebugUnitTest assembleDebug
+        run: chmod +x ./gradlew && ./gradlew lintDebug testDebugUnitTest assembleDebug

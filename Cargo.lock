@@ -44,19 +44,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ahash"
-version = "0.8.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df3ca8d1551af9c10613a1d38022524dc2ea76206f87b36e9d273bbe8e3e8d05"
-dependencies = [
- "cfg-if",
- "getrandom 0.4.3",
- "once_cell",
- "version_check",
- "zerocopy",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1614,26 +1601,20 @@ checksum = "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888"
 
 [[package]]
 name = "hashbrown"
-version = "0.14.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
-dependencies = [
- "ahash",
-]
-
-[[package]]
-name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+dependencies = [
+ "foldhash",
+]
 
 [[package]]
 name = "hashlink"
-version = "0.9.1"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ba4ff7128dee98c7dc9794b6a411377e1404dba1c97deb8d1a55297bd25d8af"
+checksum = "a596f1b20ed2cc5ecac41a164aaebc7258057060f06c0cf7a2ba3991ee7990fb"
 dependencies = [
- "hashbrown 0.14.5",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -2258,9 +2239,9 @@ dependencies = [
 
 [[package]]
 name = "libsqlite3-sys"
-version = "0.30.1"
+version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e99fb7a497b1e3339bc746195567ed8d3e24945ecd636e3619d20b9de9e9149"
+checksum = "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3"
 dependencies = [
  "cc",
  "pkg-config",
@@ -2308,7 +2289,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "market-plus-application"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "chrono",
  "market-plus-backtest",
@@ -2332,7 +2313,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-backtest"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "hex",
  "market-plus-domain",
@@ -2346,7 +2327,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-desktop"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "market-plus-application",
  "market-plus-backtest",
@@ -2372,7 +2353,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-domain"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "async-trait",
  "hex",
@@ -2386,7 +2367,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-ffi"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "chrono",
  "market-plus-application",
@@ -2402,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-flow"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "market-plus-domain",
  "rust_decimal",
@@ -2412,7 +2393,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-fundamentals"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "market-plus-domain",
  "rust_decimal",
@@ -2422,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-indicators"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "market-plus-domain",
  "rust_decimal",
@@ -2433,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-market-data"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2451,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-ml"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "hex",
  "market-plus-domain",
@@ -2464,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-patterns"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "market-plus-domain",
  "market-plus-indicators",
@@ -2475,7 +2456,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-retrieval"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "market-plus-domain",
  "reqwest 0.12.28",
@@ -2486,7 +2467,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-risk"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "chrono",
  "market-plus-domain",
@@ -2498,7 +2479,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-storage"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "aes-gcm",
  "chrono",
@@ -2519,7 +2500,7 @@ dependencies = [
 
 [[package]]
 name = "market-plus-strategy"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "hex",
  "market-plus-domain",
@@ -3548,10 +3529,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "rusqlite"
-version = "0.32.1"
+name = "rsqlite-vfs"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7753b721174eb8ff87a9a0e799e2d7bc3749323e773db92e0984debb00019d6e"
+checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rusqlite"
+version = "0.41.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da9bba6f3506135e120a6586df05be18b48d18896600646a4bec8f993d91a594"
 dependencies = [
  "bitflags",
  "fallible-iterator",
@@ -3559,6 +3549,7 @@ dependencies = [
  "hashlink",
  "libsqlite3-sys",
  "smallvec",
+ "sqlite-wasm-rs",
 ]
 
 [[package]]
@@ -4081,6 +4072,16 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 7.0.8",
+]
+
+[[package]]
+name = "sqlite-wasm-rs"
+version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6cd504cecbfe7eef649988840f9a6cb768d11085efec138f8e99f160632d867"
+dependencies = [
+ "cc",
+ "rsqlite-vfs",
 ]
 
 [[package]]
