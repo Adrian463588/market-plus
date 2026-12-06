@@ -1806,9 +1806,13 @@ fun MarketPlusMobileApp(
     }
 
     if (showDrawToolsSheet) {
-        ModalBottomSheet(onDismissRequest = { showDrawToolsSheet = false }) {
+        val drawSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showDrawToolsSheet = false },
+            sheetState = drawSheetState
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -1872,11 +1876,11 @@ fun MarketPlusMobileApp(
                 if (sheetDrawings.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     Text("Saved Drawings (${sheetDrawings.size})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(sheetDrawings, key = { it.id }) { drw ->
+                        sheetDrawings.forEach { drw ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1910,7 +1914,11 @@ fun MarketPlusMobileApp(
     }
 
     if (showSymbolSearchSheet) {
-        ModalBottomSheet(onDismissRequest = { showSymbolSearchSheet = false }) {
+        val searchSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSymbolSearchSheet = false },
+            sheetState = searchSheetState
+        ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
