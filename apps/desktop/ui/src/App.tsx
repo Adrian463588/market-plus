@@ -1300,16 +1300,18 @@ export function App() {
                   </button>
                 </div>
                 <div className="mp-screen-controls">
-                  <label>Market
-                    <select className="mp-input" value={screenMarket} onChange={event => setScreenMarket(event.target.value)}>
+                  <label>
+                    <span id="screener-market-label">Market</span>
+                    <select aria-labelledby="screener-market-label" className="mp-input" value={screenMarket} onChange={event => setScreenMarket(event.target.value)}>
                       <option value="all">All markets</option>
                       <option value="equity">IDX</option>
                       <option value="crypto">Crypto</option>
                       <option value="fx">Forex</option>
                     </select>
                   </label>
-                  <label>Sort by
-                    <select className="mp-input" value={screenSort} onChange={event => setScreenSort(event.target.value)}>
+                  <label>
+                    <span id="screener-sort-label">Sort by</span>
+                    <select aria-labelledby="screener-sort-label" className="mp-input" value={screenSort} onChange={event => setScreenSort(event.target.value)}>
                       <option value="gainers">Top gainers</option>
                       <option value="losers">Top losers</option>
                       <option value="volume">Relative volume</option>
