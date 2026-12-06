@@ -3477,7 +3477,7 @@ pub struct NewsSentimentFeed {
 impl Default for NewsSentimentFeed {
     fn default() -> Self {
         Self {
-            client: build_http_client("MarketPlus/1.1.0", 10),
+            client: build_http_client("MarketPlus/2.3", 12),
         }
     }
 }
@@ -3490,6 +3490,29 @@ pub struct FearGreedPoint {
 }
 
 impl NewsSentimentFeed {
+    pub async fn fetch_rss_feed(
+        &self,
+        source_name: &str,
+        url: &str,
+        language: &str,
+    ) -> Result<Vec<NewsDocument>, MarketError> {
+        let resp = send_get_with_retry(&self.client, url)
+            .await
+            .map_err(|e| MarketError::Offline(format!("RSS fetch failed ({source_name}): {e}")))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(MarketError::Internal(format!(
+                "RSS HTTP {status} from {source_name}"
+            )));
+        }
+        let xml = resp
+            .text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))?;
+        let now = chrono::Utc::now().timestamp_millis();
+        Ok(Self::parse_rss_items(source_name, &xml, language, now))
+    }
+
     pub async fn fetch_fear_and_greed(
         &self,
         limit: usize,
@@ -3543,9 +3566,12 @@ impl NewsSentimentFeed {
         for chunk in xml.split("<item>").skip(1) {
             let end = chunk.find("</item>").unwrap_or(chunk.len());
             let item = &chunk[..end];
-            let title = extract_tag(item, "title").unwrap_or_default();
+            let title = clean_rss_text(&extract_tag(item, "title").unwrap_or_default(), 200);
             let link = extract_tag(item, "link").unwrap_or_default();
-            let desc = extract_tag(item, "description").unwrap_or_default();
+            let desc = clean_rss_text(&extract_tag(item, "description").unwrap_or_default(), 320);
+            let published_ts = extract_tag(item, "pubDate")
+                .and_then(|raw| parse_rss_timestamp_ms(&raw))
+                .unwrap_or(received_ts);
             if title.is_empty() {
                 continue;
             }
@@ -3559,7 +3585,7 @@ impl NewsSentimentFeed {
                 title,
                 source_name: source_name.into(),
                 source_url: link,
-                published_ts: received_ts,
+                published_ts,
                 received_ts,
                 content_hash: hash,
                 summary_text: desc,
@@ -3570,6 +3596,52 @@ impl NewsSentimentFeed {
         }
         docs
     }
+}
+
+fn parse_rss_timestamp_ms(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim();
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc2822(trimmed)
+        .or_else(|_| chrono::DateTime::parse_from_rfc3339(trimmed))
+    {
+        return Some(dt.timestamp_millis());
+    }
+    let after_comma = trimmed
+        .split_once(',')
+        .map(|(_, rest)| rest.trim())
+        .unwrap_or(trimmed);
+    let tokens: Vec<&str> = after_comma.split_whitespace().collect();
+    if tokens.len() >= 4 {
+        let joined = tokens[..4].join(" ");
+        if let Ok(ndt) = chrono::NaiveDateTime::parse_from_str(&joined, "%d %b %Y %H:%M:%S") {
+            return Some(ndt.and_utc().timestamp_millis());
+        }
+    }
+    None
+}
+
+fn clean_rss_text(raw: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => {
+                in_tag = false;
+                out.push(' ');
+            }
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    let decoded = out
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ");
+    let collapsed: String = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed.chars().take(max_chars).collect()
 }
 
 fn extract_tag(xml: &str, tag: &str) -> Option<String> {
@@ -3814,6 +3886,31 @@ mod tests {
         </channel></rss>"#;
         let docs = NewsSentimentFeed::parse_rss_items("PublicRSS", xml, "en", 1000);
         assert_eq!(docs.len(), 1);
+        assert_eq!(docs[0].published_ts, 1000);
+    }
+
+    #[test]
+    fn rss_parser_extracts_pubdate_and_deduplicates_items() {
+        let xml = r#"<rss><channel>
+            <item>
+              <title><![CDATA[Bitcoin &amp; SOL volume surge]]></title>
+              <link>https://example.com/btc-1</link>
+              <pubDate>Sat, 05 Dec 2026 12:30:00 +0000</pubDate>
+              <description><![CDATA[<p>Strong institutional inflow today.</p>]]></description>
+            </item>
+            <item>
+              <title>Bitcoin &amp; SOL volume surge</title>
+              <link>https://example.com/btc-1</link>
+              <pubDate>Sat, 05 Dec 2026 12:30:00 +0000</pubDate>
+              <description>Dup</description>
+            </item>
+        </channel></rss>"#;
+        let docs = NewsSentimentFeed::parse_rss_items("CoinTelegraph RSS", xml, "en", 9999);
+        assert_eq!(docs.len(), 1);
+        assert_eq!(docs[0].title, "Bitcoin & SOL volume surge");
+        assert_eq!(docs[0].summary_text, "Strong institutional inflow today.");
+        assert_ne!(docs[0].published_ts, 9999);
+        assert_eq!(docs[0].published_ts, 1796473800000);
     }
 
     #[test]

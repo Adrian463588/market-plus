@@ -233,4 +233,48 @@ class StateTests {
         assertTrue(st.activeEquity()?.isWatchOnly == true)
         assertEquals(1, st.activeEquity()?.warnings?.size)
     }
+
+    @Test
+    fun newsSentimentAndModelCardsStayIsolatedPerSymbol() {
+        val btcKey = "BINANCE:BTCUSDT:crypto:USDT"
+        val bbcaKey = "IDX:BBCA:equity:IDR"
+        val btcNews = listOf(
+            MobileNewsSentiment(
+                id = "news-1",
+                title = "Bitcoin ETF inflow strengthens",
+                sourceName = "CoinTelegraph RSS",
+                sourceUrl = "https://cointelegraph.com/example",
+                publishedTs = 1796515200000L,
+                score = 0.75,
+                uncertainty = 0.33,
+                evidenceSpans = listOf("inflow"),
+            )
+        )
+        val btcMl = MobileModelCard(
+            modelName = "L2-Logistic-Directional",
+            version = "1.0.0",
+            trainSamples = 334,
+            testSamples = 139,
+            embargoBars = 5,
+            modelBrier = 0.253,
+            baselineBrier = 0.250,
+            modelLogLoss = 0.699,
+            baselineLogLoss = 0.694,
+            modelBalancedAccuracy = 0.471,
+            baselineBalancedAccuracy = 0.500,
+            psiDrift = 0.04,
+        )
+        val st = MobileUiState(
+            selectedKey = bbcaKey,
+            newsByKey = mapOf(btcKey to btcNews),
+            modelCardByKey = mapOf(btcKey to btcMl),
+        )
+        assertTrue(st.activeNews().isEmpty())
+        assertNull(st.activeModelCard())
+
+        val onBtc = st.copy(selectedKey = btcKey)
+        assertEquals(1, onBtc.activeNews().size)
+        assertEquals("CoinTelegraph RSS", onBtc.activeNews().first().sourceName)
+        assertEquals(334, onBtc.activeModelCard()?.trainSamples)
+    }
 }

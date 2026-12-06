@@ -38,6 +38,12 @@ pub struct AlertRule {
     pub created_ts: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredNewsSentiment {
+    pub document: NewsDocument,
+    pub sentiment: Option<SentimentRecord>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecommendationEntry {
     pub id: String,
@@ -1124,6 +1130,99 @@ impl SqliteResearchStore {
         tx.commit()
             .map_err(|e| MarketError::Internal(e.to_string()))?;
         Ok(())
+    }
+
+    pub fn list_documents_with_sentiment(
+        &self,
+        instrument_key: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<StoredNewsSentiment>, MarketError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MarketError::Internal("lock poisoned".into()))?;
+        let lim = limit.clamp(1, 100) as i64;
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<StoredNewsSentiment> {
+            let tags_raw: String = r.get(10)?;
+            let instrument_tags: Vec<String> =
+                serde_json::from_str(&tags_raw).unwrap_or_default();
+            let doc_id: String = r.get(0)?;
+            let doc = NewsDocument {
+                id: doc_id.clone(),
+                title: r.get(1)?,
+                source_name: r.get(2)?,
+                source_url: r.get(3)?,
+                published_ts: r.get(4)?,
+                received_ts: r.get(5)?,
+                content_hash: r.get(6)?,
+                summary_text: r.get(7)?,
+                language: r.get(8)?,
+                rights: r.get(9)?,
+                instrument_tags,
+            };
+            let sent_model: Option<String> = r.get(11)?;
+            let sentiment = match sent_model {
+                Some(model_version) => {
+                    let spans_raw: String = r.get::<_, Option<String>>(15)?.unwrap_or_else(|| "[]".into());
+                    let evidence_spans: Vec<String> =
+                        serde_json::from_str(&spans_raw).unwrap_or_default();
+                    Some(SentimentRecord {
+                        document_id: doc_id,
+                        model_version,
+                        score: r.get::<_, Option<f64>>(12)?.unwrap_or(0.0),
+                        uncertainty: r.get::<_, Option<f64>>(13)?.unwrap_or(1.0),
+                        language: r.get::<_, Option<String>>(14)?.unwrap_or_else(|| doc.language.clone()),
+                        evidence_spans,
+                    })
+                }
+                None => None,
+            };
+            Ok(StoredNewsSentiment {
+                document: doc,
+                sentiment,
+            })
+        };
+        let mut out = Vec::new();
+        if let Some(key) = instrument_key {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT d.id, d.title, d.source_name, d.source_url, d.published_ts, d.received_ts,
+                            d.content_hash, d.summary_text, d.language, d.rights, d.instrument_tags_json,
+                            s.model_version, s.score, s.uncertainty, s.language, s.evidence_spans_json
+                     FROM document d
+                     LEFT JOIN sentiment s ON s.document_id = d.id
+                     WHERE d.instrument_tags_json LIKE ?1
+                     ORDER BY d.published_ts DESC, d.received_ts DESC
+                     LIMIT ?2",
+                )
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+            let pattern = format!("%\"{key}\"%");
+            let rows = stmt
+                .query_map(params![pattern, lim], map_row)
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+            for row in rows {
+                out.push(row.map_err(|e| MarketError::Internal(e.to_string()))?);
+            }
+        } else {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT d.id, d.title, d.source_name, d.source_url, d.published_ts, d.received_ts,
+                            d.content_hash, d.summary_text, d.language, d.rights, d.instrument_tags_json,
+                            s.model_version, s.score, s.uncertainty, s.language, s.evidence_spans_json
+                     FROM document d
+                     LEFT JOIN sentiment s ON s.document_id = d.id
+                     ORDER BY d.published_ts DESC, d.received_ts DESC
+                     LIMIT ?1",
+                )
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![lim], map_row)
+                .map_err(|e| MarketError::Internal(e.to_string()))?;
+            for row in rows {
+                out.push(row.map_err(|e| MarketError::Internal(e.to_string()))?);
+            }
+        }
+        Ok(out)
     }
 
     pub fn index_evidence(
@@ -2576,5 +2675,45 @@ mod tests {
         let bars = upgraded.query_bars(&bbca, Interval::D1, None, 10).unwrap();
         assert_eq!(bars.len(), 1);
         assert_eq!(bars[0].close, Decimal::from(6100));
+    }
+
+    #[test]
+    fn news_document_and_sentiment_roundtrip_by_instrument() {
+        let store = SqliteResearchStore::open_in_memory().unwrap();
+        let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let doc = NewsDocument {
+            id: "news-btc-1".into(),
+            title: "Bitcoin institutional inflow climbs".into(),
+            source_name: "CoinTelegraph RSS".into(),
+            source_url: "https://cointelegraph.com/example".into(),
+            published_ts: 1_796_500_000_000,
+            received_ts: 1_796_500_010_000,
+            content_hash: "hash-btc-1".into(),
+            summary_text: "Positive inflow across spot venues.".into(),
+            language: "en".into(),
+            rights: "Authorized public RSS summary".into(),
+            instrument_tags: vec![btc.canonical_key()],
+        };
+        let sent = SentimentRecord {
+            document_id: doc.id.clone(),
+            model_version: "lexicon_v1".into(),
+            score: 0.75,
+            uncertainty: 0.33,
+            language: "en".into(),
+            evidence_spans: vec!["inflow".into()],
+        };
+        store
+            .upsert_document_and_sentiment(&doc, Some(&sent))
+            .unwrap();
+        let btc_rows = store
+            .list_documents_with_sentiment(Some(&btc.canonical_key()), 10)
+            .unwrap();
+        assert_eq!(btc_rows.len(), 1);
+        assert_eq!(btc_rows[0].document.source_name, "CoinTelegraph RSS");
+        assert_eq!(btc_rows[0].sentiment.as_ref().unwrap().score, 0.75);
+        assert!(store
+            .list_documents_with_sentiment(Some("IDX:BBCA:equity:IDR"), 10)
+            .unwrap()
+            .is_empty());
     }
 }

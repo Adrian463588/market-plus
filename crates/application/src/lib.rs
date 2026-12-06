@@ -33,8 +33,11 @@ use market_plus_patterns::{
     cluster_support_resistance, detect_causal_patterns, evaluate_screener, DetectedPattern,
     ScreenerRow, SupportResistanceCluster,
 };
-use market_plus_retrieval::{export_analyst_report, OllamaClient, OllamaHealth};
+use market_plus_retrieval::{
+    export_analyst_report, score_document_sentiment, OllamaClient, OllamaHealth,
+};
 use market_plus_risk::{PaperBrokerEngine, PaperPortfolioSnapshot};
+pub use market_plus_storage::StoredNewsSentiment;
 use market_plus_storage::{
     AlertRule, EncryptedExportEnvelope, JournalTrackRecord, ManualPosition, RecommendationEntry,
     RecommendationWithEval, SqliteResearchStore,
@@ -2024,6 +2027,137 @@ impl MarketPlusEngine {
         Ok(JOB_ID.to_string())
     }
 
+    /// Fetches permitted public RSS headlines for an instrument, scores sentiment, indexes FTS5 evidence, and stores them.
+    pub async fn refresh_news_sentiment(
+        &self,
+        instrument_id: &InstrumentId,
+    ) -> Result<Vec<StoredNewsSentiment>, MarketError> {
+        let canonical = instrument_id.canonical_key();
+        let sym = instrument_id.symbol.to_uppercase();
+        let mut feeds: Vec<(&'static str, String, bool)> = Vec::new();
+        match instrument_id.asset_class {
+            AssetClass::Equity => {
+                feeds.push((
+                    "Yahoo Finance RSS",
+                    format!("https://feeds.finance.yahoo.com/rss/2.0/headline?s={sym}.JK&region=US&lang=en-US"),
+                    false,
+                ));
+            }
+            AssetClass::Crypto => {
+                let quote = instrument_id.quote_currency.to_uppercase();
+                let base = sym.strip_suffix(&quote).unwrap_or(&sym);
+                feeds.push((
+                    "Yahoo Finance RSS",
+                    format!("https://feeds.finance.yahoo.com/rss/2.0/headline?s={base}-USD&region=US&lang=en-US"),
+                    false,
+                ));
+                feeds.push((
+                    "CoinTelegraph RSS",
+                    "https://cointelegraph.com/rss".into(),
+                    true,
+                ));
+            }
+            AssetClass::Fx => {
+                feeds.push((
+                    "Yahoo Finance RSS",
+                    format!("https://feeds.finance.yahoo.com/rss/2.0/headline?s={sym}=X&region=US&lang=en-US"),
+                    false,
+                ));
+            }
+            AssetClass::Index => {
+                let y_sym = if sym == "IHSG" || sym == "JKSE" {
+                    "^JKSE".to_string()
+                } else {
+                    format!("^{sym}")
+                };
+                feeds.push((
+                    "Yahoo Finance RSS",
+                    format!("https://feeds.finance.yahoo.com/rss/2.0/headline?s={y_sym}&region=US&lang=en-US"),
+                    false,
+                ));
+            }
+        }
+
+        let base_token = instrument_id
+            .symbol
+            .strip_suffix(&instrument_id.quote_currency)
+            .unwrap_or(&instrument_id.symbol)
+            .to_lowercase();
+        let inst_name_token = self
+            .store
+            .list_instruments(None)
+            .ok()
+            .and_then(|list| {
+                list.into_iter()
+                    .find(|i| i.id == *instrument_id)
+                    .and_then(|i| {
+                        i.name
+                            .split(['/', '(', ' '])
+                            .next()
+                            .map(|w| w.trim().to_lowercase())
+                            .filter(|w| w.len() >= 3)
+                    })
+            });
+
+        let mut any_ok = false;
+        let mut last_err: Option<MarketError> = None;
+        for (source_name, url, require_match) in feeds {
+            match self.news.fetch_rss_feed(source_name, &url, "en").await {
+                Ok(items) => {
+                    any_ok = true;
+                    for mut doc in items {
+                        if require_match {
+                            let haystack = format!("{} {}", doc.title, doc.summary_text).to_lowercase();
+                            let has_word = haystack
+                                .split(|c: char| !c.is_alphanumeric())
+                                .any(|w| {
+                                    w == base_token
+                                        || inst_name_token
+                                            .as_ref()
+                                            .is_some_and(|n| w == n.as_str())
+                                });
+                            if !has_word {
+                                continue;
+                            }
+                        }
+                        if !doc.instrument_tags.contains(&canonical) {
+                            doc.instrument_tags.push(canonical.clone());
+                        }
+                        let sent = score_document_sentiment(&doc);
+                        self.store
+                            .upsert_document_and_sentiment(&doc, Some(&sent))?;
+                        self.store.index_evidence(
+                            &doc.id,
+                            &doc.source_name,
+                            doc.published_ts,
+                            &canonical,
+                            &doc.title,
+                            &doc.summary_text,
+                        )?;
+                    }
+                }
+                Err(err) => last_err = Some(err),
+            }
+        }
+        let stored = self.store.list_documents_with_sentiment(Some(&canonical), 20)?;
+        if !any_ok && stored.is_empty() {
+            if let Some(err) = last_err {
+                return Err(err);
+            }
+        }
+        Ok(stored)
+    }
+
+    pub fn list_news_sentiment(
+        &self,
+        instrument_id: Option<&InstrumentId>,
+        limit: usize,
+    ) -> Result<Vec<StoredNewsSentiment>, MarketError> {
+        let key = instrument_id.map(|i| i.canonical_key());
+        self.store
+            .list_documents_with_sentiment(key.as_deref(), limit)
+    }
+
     /// Cancels any active Binance WebSocket kline stream.
     pub fn stop_crypto_stream(&self, job_id: Option<&str>) -> bool {
         let key = job_id.unwrap_or("crypto-kline-stream");
@@ -2093,5 +2227,104 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, MarketError::InvalidInput(_)));
         assert!(!engine.stop_crypto_stream(None));
+    }
+
+    #[tokio::test]
+    async fn offline_ai_cites_stored_news_evidence_and_abstains_without_bars() {
+        let engine = MarketPlusEngine::open_in_memory().unwrap();
+        let btc = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+
+        let empty_exp = engine
+            .explain_grounded(&btc, Interval::D1, "btc inflow", "en")
+            .await
+            .unwrap();
+        assert!(empty_exp.abstain);
+
+        let base_ts = 1_700_000_000_000i64;
+        let bars: Vec<Bar> = (0..65)
+            .map(|i| {
+                let open_ts = base_ts + i * 86_400_000;
+                let close_ts = open_ts + 86_399_999;
+                let px = Decimal::from(30_000 + i * 50);
+                Bar {
+                    instrument_id: btc.clone(),
+                    interval: Interval::D1,
+                    open_ts,
+                    close_ts,
+                    open: px,
+                    high: px + Decimal::from(100),
+                    low: px - Decimal::from(50),
+                    close: px + Decimal::from(25),
+                    volume: Decimal::from(500),
+                    volume_kind: market_plus_domain::VolumeKind::ExchangeVolume,
+                    provider_id: "binance_public".into(),
+                    revision: 1,
+                    is_final: true,
+                    received_ts: close_ts + 1,
+                }
+            })
+            .collect();
+        engine.store.upsert_bars(&bars).unwrap();
+
+        let doc = market_plus_domain::NewsDocument {
+            id: "news-btc-offline-1".into(),
+            title: "Bitcoin spot volume inflow strengthens".into(),
+            source_name: "CoinTelegraph RSS".into(),
+            source_url: "https://cointelegraph.com/example".into(),
+            published_ts: base_ts + 60 * 86_400_000,
+            received_ts: base_ts + 60 * 86_400_000 + 10,
+            content_hash: "offline-test-hash-1".into(),
+            summary_text: "Institutional bitcoin inflow growth recorded.".into(),
+            language: "en".into(),
+            rights: "Authorized public RSS summary".into(),
+            instrument_tags: vec![btc.canonical_key()],
+        };
+        let sent = score_document_sentiment(&doc);
+        engine
+            .store
+            .upsert_document_and_sentiment(&doc, Some(&sent))
+            .unwrap();
+        engine
+            .store
+            .index_evidence(
+                &doc.id,
+                &doc.source_name,
+                doc.published_ts,
+                &btc.canonical_key(),
+                &doc.title,
+                &doc.summary_text,
+            )
+            .unwrap();
+
+        let listed = engine.list_news_sentiment(Some(&btc), 10).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].document.id, "news-btc-offline-1");
+
+        let now = chrono::Utc::now().timestamp_millis();
+        let fts_hits = engine
+            .store
+            .search_evidence("bitcoin inflow", Some(&btc.canonical_key()), now, 5)
+            .unwrap();
+        assert!(fts_hits.iter().any(|item| item.evidence_id == "news-btc-offline-1"));
+
+        let sig = engine
+            .evaluate_signal(&btc, Interval::D1, &StrategySpec::default(), None, 7 * 86_400_000)
+            .unwrap();
+        let fallback = market_plus_retrieval::deterministic_grounded_fallback(
+            "2026-12-06T00:00:00Z",
+            &sig,
+            &fts_hits,
+        );
+        assert!(fallback.evidence_ids.iter().any(|id| id == "news-btc-offline-1"));
+
+        // Guaranteed offline client abstains honestly and keeps deterministic indicators authoritative
+        let offline_client = OllamaClient::new("http://127.0.0.1:1", "gemma4:e2b");
+        let exp = offline_client
+            .explain_grounded("2026-12-06T00:00:00Z", &sig, &fts_hits, "en")
+            .await
+            .unwrap();
+        assert!(exp.abstain);
+        assert!(exp.missing_data.iter().any(|m| m == "local_ai_model"));
+        assert!(exp.thesis.contains("unavailable"));
     }
 }

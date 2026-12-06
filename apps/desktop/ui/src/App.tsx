@@ -25,12 +25,14 @@ import {
   LiveKlinePush,
   LiveQuote,
   ManualPosition,
+  ModelCard,
   OllamaHealth,
   OrderBookBundle,
   ProviderStatus,
   RecommendationWithEval,
   ScreenerRow,
   Signal,
+  StoredNewsSentiment,
   SupportResistanceCluster,
 } from './ipc';
 
@@ -126,7 +128,11 @@ export function App() {
   const [brokerFlow, setBrokerFlow] = useState<BrokerFlowSummary | null>(null);
   const [orderBook, setOrderBook] = useState<OrderBookBundle | null>(null);
   const [fng, setFng] = useState<FearGreedPoint[]>([]);
+  const [newsSentiment, setNewsSentiment] = useState<StoredNewsSentiment[]>([]);
+  const [newsBusy, setNewsBusy] = useState(false);
   const [backtest, setBacktest] = useState<BacktestReport | null>(null);
+  const [mlCard, setMlCard] = useState<ModelCard | null>(null);
+  const [mlBusy, setMlBusy] = useState(false);
   const [journalTrack, setJournalTrack] = useState<JournalTrackRecord | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationWithEval[]>([]);
   const [manualPositions, setManualPositions] = useState<ManualPosition[]>([]);
@@ -330,25 +336,35 @@ export function App() {
           setSignal(null);
         }
 
+        const obOrFlowNews = api.listNewsSentiment(targetKey, 20).catch(() => []);
         if (targetInst.id.asset_class === 'equity' || targetInst.id.asset_class === 'index') {
-          const [funds, fl] = await Promise.all([
+          const [funds, fl, cachedNews] = await Promise.all([
             api.getFundamentals(targetKey, 123_275_000_000).catch(() => []),
             api.getBrokerFlow(targetKey).catch(() => null),
+            obOrFlowNews,
           ]);
           if (activeReqSeqRef.current !== reqSeq) return;
           setFundamentals(funds);
           setBrokerFlow(fl);
           setOrderBook(null);
+          setNewsSentiment(cachedNews);
         } else if (targetInst.id.asset_class === 'crypto') {
-          const ob = await api.getOrderBook(targetKey).catch(() => null);
+          const [ob, cachedNews] = await Promise.all([
+            api.getOrderBook(targetKey).catch(() => null),
+            obOrFlowNews,
+          ]);
           if (activeReqSeqRef.current !== reqSeq) return;
           setOrderBook(ob);
           setFundamentals([]);
           setBrokerFlow(null);
+          setNewsSentiment(cachedNews);
         } else {
+          const cachedNews = await obOrFlowNews;
+          if (activeReqSeqRef.current !== reqSeq) return;
           setFundamentals([]);
           setBrokerFlow(null);
           setOrderBook(null);
+          setNewsSentiment(cachedNews);
         }
       } catch (err) {
         if (activeReqSeqRef.current === reqSeq) setErrorMsg(String(err));
@@ -500,6 +516,8 @@ export function App() {
     setClusters([]);
     setSignal(null);
     setLiveQuote(null);
+    setNewsSentiment([]);
+    setMlCard(null);
     if (isTauriRuntime()) {
       try {
         await api.ensureInstrument(inst);
@@ -635,6 +653,52 @@ export function App() {
       setStatusMsg(`Historical test completed (${rep.trades.length} historical entries).`);
     } catch (err) {
       setErrorMsg(String(err));
+    }
+  };
+
+  const handleEvaluateMlBaseline = async () => {
+    const reqKey = selectedKey;
+    const reqIv = interval;
+    setErrorMsg(null);
+    setMlBusy(true);
+    try {
+      const card = await api.trainEvalMlBaseline(reqKey, reqIv);
+      if (reqKey === selectedKey && reqIv === interval) {
+        setMlCard(card);
+        setStatusMsg(`Evaluated ${card.model_name} (${card.train_samples} train / ${card.test_samples} test, ${card.embargo_bars} purged).`);
+      }
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setMlBusy(false);
+    }
+  };
+
+  const handleRefreshSentiment = async () => {
+    const reqKey = selectedKey;
+    setErrorMsg(null);
+    setNewsBusy(true);
+    try {
+      const [newsRes, fngRes] = await Promise.allSettled([
+        api.refreshNewsSentiment(reqKey),
+        api.getFearAndGreed(),
+      ]);
+      if (newsRes.status === 'fulfilled' && reqKey === selectedKey) {
+        setNewsSentiment(newsRes.value);
+      }
+      if (fngRes.status === 'fulfilled') {
+        setFng(fngRes.value);
+      }
+      if (newsRes.status === 'rejected' && fngRes.status === 'rejected') {
+        setErrorMsg(String(newsRes.reason));
+      } else {
+        const count = newsRes.status === 'fulfilled' ? newsRes.value.length : 0;
+        setStatusMsg(`Loaded ${count} sourced headline(s) for ${selectedInstrument.id.symbol}.`);
+      }
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setNewsBusy(false);
     }
   };
 
@@ -1987,47 +2051,102 @@ export function App() {
           )}
 
           {tab === 'sentiment' && (
-            <div className="mp-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>Market Sentiment & Fear/Greed Index</strong>
-                <button
-                  className="mp-btn mp-btn-primary"
-                  onClick={async () => {
-                    try {
-                      setFng(await api.getFearAndGreed());
-                    } catch (err) {
-                      setErrorMsg(String(err));
-                    }
-                  }}
-                >
-                  Fetch Fear & Greed
-                </button>
-              </div>
-              {fng.length > 0 && (
-                <table className="mp-table" style={{ marginTop: '12px' }}>
-                  <thead><tr><th>Timestamp</th><th>Value (0–100)</th><th>Classification</th></tr></thead>
-                  <tbody>
-                    {fng.map((pt) => (
-                      <tr key={pt.timestamp_sec}>
-                        <td>{new Date(pt.timestamp_sec * 1000).toISOString().slice(0, 10)}</td>
-                        <td><strong>{pt.value}</strong></td>
-                        <td>{pt.classification}</td>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <strong>Sourced News &amp; Market Sentiment ({selectedInstrument.id.symbol})</strong>
+                    <div className="mp-muted" style={{ fontSize: '12px' }}>
+                      Public RSS headlines tagged with publication timestamps &amp; source attribution · Abstains when empty.
+                    </div>
+                  </div>
+                  <button
+                    className="mp-btn mp-btn-primary"
+                    onClick={() => void handleRefreshSentiment()}
+                    disabled={newsBusy}
+                  >
+                    {newsBusy ? 'Fetching…' : 'Refresh News & Sentiment'}
+                  </button>
+                </div>
+
+                {newsSentiment.length === 0 ? (
+                  <div className="mp-empty" style={{ marginTop: '12px' }}>
+                    No matching public RSS headlines stored for {selectedInstrument.id.symbol} yet — abstaining from news sentiment.
+                  </div>
+                ) : (
+                  <table className="mp-table" style={{ marginTop: '12px' }}>
+                    <thead>
+                      <tr>
+                        <th>Published (UTC)</th>
+                        <th>Source</th>
+                        <th>Headline</th>
+                        <th>Score</th>
+                        <th>Uncertainty</th>
+                        <th>Keywords</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {newsSentiment.map(({ document: doc, sentiment: sent }) => (
+                        <tr key={doc.id}>
+                          <td style={{ whiteSpace: 'nowrap', fontSize: '12px' }}>
+                            {new Date(doc.published_ts).toISOString().slice(0, 16).replace('T', ' ')}
+                          </td>
+                          <td><strong>{doc.source_name}</strong></td>
+                          <td>
+                            {doc.source_url ? (
+                              <a href={doc.source_url} target="_blank" rel="noreferrer">{doc.title}</a>
+                            ) : (
+                              doc.title
+                            )}
+                          </td>
+                          <td className={sent ? (sent.score > 0 ? 'mp-up' : sent.score < 0 ? 'mp-down' : 'mp-muted') : 'mp-muted'}>
+                            {sent ? `${sent.score >= 0 ? '+' : ''}${sent.score.toFixed(2)}` : '—'}
+                          </td>
+                          <td>{sent ? sent.uncertainty.toFixed(2) : '—'}</td>
+                          <td className="mp-muted" style={{ fontSize: '12px' }}>
+                            {sent?.evidence_spans.length ? sent.evidence_spans.join(', ') : 'neutral'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {fng.length > 0 && (
+                <div className="mp-card">
+                  <strong>Crypto Fear &amp; Greed Index (Alternative.me)</strong>
+                  <table className="mp-table" style={{ marginTop: '12px' }}>
+                    <thead><tr><th>Timestamp</th><th>Value (0–100)</th><th>Classification</th></tr></thead>
+                    <tbody>
+                      {fng.map((pt) => (
+                        <tr key={pt.timestamp_sec}>
+                          <td>{new Date(pt.timestamp_sec * 1000).toISOString().slice(0, 10)}</td>
+                          <td><strong>{pt.value}</strong></td>
+                          <td>{pt.classification}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           )}
 
           {tab === 'backtest' && (
-            <div className="mp-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <strong>Walk-Forward {t.navBacktest} ({selectedInstrument.id.symbol} · {interval})</strong>
-                <button className="mp-btn mp-btn-primary" onClick={handleRunBacktest}>
-                  {t.runBacktest}
-                </button>
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="mp-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <strong>Walk-Forward {t.navBacktest} ({selectedInstrument.id.symbol} · {interval})</strong>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button className="mp-btn" onClick={() => void handleEvaluateMlBaseline()} disabled={mlBusy}>
+                      {mlBusy ? 'Evaluating…' : 'Evaluate Rust ML Baseline'}
+                    </button>
+                    <button className="mp-btn mp-btn-primary" onClick={handleRunBacktest}>
+                      {t.runBacktest}
+                    </button>
+                  </div>
+                </div>
               {!backtest && (
                 <>
                   <div className="mp-empty" style={{ marginTop: '12px' }}>
@@ -2089,6 +2208,51 @@ export function App() {
                           <td>{row.m.benchmark_buy_hold_pct.toFixed(2)}%</td>
                         </tr>
                       ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              </div>
+
+              {mlCard && (
+                <div className="mp-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <strong>{mlCard.model_name} (v{mlCard.version})</strong>
+                    <span className="mp-badge mp-badge-blue">
+                      Train {mlCard.train_samples} · Purged {mlCard.embargo_bars} · Test {mlCard.test_samples}
+                    </span>
+                  </div>
+                  <p className="mp-muted" style={{ fontSize: '12px', marginTop: '6px' }}>
+                    {mlCard.model_brier_score >= mlCard.naive_baseline_brier_score
+                      ? 'Naive baseline outperformed or tied this model on out-of-sample Brier score — production signals remain deterministic.'
+                      : 'Advisory research calibration only; deterministic risk and strategy rules remain authoritative.'}
+                  </p>
+                  <table className="mp-table" style={{ marginTop: '8px' }}>
+                    <thead>
+                      <tr>
+                        <th>Metric</th>
+                        <th>Model</th>
+                        <th>Naive Baseline</th>
+                        <th>PSI Drift</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>Brier Score</strong></td>
+                        <td>{mlCard.model_brier_score.toFixed(6)}</td>
+                        <td>{mlCard.naive_baseline_brier_score.toFixed(6)}</td>
+                        <td rowSpan={3}>{mlCard.psi_drift.toFixed(4)}</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Log Loss</strong></td>
+                        <td>{mlCard.model_log_loss?.toFixed(6) ?? '—'}</td>
+                        <td>{mlCard.naive_baseline_log_loss?.toFixed(6) ?? '—'}</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Balanced Accuracy</strong></td>
+                        <td>{mlCard.model_balanced_accuracy?.toFixed(4) ?? mlCard.model_accuracy.toFixed(4)}</td>
+                        <td>{mlCard.naive_baseline_balanced_accuracy?.toFixed(4) ?? mlCard.naive_baseline_accuracy.toFixed(4)}</td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>

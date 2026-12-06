@@ -241,4 +241,82 @@ describe('Market Plus Desktop UI', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('renders sourced RSS news sentiment and Rust ML ModelCard with honest deterministic fallback', async () => {
+    const refreshNewsSpy = vi.spyOn(api, 'refreshNewsSentiment').mockResolvedValue([
+      {
+        document: {
+          id: 'news-btc-1',
+          title: 'Bitcoin spot inflow accelerates across major venues',
+          source_name: 'CoinTelegraph RSS',
+          source_url: 'https://cointelegraph.com/news/btc-inflow',
+          published_ts: 1796515200000,
+          received_ts: 1796515260000,
+          content_hash: 'abc123',
+          summary_text: 'Strong spot accumulation growth reported.',
+          language: 'en',
+          rights: 'Authorized public RSS summary',
+          instrument_tags: ['BINANCE:BTCUSDT:crypto:USDT'],
+        },
+        sentiment: {
+          document_id: 'news-btc-1',
+          model_version: 'lexicon_v1',
+          score: 0.75,
+          uncertainty: 0.33,
+          language: 'en',
+          evidence_spans: ['inflow', 'growth'],
+        },
+      },
+    ]);
+    const fngSpy = vi.spyOn(api, 'getFearAndGreed').mockResolvedValue([
+      { value: 64, classification: 'Greed', timestamp_sec: 1796515200 },
+    ]);
+    const mlSpy = vi.spyOn(api, 'trainEvalMlBaseline').mockResolvedValue({
+      model_name: 'L2-Logistic-Directional',
+      version: '1.0.0',
+      license: 'Apache-2.0',
+      features: ['ret1', 'dist_sma20'],
+      target_definition: 'next_bar_up',
+      train_samples: 334,
+      embargo_bars: 5,
+      test_samples: 139,
+      model_brier_score: 0.253157,
+      naive_baseline_brier_score: 0.250681,
+      model_accuracy: 0.482,
+      naive_baseline_accuracy: 0.5,
+      psi_drift: 0.0412,
+      calibration_bins: [],
+      dataset_sha256: 'deadbeef',
+      weights: [0.1, -0.05],
+      bias: 0.0,
+      model_log_loss: 0.699498,
+      naive_baseline_log_loss: 0.694512,
+      model_balanced_accuracy: 0.4717,
+      naive_baseline_balanced_accuracy: 0.5,
+    });
+    const view = render(<App />);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /More \/ Labs/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Sentiment' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh News & Sentiment' }));
+      expect(await screen.findByText('CoinTelegraph RSS')).toBeInTheDocument();
+      const link = screen.getByRole('link', { name: 'Bitcoin spot inflow accelerates across major venues' });
+      expect(link).toHaveAttribute('href', 'https://cointelegraph.com/news/btc-inflow');
+      expect(screen.getByText('+0.75')).toBeInTheDocument();
+      expect(screen.getByText('Greed')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Historical Test' }));
+      const evalBtn = screen.getByRole('button', { name: 'Evaluate Rust ML Baseline' });
+      expect(evalBtn.className).not.toContain('mp-btn-primary');
+      fireEvent.click(evalBtn);
+      expect(await screen.findByText('0.253157')).toBeInTheDocument();
+      expect(screen.getByText('L2-Logistic-Directional (v1.0.0)')).toBeInTheDocument();
+      expect(screen.getByText(/production signals remain deterministic/i)).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      refreshNewsSpy.mockRestore();
+      fngSpy.mockRestore();
+      mlSpy.mockRestore();
+    }
+  });
 });

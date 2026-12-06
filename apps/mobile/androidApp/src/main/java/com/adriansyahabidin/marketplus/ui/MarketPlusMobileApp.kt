@@ -352,6 +352,8 @@ fun MarketPlusMobileApp(
     onToggleMagnetSnap: () -> Unit = {},
     onToggleFullscreenChart: () -> Unit = {},
     onTogglePlanOnChart: () -> Unit = {},
+    onRefreshNewsSentiment: () -> Unit = {},
+    onEvaluateMlBaseline: () -> Unit = {},
 ) {
     var showChartSheet by remember { mutableStateOf(false) }
     var showDrawToolsSheet by remember { mutableStateOf(false) }
@@ -1324,6 +1326,96 @@ fun MarketPlusMobileApp(
                                     }
                                     Text(exp.thesis, style = MaterialTheme.typography.bodyMedium)
                                     Text("Sources: ${exp.evidenceIds.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+
+                        val activeNews = state.activeNews()
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("News & Sentiment ($activeSym)", fontWeight = FontWeight.Bold)
+                                OutlinedButton(
+                                    onClick = onRefreshNewsSentiment,
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Refresh News")
+                                }
+                                if (activeNews.isEmpty()) {
+                                    Text(
+                                        "No matching public RSS headlines stored yet — abstaining from news sentiment.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    activeNews.take(5).forEach { item ->
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                        Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        val dateStr = runCatching { java.time.Instant.ofEpochMilli(item.publishedTs).toString().take(16).replace('T', ' ') }.getOrDefault("")
+                                        val scoreLabel = item.score?.let { "%+.2f".format(it) } ?: "N/A"
+                                        Text(
+                                            "${item.sourceName} · $dateStr UTC · Score $scoreLabel",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if ((item.score ?: 0.0) > 0) upCol else if ((item.score ?: 0.0) < 0) downCol else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (item.sourceUrl.isNotBlank()) {
+                                            Text(
+                                                item.sourceUrl,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val activeMl = state.activeModelCard()
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+                            border = cardBorder
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Rust ML Evaluation", fontWeight = FontWeight.Bold)
+                                OutlinedButton(
+                                    onClick = onEvaluateMlBaseline,
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Evaluate ML Baseline")
+                                }
+                                if (activeMl != null) {
+                                    Text(
+                                        "${activeMl.modelName} v${activeMl.version} · Train ${activeMl.trainSamples} / Purged ${activeMl.embargoBars} / Test ${activeMl.testSamples}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        "Brier: %.4f (baseline %.4f) · LogLoss: %s (baseline %s) · BalAcc: %s".format(
+                                            activeMl.modelBrier,
+                                            activeMl.baselineBrier,
+                                            activeMl.modelLogLoss?.let { "%.4f".format(it) } ?: "—",
+                                            activeMl.baselineLogLoss?.let { "%.4f".format(it) } ?: "—",
+                                            activeMl.modelBalancedAccuracy?.let { "%.3f".format(it) } ?: "—"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        if (activeMl.modelBrier >= activeMl.baselineBrier)
+                                            "Naive baseline outperformed or tied this model — production signals remain deterministic."
+                                        else
+                                            "Advisory calibration only; deterministic strategy rules remain authoritative.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }

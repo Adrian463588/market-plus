@@ -632,6 +632,44 @@ impl MobileEngine {
     pub fn delete_drawing(&self, drawing_id: String) -> Result<bool, FfiMarketError> {
         Ok(self.engine.delete_drawing(&drawing_id)?)
     }
+
+    pub fn refresh_news_sentiment_json(
+        &self,
+        instrument_key: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let rows = self
+            .runtime
+            .block_on(self.engine.refresh_news_sentiment(&iid))?;
+        serde_json::to_string(&rows).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn list_news_sentiment_json(
+        &self,
+        instrument_key: String,
+        limit: u32,
+    ) -> Result<String, FfiMarketError> {
+        let iid = if instrument_key.trim().is_empty() {
+            None
+        } else {
+            Some(InstrumentId::parse_canonical(&instrument_key)?)
+        };
+        let rows = self
+            .engine
+            .list_news_sentiment(iid.as_ref(), limit as usize)?;
+        serde_json::to_string(&rows).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn train_eval_ml_baseline_json(
+        &self,
+        instrument_key: String,
+        interval: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let iv = parse_interval(&interval)?;
+        let card = self.engine.train_eval_ml_baseline(&iid, iv)?;
+        serde_json::to_string(&card).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
 }
 
 fn to_ffi_bar(b: market_plus_domain::Bar) -> FfiBar {

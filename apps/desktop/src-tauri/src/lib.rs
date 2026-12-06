@@ -2,7 +2,7 @@
 
 use market_plus_application::{
     AlertTriggerEvent, DiagnosticsSnapshot, EquityResearchReport, ForexM5Report,
-    FundamentalSnapshot, LiveKlinePush, MarketPlusEngine, OrderBookBundle,
+    FundamentalSnapshot, LiveKlinePush, MarketPlusEngine, OrderBookBundle, StoredNewsSentiment,
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
@@ -697,6 +697,30 @@ fn stop_crypto_stream(engine: State<'_, MarketPlusEngine>) -> CmdResult<bool> {
     Ok(engine.stop_crypto_stream(None))
 }
 
+#[tauri::command]
+async fn refresh_news_sentiment(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+) -> CmdResult<Vec<StoredNewsSentiment>> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine.refresh_news_sentiment(&iid).await.map_err(Into::into)
+}
+
+#[tauri::command]
+fn list_news_sentiment(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: Option<String>,
+    limit: Option<usize>,
+) -> CmdResult<Vec<StoredNewsSentiment>> {
+    let iid = match instrument_key {
+        Some(k) if !k.trim().is_empty() => Some(InstrumentId::parse_canonical(&k)?),
+        _ => None,
+    };
+    engine
+        .list_news_sentiment(iid.as_ref(), limit.unwrap_or(20))
+        .map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -768,6 +792,8 @@ pub fn run() {
             analyze_forex_m5_live,
             start_crypto_stream,
             stop_crypto_stream,
+            refresh_news_sentiment,
+            list_news_sentiment,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Market Plus desktop application");
