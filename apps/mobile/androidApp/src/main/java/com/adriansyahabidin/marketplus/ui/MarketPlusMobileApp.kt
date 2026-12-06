@@ -854,7 +854,29 @@ fun TouchCandlestickCanvas(
             drawMa(ma30, Color(0xFF3455A4))
             drawMa(ma50, Color(0xFFD97706))
 
-            // Draw Wolfe Wave Point 5 BUY (green up) / SELL (red down) triangles
+            // Draw Wolfe Wave 1-3-5 / 2-4 channels + Point 5 BUY (green up) / SELL (red down) triangles
+            val latestChannel = patterns.lastOrNull { it.category == "wolfe_wave" && it.channelPoints.size == 5 }
+            if (latestChannel != null) {
+                fun drawTrendLine(indices: List<Int>, lineCol: Color) {
+                    val pts = indices.mapNotNull { pos ->
+                        val (bIdx, px) = latestChannel.channelPoints[pos]
+                        val rel = bIdx - startIdx
+                        if (rel in slice.indices) {
+                            val x = rel * stepX + stepX / 2f
+                            val y = ((maxHigh - px) / range * size.height).toFloat()
+                            Offset(x, y)
+                        } else null
+                    }
+                    if (pts.size >= 2) {
+                        for (k in 0 until pts.size - 1) {
+                            drawLine(lineCol, pts[k], pts[k + 1], strokeWidth = 2f)
+                        }
+                    }
+                }
+                val chColor = if (latestChannel.signal == "BUY") Color(0xFF16A34A) else Color(0xFFDC2626)
+                drawTrendLine(listOf(0, 2, 4), chColor.copy(alpha = 0.75f))
+                drawTrendLine(listOf(1, 3), Color(0xFF64748B).copy(alpha = 0.75f))
+            }
             val triHalf = max(7f, stepX * 0.55f).coerceAtMost(14f)
             patterns.filter { it.signal == "BUY" || it.signal == "SELL" }.forEach { pat ->
                 val relIdx = pat.barIndex - startIdx

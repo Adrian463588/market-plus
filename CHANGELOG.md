@@ -2,6 +2,12 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [1.2.2] - 2026-12-06 (Symmetrical Triangle, Harmonic PRZ, Wolfe Wave 1-3-5/2-4 Channels & Governance)
+### Added & Verified
+- **Pattern Engine Enrichments (`crates/patterns`)**: Added backward-compatible fields on `DetectedPattern` (`pattern_id`, `confidence`, `prz_low`, `prz_high`, `channel_points`), added `Symmetrical Triangle` continuation detector on converging pivots with neutral prior leg, populated Harmonic PRZ zones + 5 pivot coordinates `[X, A, B, C, D]`, and exported Wolfe Wave `1-3-5` / `2-4` channel coordinates alongside Point-5 `BUY` / `SELL` markers.
+- **Desktop & Android Channel Overlays (`ChartWorkspace.tsx`, `MarketPlusState.kt`, `MainActivity.kt`, `MarketPlusMobileApp.kt`)**: Rendered Wolfe Wave `1-3-5` and `2-4` channel trendlines on both Lightweight Charts v5 (dashed `LineSeries`) and Android Compose `TouchCandlestickCanvas`, verified visually on `RRCN3008VYE` (`ADB_FATAL_COUNT=0`).
+- **Governance, Branding & Evidence (`docs/DATA_SOURCES.md`, `docs/EVIDENCE.md`, `docs/SKILLS_LOCK.md`, `assets/branding/`)**: Added provenance/redistribution registry (`DATA_SOURCES.md`), recorded exact command exit codes and artifact paths (`EVIDENCE.md`), mirrored pastel banner under `assets/branding/market-plus-banner.{svg,png}`, and verified `0` test-fixture boundary violations & `0` exposed secrets.
+
 ## [1.2.1] - 2026-12-06 (UI/UX Polish, Live Signal Sync & Resilient HTTP Retries)
 ### Changed & Fixed
 - **HTTP Retry Resilience & Humanized Signal Copy (`crates/market-data`, `crates/strategy`)**: Added `send_get_with_retry` (one automatic 350ms backoff retry on transport or `408`/`429`/`5xx` errors) across `BinanceProvider`, `YahooPublicProvider`, and `GateDerivativesProvider`, and replaced robotic `"-> score ... (active weight ...)"` text in `evaluate_signal` with clear natural phrasing.

@@ -8,18 +8,18 @@
 ![Stack](https://img.shields.io/badge/core-Rust%20%7C%20Tauri%202%20%7C%20KMP%20Compose-16734D)
 ![Mode](https://img.shields.io/badge/execution-Research%20%26%20SIMULATED%20Only-53647A)
 
-> Brand & repository preview assets: vector banner [`assets/github-banner.svg`](assets/github-banner.svg) · social preview card [`assets/github-social-preview.png`](assets/github-social-preview.png) (illustrative chart, not live market data).
+> Brand & repository preview assets: [`assets/branding/market-plus-banner.svg`](assets/branding/market-plus-banner.svg) · [`assets/branding/market-plus-banner.png`](assets/branding/market-plus-banner.png) · social preview card [`assets/github-social-preview.png`](assets/github-social-preview.png) · governance logs [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md), [`docs/EVIDENCE.md`](docs/EVIDENCE.md), [`docs/SKILLS_LOCK.md`](docs/SKILLS_LOCK.md).
 
 ## Download Market Plus
 
-> **Release Status (`v1.2.1` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
-> Verified `v1.2.1` installers, full causal indicators (`MA7`/`MA30`/`MA50`/`MACD`/`Bollinger`/`Volume`/`Fibonacci`), structural/harmonic/Elliott/Wolfe Wave `BUY`/`SELL` Point-5 signals, Desktop UI/UX polish & synced `Signal Inspector`, scannable Android `MetricTile` research grids & synced `Signal Summary`, and resilient HTTP retries have been built, verified, and published cleanly (see [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)).
+> **Release Status (`v1.2.2` Public Release — GitHub `https://github.com/Adrian463588/market-plus`):**
+> Verified `v1.2.2` installers, full causal indicators (`MA7`/`MA30`/`MA50`/`MACD`/`Bollinger`/`Volume`/`Fibonacci`), structural/continuation (incl. `Symmetrical Triangle`)/harmonic (with PRZ bounds)/Elliott/Wolfe Wave `BUY`/`SELL` Point-5 signals + `1-3-5` / `2-4` dashed channels, scannable Android `MetricTile` cards, synced Signal Inspector/Summary, and live multi-asset acceptance outputs have been built, verified, and published cleanly (see [`docs/EVIDENCE.md`](docs/EVIDENCE.md) & [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md)).
 
 | Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
 |---|---|---|---|
-| **Windows** | `MarketPlus-v1.2.1-windows-x64-setup.exe` (NSIS, 4.08 MiB / `4,275,722` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `2b2007c7a8be74edbfcd6334b62d0a304f03a728248dccb6d272e856505a439d` |
-| **Android** | `MarketPlus-v1.2.1-android-arm64.apk` (24.42 MiB / `25,608,360` bytes, `versionCode 121`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `e8d71958d07f6ba8277fb577e72d9211c3ab95c42b9fb61bac5fb20d983722ae` |
-| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `c9b9cbf524e80c3bd51348e5730f83726cb27c4edc33bbcd6a386b5a7430b083`) |
+| **Windows** | `MarketPlus-v1.2.2-windows-x64-setup.exe` (NSIS, 4.08 MiB / `4,277,763` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `fd11acd608ff2f93c97393b8c43fffa2298dee90bdaab9845b19c9daa6e9f3ac` |
+| **Android** | `MarketPlus-v1.2.2-android-arm64.apk` (24.44 MiB / `25,624,744` bytes, `versionCode 122`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `82c456a6916741c7c4a78c66d162f98e23f2717de92269d7a79186bb25079c63` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (887 SPDX packages · SHA-256: `d998d6f76cc23586f9adf0f1b0aa2b8c713ad017ad92568f4b9a10ff8dbc9001`) |
 
 ---
 

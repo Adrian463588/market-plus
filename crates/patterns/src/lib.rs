@@ -28,11 +28,21 @@ pub struct DetectedPattern {
     #[serde(default)]
     pub category: String,
     #[serde(default)]
+    pub pattern_id: String,
+    #[serde(default)]
+    pub confidence: f64,
+    #[serde(default)]
     pub marker_index: Option<usize>,
     #[serde(default)]
     pub signal_marker: Option<String>,
     #[serde(default)]
     pub target_price: Option<f64>,
+    #[serde(default)]
+    pub prz_low: Option<f64>,
+    #[serde(default)]
+    pub prz_high: Option<f64>,
+    #[serde(default)]
+    pub channel_points: Vec<(usize, f64)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,8 +147,16 @@ fn make_pattern(
     tolerance_pct: f64,
     rule_explanation: impl Into<String>,
 ) -> DetectedPattern {
+    let name_s = name.into();
+    let cat_s = category.into();
+    let slug: String = name_s
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let pattern_id = format!("pat-{cat_s}-{detected_at_index}-{slug}");
     DetectedPattern {
-        name: name.into(),
+        name: name_s,
         bias,
         detected_at_index,
         confirmed_ts,
@@ -146,10 +164,15 @@ fn make_pattern(
         tolerance_pct,
         rule_explanation: rule_explanation.into(),
         causal: true,
-        category: category.into(),
+        category: cat_s,
+        pattern_id,
+        confidence: 0.72,
         marker_index: None,
         signal_marker: None,
         target_price: None,
+        prz_low: None,
+        prz_high: None,
+        channel_points: Vec::new(),
     }
 }
 
@@ -205,7 +228,7 @@ fn check_structural_suffix(
                 out.push(pat);
             } else if h2 < h1 * 0.995 && l2 > l1 * 1.005 {
                 if q0.price > prior_close * 1.03 {
-                    out.push(make_pattern(
+                    let mut pat = make_pattern(
                         "Bullish Pennant",
                         "continuation",
                         PatternBias::Bullish,
@@ -214,9 +237,16 @@ fn check_structural_suffix(
                         l2 * 0.99,
                         0.03,
                         "Converging pennant consolidation following bullish leg",
-                    ));
+                    );
+                    pat.channel_points = vec![
+                        (q0.index, q0.price),
+                        (q1.index, q1.price),
+                        (q2.index, q2.price),
+                        (q3.index, q3.price),
+                    ];
+                    out.push(pat);
                 } else if q0.price < prior_close * 0.97 {
-                    out.push(make_pattern(
+                    let mut pat = make_pattern(
                         "Bearish Pennant",
                         "continuation",
                         PatternBias::Bearish,
@@ -225,7 +255,33 @@ fn check_structural_suffix(
                         h2 * 1.01,
                         0.03,
                         "Converging pennant consolidation following bearish leg",
-                    ));
+                    );
+                    pat.channel_points = vec![
+                        (q0.index, q0.price),
+                        (q1.index, q1.price),
+                        (q2.index, q2.price),
+                        (q3.index, q3.price),
+                    ];
+                    out.push(pat);
+                } else {
+                    let mut pat = make_pattern(
+                        "Symmetrical Triangle",
+                        "continuation",
+                        PatternBias::Neutral,
+                        conf_idx,
+                        conf_ts,
+                        (h2 + l2) * 0.5,
+                        0.025,
+                        "Converging lower highs and higher lows narrowing range",
+                    );
+                    pat.confidence = 0.68;
+                    pat.channel_points = vec![
+                        (q0.index, q0.price),
+                        (q1.index, q1.price),
+                        (q2.index, q2.price),
+                        (q3.index, q3.price),
+                    ];
+                    out.push(pat);
                 }
             }
         }
@@ -367,6 +423,17 @@ fn check_structural_suffix(
                         "XABCD harmonic ratio AB/XA={r_ab:.3}, BC/AB={r_bc:.3}, AD/XA={ad_ratio:.3}"
                     ),
                 );
+                let prz_pad = (xa * 0.02).max(p4.price * 0.004);
+                pat.confidence = 0.78;
+                pat.prz_low = Some((p4.price - prz_pad).max(0.0));
+                pat.prz_high = Some(p4.price + prz_pad);
+                pat.channel_points = vec![
+                    (p0.index, p0.price),
+                    (p1.index, p1.price),
+                    (p2.index, p2.price),
+                    (p3.index, p3.price),
+                    (p4.index, p4.price),
+                ];
                 pat.target_price = Some(target_382);
                 out.push(pat);
             }
@@ -402,9 +469,17 @@ fn check_structural_suffix(
                         p4.price, epa_target
                     ),
                 );
+                pat.confidence = 0.80;
                 pat.marker_index = Some(p4.index);
                 pat.signal_marker = Some("BUY".into());
                 pat.target_price = Some(epa_target.max(p3.price));
+                pat.channel_points = vec![
+                    (p0.index, p0.price),
+                    (p1.index, p1.price),
+                    (p2.index, p2.price),
+                    (p3.index, p3.price),
+                    (p4.index, p4.price),
+                ];
                 out.push(pat);
             }
         }
@@ -437,9 +512,17 @@ fn check_structural_suffix(
                         p4.price, epa_target
                     ),
                 );
+                pat.confidence = 0.80;
                 pat.marker_index = Some(p4.index);
                 pat.signal_marker = Some("SELL".into());
                 pat.target_price = Some(epa_target.min(p3.price).max(0.0));
+                pat.channel_points = vec![
+                    (p0.index, p0.price),
+                    (p1.index, p1.price),
+                    (p2.index, p2.price),
+                    (p3.index, p3.price),
+                    (p4.index, p4.price),
+                ];
                 out.push(pat);
             }
         }
@@ -925,6 +1008,13 @@ mod tests {
             .iter()
             .any(|p| p.name == "Bearish Pennant"));
 
+        // 4c. Symmetrical Triangle (neutral prior leg within +-3%, converging lower highs + higher lows)
+        let sym_tri =
+            bars_from_anchors(&[(0, 112.5), (4, 114.0), (8, 96.0), (12, 111.0), (16, 100.0)]);
+        assert!(detect_causal_patterns(&sym_tri)
+            .iter()
+            .any(|p| p.name == "Symmetrical Triangle"));
+
         // 5. Bullish Gartley (X=100, A=200, B=138.2, C=175, D=121.4 -> AB/XA=0.618, AD/XA=0.786)
         let gartley = bars_from_anchors(&[
             (0, 105.0),
@@ -934,9 +1024,14 @@ mod tests {
             (20, 175.0),
             (25, 121.4),
         ]);
-        assert!(detect_causal_patterns(&gartley)
+        let g_pats = detect_causal_patterns(&gartley);
+        let g_hit = g_pats
             .iter()
-            .any(|p| p.name == "Bullish Gartley"));
+            .find(|p| p.name == "Bullish Gartley")
+            .expect("missing Bullish Gartley");
+        assert!(!g_hit.pattern_id.is_empty());
+        assert!(g_hit.prz_low.unwrap() < g_hit.prz_high.unwrap());
+        assert_eq!(g_hit.channel_points.len(), 5);
 
         // 6. Bullish Bat (X=100, A=200, B=155, C=180, D=111.4 -> AB/XA=0.45, AD/XA=0.886)
         let bat = bars_from_anchors(&[
@@ -1007,6 +1102,8 @@ mod tests {
             .expect("missing bullish wolfe wave");
         assert_eq!(wb.signal_marker.as_deref(), Some("BUY"));
         assert_eq!(wb.marker_index, Some(24));
+        assert_eq!(wb.channel_points.len(), 5);
+        assert!(wb.confidence > 0.5);
 
         // 11. Bearish Wolfe Wave (P1=120@4, P2=100@9, P3=125@14, P4=108@19, P5=130@24 -> SELL triangle at idx 24)
         let wolfe_bear = bars_from_anchors(&[
