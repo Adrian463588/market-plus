@@ -1,0 +1,77 @@
+import { chromium } from '../../apps/desktop/ui/node_modules/playwright-core/index.mjs';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const uiDir = path.resolve(import.meta.dirname, '../../apps/desktop/ui');
+const outDir = path.resolve(import.meta.dirname, '../../docs/screenshots/desktop');
+fs.mkdirSync(outDir, { recursive: true });
+
+const viteBin = path.join(uiDir, 'node_modules/vite/bin/vite.js');
+const server = spawn(process.execPath, [viteBin, 'preview', '--port', '4173', '--strictPort'], {
+  cwd: uiDir,
+  stdio: 'pipe',
+});
+
+async function waitForServer(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error('Preview server failed to start');
+}
+
+try {
+  await waitForServer('http://localhost:4173');
+  const executablePath = process.env.PW_CHROME_EXE || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+  const browser = await chromium.launch({ headless: true, executablePath });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const consoleErrors = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  await page.goto('http://localhost:4173', { waitUntil: 'networkidle' });
+  await page.getByText('Market Plus', { exact: true }).waitFor();
+  await page.getByText('SIMULATED ONLY', { exact: true }).waitFor();
+  await page.screenshot({ path: path.join(outDir, 'desktop-markets.png') });
+
+  // Keyboard shortcuts modal test
+  await page.keyboard.press('Shift+?');
+  await page.getByRole('dialog', { name: 'Keyboard Shortcuts' }).waitFor();
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  // Test responsive compact toggle and tabs
+  await page.getByRole('button', { name: 'Backtest Lab' }).click();
+  await page.getByText(/Walk-Forward Backtest Lab/i).waitFor();
+  await page.screenshot({ path: path.join(outDir, 'desktop-backtest.png') });
+
+  await page.getByRole('button', { name: 'Paper Portfolio' }).click();
+  await page.getByText(/SIMULATED RESEARCH & PAPER TRADING ONLY/i).waitFor();
+  await page.screenshot({ path: path.join(outDir, 'desktop-paper.png') });
+
+  // Verify dark theme toggle
+  await page.getByRole('button', { name: 'Dark' }).click();
+  const themeAttr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+  if (themeAttr !== 'dark') throw new Error(`Expected dark theme, got ${themeAttr}`);
+  await page.getByRole('button', { name: 'Markets' }).click();
+  await page.screenshot({ path: path.join(outDir, 'desktop-markets-dark.png') });
+
+  // Verify zero horizontal overflow at 1440px and 1024px
+  const overflow1440 = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  if (overflow1440) throw new Error('Horizontal overflow detected at 1440px');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const overflow1024 = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  if (overflow1024) throw new Error('Horizontal overflow detected at 1024px');
+
+  console.log('Playwright UI + Accessibility + Responsive checks PASSED. Console errors:', consoleErrors.length);
+  await browser.close();
+} finally {
+  server.kill();
+}

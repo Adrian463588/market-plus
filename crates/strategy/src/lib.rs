@@ -268,8 +268,10 @@ pub fn evaluate_signal(
     };
 
     let inv_price = match direction {
-        SignalDirection::Buy => Decimal::from_f64_retain((m * 0.98).max(0.01)),
-        SignalDirection::Sell => Decimal::from_f64_retain(m * 1.02),
+        SignalDirection::Buy => {
+            Decimal::from_f64_retain((m * 0.98).max(0.01)).map(|d| d.round_dp(4))
+        }
+        SignalDirection::Sell => Decimal::from_f64_retain(m * 1.02).map(|d| d.round_dp(4)),
         _ => None,
     };
 

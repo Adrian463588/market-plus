@@ -1,7 +1,7 @@
 {
   "name": "market-plus-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@tauri-apps/cli": "^2.13.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.0.0",
@@ -27,6 +28,7 @@
     "eslint": "^9.18.0",
     "eslint-plugin-react-hooks": "^5.1.0",
     "jsdom": "^26.0.0",
+    "playwright-core": "^1.65.2",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.21.0",
     "vitest": "^3.0.4"

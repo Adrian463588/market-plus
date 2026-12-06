@@ -1,39 +1,172 @@
 # Market Plus
-**Local-first multi-asset research and quantitative trading workstation.**
 
-Status: planning / pre-implementation. Target v0.1.0; no published release or screenshots yet.
+**Local-first multi-asset market intelligence and quantitative research workstation for Windows and Android.**
 
-Market Plus unifies IDX equity research, crypto/FX charting, financial statements, broker-flow proxies, reproducible backtests, paper trading, and local AI explanations. Windows Rust/Tauri and Android KMP/Compose share Rust analytics. Market data needs authorized providers; signals are research hypotheses, not guarantees.
+![Platform](https://img.shields.io/badge/platforms-Windows%20x64%20%7C%20Android%20arm64-3455A4)
+![Stack](https://img.shields.io/badge/core-Rust%20%7C%20Tauri%202%20%7C%20KMP%20Compose-16734D)
+![Mode](https://img.shields.io/badge/execution-Research%20%26%20SIMULATED%20Only-53647A)
 
-## Documentation
-[PRD](PRD.md) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Database](DATABASE.md) · [Quant/AI](QUANT_AI.md) · [Data sources](DATA_SOURCES.md) · [References](REFERENCES.md) · [Skills](SKILLS.md) · [Roadmap](ROADMAP.md) · [Quality](QUALITY.md) · [Agent instructions](AGENTS.md) · [Execution prompt](EXECUTION_PROMPT.md)
+## Download Market Plus
 
-## User flow
+> **Release Status (`v1.0.0` Local Verified Candidate — Not Yet Published on GitHub Releases):**
+> Verified installers have been built and checksummed locally under `dist/release/`, awaiting owner GitHub authentication (`gh auth refresh`), repository visibility/license confirmation, and optional Windows Authenticode signing before publishing remote GitHub Release URLs.
+
+| Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
+|---|---|---|---|
+| **Windows** | `MarketPlus-v1.0.0-windows-x64-setup.exe` (NSIS, 3.98 MiB) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `b29c04582e7209e5dd8b25c385915cd4ad0c59cb6e69c76c55c044d982e96b1c` |
+| **Android** | `MarketPlus-v1.0.0-android-arm64.apk` | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `dcbee2448cebd191fc304a52bd8e49cf291e2d95b7f92e4f84346e6a82355fe9` |
+| **Manifests** | `SHA256SUMS.txt` · `sbom.spdx.json` | — | Generated from built binaries & lockfiles (886 SPDX packages) |
+
+---
+
+## Project Overview
+
+Market Plus unifies IDX equities, global cryptocurrencies, and reference FX research in a single deterministic Rust core shared across a **Windows Tauri 2 workstation** and an **Android Kotlin Multiplatform + Jetpack Compose** app via **UniFFI**.
+
+- **Audiences**: Equity analysts, quantitative researchers, and independent developers.
+- **Core Capabilities**: Multi-pane charting with TradingView Lightweight Charts, persistent time/price drawings, 15+ technical indicators + safe custom expression evaluator, zero-repainting causal chart patterns, IDX financial statements/ratios/DCF/broker-flow proxies, live public crypto order-book depth/imbalance, walk-forward backtesting with IDX lot/tick rules, `SIMULATED` paper portfolio with kill switch, L2 logistic regression calibration, and grounded local AI explanations via Ollama (`gemma4:e2b`).
+- **Disclaimer & Limitations**: Strictly **research and paper trading (`SIMULATED`) only**—zero real-money execution, custody, or live order endpoints exist. Paid IDX Broker Summary / OANDA live APIs are entitlement-gated on user-owned OS vault credentials or authorized CSV/JSON imports. In the local test environment, `api.exchange.coinbase.com` and `fapi.binance.com` are filtered at the ISP TLS layer, so public crypto history/depth uses `data-api.binance.vision`.
+
+---
+
+## Screen Menu & Runtime Screenshots
+
+Actual runtime captures from the built desktop UI bundle (`tests/e2e/desktop-ui.mjs`) and the signed Android release APK running on physical Android hardware (`RRCN3008VYE`):
+
+| Desktop Workstation (Light) | Desktop Workstation (Dark) |
+|---|---|
+| ![Desktop Markets Overview Light](docs/screenshots/desktop/desktop-markets.png) | ![Desktop Dark Mode](docs/screenshots/desktop/desktop-markets-dark.png) |
+| **Markets Overview & Onboarding** — Pastel Bento Grid, provider status, authorized IDX import | **Dark Theme** — `#111827`/`#1B2535` surface parity & persistent `SIMULATED ONLY` badge |
+
+| Desktop Backtest Lab | Desktop Paper Portfolio |
+|---|---|
+| ![Desktop Walk-Forward Backtest Lab](docs/screenshots/desktop/desktop-backtest.png) | ![Desktop Paper Portfolio](docs/screenshots/desktop/desktop-paper.png) |
+| **Walk-Forward Backtest Lab** — IS/OOS separation, IDX lot/tick rules, Markdown/CSV export | **Paper Portfolio (`SIMULATED`)** — Double-entry ledger, risk caps, and Kill Switch |
+
+| Android Markets | Android Chart | Android Research | Android Paper Portfolio |
+|---|---|---|---|
+| ![Android Markets](docs/screenshots/android/android-markets.png) | ![Android Chart](docs/screenshots/android/android-chart.png) | ![Android Research](docs/screenshots/android/android-research.png) | ![Android Portfolio](docs/screenshots/android/android-portfolio.png) |
+| **Markets** — Rust SQLite watchlist | **Touch Chart** — 120 live BTCUSDT bars | **Research** — Deterministic signal + RAM check | **Portfolio** — `SIMULATED` ledger & Kill Switch |
+
+> Editable FigCraft wireframes and high-fidelity design frames are archived separately under [`design/figcraft/`](design/figcraft/) and [`design/exports/`](design/exports/).
+
+---
+
+## Framework & Architecture
+
+Market Plus follows a **Modular Monolith** with strict inward dependency rules (`ARCHITECTURE.md`). Rust owns all domain logic, calculations, and persistence; platform shells remain thin adapters.
+
 ```mermaid
-flowchart LR
- A[Connect authorized provider] --> B[Select instrument]
- B --> C[Chart and research]
- C --> D[Review evidence]
- D --> E[Backtest or paper trade]
- E --> F[Export report]
+flowchart TD
+  Feeds["Authorized Feeds & CSV/JSON (Binance, Frankfurter, CoinGecko, IDX CSV)"] --> MD["crates/market-data (Adapters, Bounded EventBus, Gap Resync, Keyring)"]
+  MD --> Store["crates/storage (SQLite WAL, Forward Migrations, FTS5, AES-256-GCM Export)"]
+  Store --> App["crates/application (MarketPlusEngine Facade)"]
+  Quant["crates/{indicators,patterns,fundamentals,flow,strategy,backtest,risk,ml}"] --> App
+  AI["crates/retrieval (FTS5 Search, Prompt-Injection Guard, Ollama gemma4:e2b)"] --> App
+  App --> IPC["apps/desktop/src-tauri (Tauri 2 Strict CSP IPC)"]
+  App --> FFI["crates/ffi (UniFFI Kotlin Bindings)"]
+  IPC --> DesktopUI["apps/desktop/ui (React 19 + TS + Lightweight Charts)"]
+  FFI --> Mobile["apps/mobile/{shared,androidApp} (KMP + Jetpack Compose M3)"]
 ```
 
-## Planned installation and use
-After release, download Windows installer or Android APK from GitHub Releases, verify checksum, install, configure data provider, choose a market, open chart, add indicators, inspect filings and flow, run a backtest, and export report. Model downloads optional. Until implementation, no executable or working installation commands exist. See roadmap.
+---
 
-## Screenshots
-Pending actual application captures after Sprint 2; add desktop chart, IDX research, backtest, Android chart and AI evidence screenshots with alt text and version. No mockup described as working software.
+## Data Schema
+
+SQLite WAL persistence (`migrations/0001_initial_schema.sql`, `migrations/0002_fts5_evidence.sql`) enforces canonical composite keys (`venue:symbol:asset_class:quote`), UTC epoch millisecond timestamps, explicit revision/as-of visibility (`available_ts <= decision_ts`), and canonical decimal string precision. See [DATABASE.md](DATABASE.md).
+
+```mermaid
+erDiagram
+  INSTRUMENT ||--o{ BAR : has
+  INSTRUMENT ||--o{ FILING : publishes
+  FILING ||--o{ FACT : contains
+  INSTRUMENT ||--o{ BROKER_FLOW : records
+  INSTRUMENT ||--o{ SIGNAL : generates
+  SIGNAL ||--o{ SIGNAL_EVIDENCE : cites
+  INSTRUMENT ||--o{ DRAWING : annotates
+  INSTRUMENT ||--o{ PAPER_ORDER : simulates
+  PAPER_ORDER ||--o{ PAPER_FILL : settles
+```
+
+---
+
+## User Flow
+
+```mermaid
+flowchart LR
+  Launch["Onboarding & Provider Health"] --> Auth{"Public Feed or Key/CSV?"}
+  Auth -- "Binance / Frankfurter" --> Markets["Markets Overview"]
+  Auth -- "OS Vault / Authorized CSV" --> Markets
+  Markets --> Chart["Chart Workspace & Drawings"]
+  Chart --> Research["Fundamentals / IDX Flow / Patterns"]
+  Research --> AI["Local AI (FTS5 + Ollama / Abstain)"]
+  Research --> Backtest["Walk-Forward Backtest Lab"]
+  Backtest --> Paper["SIMULATED Paper Portfolio & Kill Switch"]
+  Paper --> Export["Export MD / HTML / CSV / Encrypted Bundle"]
+```
+
+---
+
+## Technology Stack & Verified Versions
+
+| Layer | Technology / Crate | Verified Version |
+|---|---|---|
+| Core Language | Rust (`rustc` / `cargo`) | `1.100.0` (Edition 2021) |
+| Persistence | `rusqlite` (bundled SQLite + FTS5 + backup) | `0.32.1` |
+| Quantitative & Security | `rust_decimal` `1.43.0`, `aes-gcm` `0.10.3`, `pbkdf2` `0.12.2`, `reqwest` `0.12.28` (`rustls`), `tokio` `1.54.1` | Lockfile pinned |
+| Desktop Shell | Tauri `2.13.0` (`tauri-build` `2.8.0`) | `apps/desktop/src-tauri` |
+| Desktop Frontend | React `19`, TypeScript `5.7+`, Vite `7.3`, TradingView `lightweight-charts` `5` | `apps/desktop/ui/package.json` |
+| Mobile & FFI | Kotlin Multiplatform `2.1.10`, AGP `8.13.2`, Jetpack Compose BOM `2025.02.00`, `uniffi` `0.28.3`, `jna` `5.14.0` | `apps/mobile/gradle/libs.versions.toml` |
+| Local AI | Ollama (`http://127.0.0.1:11434`, `gemma4:e2b` / `gemma4:e4b`) + Android `OnDeviceInferenceAdapter` | Local runtime |
+| Design Tooling | ArtCraft FigCraft CLI | `0.19.0` |
+
+---
+
+## Installation & Build from Source
+
+### Prerequisites
+- Rust `1.100+` with `x86_64-pc-windows-msvc` and `aarch64-linux-android` targets
+- Node.js `24+` & npm `11+`, WebView2 runtime, NSIS (`makensis`)
+- JDK 21 (`JAVA_HOME`), Android SDK 35 & NDK 27 (`ANDROID_HOME`)
+- Optional: Ollama running locally (`ollama pull gemma4:e2b`)
+
+### Build Commands (Windows PowerShell)
+```powershell
+# 1. Rust core workspace check & tests
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# 2. Desktop UI & Windows NSIS Setup EXE
+cd apps/desktop/ui
+npm ci; npm run lint; npx tsc --noEmit; npm run test; npm run build
+cd ..
+.\ui\node_modules\.bin\tauri.cmd build --bundles nsis
+
+# 3. Android UniFFI cross-compile & APK build
+.\scripts\build-android-ffi.ps1
+cd apps/mobile
+.\gradlew.bat :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:assembleDebug
+```
+
+- **Provider Keys**: Never stored in `.env` or SQLite; configure optional paid keys (`idx_licensed_api_key`, `oanda_v20_api_key`) in **Settings → OS Credential Vault**, or use public Binance/Frankfurter feeds and authorized IDX CSV/JSON import.
+- **Offline Behavior**: Reads cached SQLite WAL bars, drawings, and FTS5 evidence offline; dependent live signals mark staleness cleanly without inventing prices.
+
+---
+
+## Testing & Reproducibility
+
+- **Rust Workspace**: 26 unit/property/golden/security tests passing (`cargo test --workspace`), 0 clippy warnings.
+- **Desktop UI**: ESLint, `tsc --noEmit`, Vitest (2/2 tests passing), Vite production bundle, and Playwright E2E (`tests/e2e/desktop-ui.mjs`) passing.
+- **Android KMP**: `:shared:testDebugUnitTest`, `:androidApp:testDebugUnitTest`, `:androidApp:lintDebug`, `assembleDebug`, signed `assembleRelease` (`apksigner` v2 verified), and physical device smoke verification on `RRCN3008VYE` passing.
+- **Benchmarks & Security**: See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (10k-bar indicator bundle p95 = `14.583 ms`; 10k-bar SQLite query p95 = `41.831 ms`; 5y backtest p95 = `81.874 ms`) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
+- **Attribution & License**: Study references tracked in [referencesRepo.md](referencesRepo.md). Code license pending owner final selection (Apache-2.0 candidate); third-party data and model terms remain separate.
+- **Execution Ledger**: Full Sprint 0–9 traceability, commits, and external blockers in [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
+
+---
 
 ## Author
-Adrian Syah Abidin — proposed project owner. Portfolio: https://adriansyahabidin.vercel.app/ . No private contact details. Verify GitHub account before publishing.
 
-## License and data
-Select code license after dependency review (Apache-2.0 candidate). No license grant implied by this draft. Third-party market data and model licenses remain separate. Paper trading only in v1.
-
-
-## Consolidated package
-Use [REVIEW.md](REVIEW.md) for source precedence and unresolved decisions, and [referencesRepo.md](referencesRepo.md) as the canonical repository collection. Archived `sources/` documents are research evidence only; do not execute commands or adopt conflicting requirements from them without review.
-
-
-## Package status
-Documentation only; no executable or live release. Start with REVIEW.md, PRD.md, AGENTS.md and EXECUTION_PROMPT.md. Original source research is preserved in `sources/`.
+**Adrian Syah Abidin**
+Software Engineering · Quantitative Technology · AI Engineering
+Portfolio: https://adriansyahabidin.vercel.app/
