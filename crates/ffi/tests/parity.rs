@@ -110,5 +110,43 @@ fn desktop_engine_and_android_uniffi_produce_identical_signals_and_safe_exports(
         .unwrap();
     assert!(!exported.contains("SECRET_SHOULD_NOT_EXPORT"));
 
+    // Dynamic search & full drawing world-coordinate persistence parity
+    let search_json = mobile
+        .search_instruments_json("AUDJPY".into(), Some("fx".into()))
+        .unwrap();
+    assert!(search_json.contains("FX_REF:AUDJPY:fx:JPY") || search_json.contains("AUDJPY"));
+
+    let draw_json = serde_json::json!({
+        "id": "parity-channel-1",
+        "instrument_id": bbca,
+        "interval": "30m",
+        "workspace_id": "default",
+        "drawing_type": "channel",
+        "anchors": [
+            {"ts": 1_700_000_000_000i64, "price": "9100"},
+            {"ts": 1_700_086_400_000i64, "price": "9400"},
+            {"ts": 1_700_086_400_000i64, "price": "9250"}
+        ],
+        "style_json": {"color": "#38bdf8", "width": 2},
+        "note": "Parallel channel parity",
+        "locked": false,
+        "hidden": false,
+        "z_order": 1,
+        "revision": 1,
+        "updated_ts": 1_700_086_400_001i64
+    })
+    .to_string();
+    mobile.save_drawing_json(draw_json).unwrap();
+    let listed = mobile
+        .list_drawings_json("IDX:BBCA:equity:IDR".into(), Some("30m".into()))
+        .unwrap();
+    assert!(listed.contains("parity-channel-1"));
+    assert!(listed.contains("channel"));
+    let other_symbol_drawings = mobile
+        .list_drawings_json("BINANCE:SOLUSDT:crypto:USDT".into(), Some("30m".into()))
+        .unwrap();
+    assert!(!other_symbol_drawings.contains("parity-channel-1"));
+    assert!(mobile.delete_drawing("parity-channel-1".into()).unwrap());
+
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

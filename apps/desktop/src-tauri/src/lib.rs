@@ -7,7 +7,7 @@ use market_plus_application::{
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
     idx_calendar::IdxMarketStatus, AssetClass, Bar, Drawing, GroundedExplanation, Instrument,
-    InstrumentId, Interval, MarketError, ProviderStatus, Signal,
+    InstrumentId, Interval, LiveQuote, MarketError, ProviderStatus, Signal,
 };
 use market_plus_flow::{BrokerFlowSummary, CryptoMicrostructureAnalysis};
 use market_plus_fundamentals::{DcfInputs, DcfValuation};
@@ -121,6 +121,58 @@ async fn refresh_bars(
         .refresh_bars(&iid, iv, limit.unwrap_or(200))
         .await
         .map_err(Into::into)
+}
+
+#[tauri::command]
+async fn search_instruments(
+    engine: State<'_, MarketPlusEngine>,
+    query: String,
+    asset_class: Option<String>,
+) -> CmdResult<Vec<Instrument>> {
+    let ac = match asset_class.as_deref() {
+        Some("equity") => Some(AssetClass::Equity),
+        Some("crypto") => Some(AssetClass::Crypto),
+        Some("fx") => Some(AssetClass::Fx),
+        Some("index") => Some(AssetClass::Index),
+        _ => None,
+    };
+    engine
+        .search_instruments(&query, ac)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn ensure_instrument(
+    engine: State<'_, MarketPlusEngine>,
+    instrument: Instrument,
+) -> CmdResult<Instrument> {
+    engine.ensure_instrument(&instrument).map_err(Into::into)
+}
+
+#[tauri::command]
+async fn refresh_bars_range(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    interval: String,
+    range_code: Option<String>,
+    limit: Option<usize>,
+) -> CmdResult<Vec<Bar>> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let iv = parse_interval(&interval)?;
+    engine
+        .refresh_bars_range(&iid, iv, range_code.as_deref(), limit.unwrap_or(200))
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+async fn fetch_live_quote(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+) -> CmdResult<LiveQuote> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine.fetch_live_quote(&iid).await.map_err(Into::into)
 }
 
 #[tauri::command]
@@ -626,8 +678,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_instruments,
+            search_instruments,
+            ensure_instrument,
             get_bars,
             refresh_bars,
+            refresh_bars_range,
+            fetch_live_quote,
             calculate_indicators,
             eval_custom_indicator,
             detect_patterns,
