@@ -7,8 +7,11 @@ Cargo.lock.bak
 node_modules/
 apps/desktop/ui/dist/
 apps/desktop/ui/.vite/
+apps/desktop/ui/tsconfig.tsbuildinfo
 playwright-report/
 test-results/
+dist/
+*.so
 
 # Tauri
 apps/desktop/src-tauri/target/

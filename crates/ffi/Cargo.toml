@@ -1,0 +1,21 @@
+[package]
+name = "market-plus-ffi"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+name = "market_plus_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+uniffi = { version = "0.28", features = ["cli"] }
+market-plus-domain = { path = "../domain" }
+market-plus-storage = { path = "../storage" }
+market-plus-application = { path = "../application" }
+market-plus-strategy = { path = "../strategy" }
+thiserror.workspace = true
+rust_decimal.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tokio.workspace = true
