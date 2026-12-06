@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Enforce no-mock runtime guard
+        working-directory: .
         run: bash scripts/no-mock-guard.sh
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -31,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Enforce no-mock runtime guard
+        working-directory: .
         run: bash scripts/no-mock-guard.sh
       - uses: actions/setup-node@v4
         with:
@@ -47,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Enforce no-mock runtime guard
+        working-directory: .
         run: bash scripts/no-mock-guard.sh
       - uses: actions/setup-java@v4
         with:
