@@ -16,6 +16,7 @@ while ((m = re.exec(cargo)) !== null) {
 }
 
 const npmLock = JSON.parse(fs.readFileSync(path.join(root, 'apps/desktop/ui/package-lock.json'), 'utf8'));
+const outputDir = process.argv[2] ?? path.join(root, 'dist/release');
 for (const [p, meta] of Object.entries(npmLock.packages || {})) {
   if (!p) continue;
   const name = p.replace(/^node_modules\//, '');
@@ -34,10 +35,11 @@ const sbom = {
   spdxVersion: 'SPDX-2.3',
   dataLicense: 'CC0-1.0',
   SPDXID: 'SPDXRef-DOCUMENT',
-  name: 'MarketPlus-v2.2.0',
-  documentNamespace: 'https://adriansyahabidin.vercel.app/spdx/market-plus-2.2.0',
+  name: `MarketPlus-v${npmLock.version}`,
+  documentNamespace: `https://adriansyahabidin.vercel.app/spdx/market-plus-${npmLock.version}`,
   creationInfo: { created: new Date().toISOString(), creators: ['Person: Adrian Syah Abidin'] },
   packages: pkgs,
 };
-fs.writeFileSync(path.join(root, 'dist/release/sbom.spdx.json'), JSON.stringify(sbom, null, 2));
+fs.mkdirSync(outputDir, { recursive: true });
+fs.writeFileSync(path.join(outputDir, 'sbom.spdx.json'), JSON.stringify(sbom, null, 2));
 console.log('Generated SBOM with packages:', pkgs.length);

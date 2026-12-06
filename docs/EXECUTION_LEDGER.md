@@ -3,6 +3,44 @@
 Canonical schedule: **Sprint 0–9** (`ROADMAP.md`, `REVIEW.md`).
 Author: Adrian Syah Abidin.
 
+## Sprint 10 — Native recovery and market research
+
+Baseline `f330afe` / `v2.2.0`. The working tree contained one manual screenshot archive, checkpointed in `1f5045b`. The native UX brief and screenshots supplied the acceptance targets. The existing chart, search, watchlist, journal, and drawing implementation determined where to extend the app.
+
+| Acceptance | Status | Evidence or remaining work |
+|---|---|---|
+| T01 Windows launch | Partial | Published `v2.2.0` NSIS hash matched the release. Silent install returned 0 and the installed WebView2 window responded when launched from outside the repository. Existing SQLite data was present. The reported startup failure did not reproduce. |
+| T02 Android lifecycle | Partial | Physical Samsung API 33 presented the existing `v2.2.0` activity. Candidate release signing credentials are unavailable. |
+| T03 Installed icons | Implemented | FigCraft source [app-icon.figcraft](../design/figcraft/app-icon.figcraft) and [1024px export](../design/exports/app-icon.png). Windows ICO contains 16, 24, 32, 48, 64 and 256 px. Android includes adaptive, round, monochrome, density and splash resources. |
+| T04 Provider catalog and symbol switch | Partial | Real-history smoke verified INCO, BBCA, BMRI, SOL, XRP, TRX, DOGE, AUD/JPY and EUR/USD. Full exchange coverage and adversarial timing during native symbol switches remain open. |
+| T05 Streaming | Pending | Established provider adapters and runtime quote refresh remain available. Subscription, reconnect and gap recovery acceptance for the visible chart remains open. |
+| T06 Drawing and restart | Partial | Existing persistence and regression tests still apply. Full mouse and touch matrix across all drawing tools remains open. |
+| T07 Equity research | Partial | IDX history verified. Desktop screener uses observed cached bars. Live broker-level data requires a licensed entitlement. Fundamental values need independent filing reconciliation. |
+| T08 Crypto flow | Partial | Spot candle history verified and existing flow components preserved. Venue-level independent CVD and depth reconciliation remains open. |
+| T09 Technical and causal analysis | Partial | Existing indicator and causal pattern tests cover the engine. Candidate adds a closed-bar, same-provider relative volume calculation. |
+| T10 Model, news and AI | Partial | Real BBCA and SOLUSDT model evaluation recorded below. News provenance and comprehensive offline AI flow remain open. |
+| T11 FX | Partial | AUD/JPY and EUR/USD historical candles came from Yahoo Finance. Real-time spread and economic calendar remain entitlement-gated. |
+| T12 UX and accessibility | Partial | [FigCraft desktop screener](../design/figcraft/screener.figcraft) uses the existing tokens. Android adaptive layouts, TalkBack and full font-scale checks remain open. |
+| T13 Recovery and regression | Partial | The repository's migration, drawing, journal, indicator, provider parser, and AI grounding tests cover prior implementations. Extended soak and native offline/expired-key coverage remain open. |
+| T14 Release | Open | Candidate version `2.3.0` / Android `versionCode 230`. Publish after the native and signing requirements are satisfied. |
+
+### Baseline failures and warnings
+
+- `./gradlew.bat lintDebug` identified three API 33 calls in generated UniFFI code at minSdk 29. Android-specific generation plus its annotation dependency resolved the errors.
+- `ktlintCheck` did not exist. The project uses Android Lint. No Detekt task is configured.
+- The baseline UI tests passed with React `act` warnings. Vite reported the existing 500 kB chunk warning.
+
+### Real historical model evaluation
+
+`cargo test -p market-plus-application --test e2e_journeys provider_catalog_history_and_model_report_use_real_observations -- --ignored --nocapture` used public provider histories on 6 December 2026. The target is positive next-bar direction, with 20 warm-up bars, a 70% chronological training split, training-only scaling, five purged bars, and a held-out test set. The dataset identifier hashes the instrument, row count, and last timestamp.
+
+| Symbol and source | Train / test | Brier model / baseline | Log loss model / baseline | Balanced accuracy model / baseline |
+|---|---:|---:|---:|---:|
+| BBCA 1d · Yahoo Finance | 318 / 132 | 0.268142 / 0.254171 | 0.732733 / 0.701679 | 0.497585 / 0.500000 |
+| SOLUSDT 1d · Binance Spot | 334 / 139 | 0.253157 / 0.250681 | 0.699498 / 0.694512 | 0.471739 / 0.500000 |
+
+BBCA's 75 cases in the 0.2–0.4 bin averaged a prediction of 0.331 and an observed frequency of 0.480. All 139 SOLUSDT test cases fell in the 0.4–0.6 bin, with an average prediction of 0.473 and an observed frequency of 0.496. Production signals remain deterministic.
+
 ## Sprint Status Summary
 | Sprint | Title | Status | Gate Evidence | Commit |
 |---|---|---|---|---|

@@ -10,6 +10,8 @@
 - **Live Daily Driver Gate**: 20 symbols (`BBCA`, `BMRI`, `BBRI`, `BBNI`, `TLKM`, `IHSG`, `XRPUSDT`, `SOLUSDT`, `TRXUSDT`, `DOGEUSDT`, `BTCUSDT`, `ETHUSDT`, `LTCUSDT`, `BNBUSDT`, `AUDJPY`, `USDJPY`, `EURUSD`, `GBPUSD`, `AUDUSD`, `USDIDR`) verified with `0` failures in `docs/reality/evidence/daily_driver_acceptance.json` (`sha256=2cbbb23382d0b46516804c55bff1a6ff2ad729bef16ee2e96f8e2f2422ce43bb`). IDX Live Broker Summary & FX Economic Calendar remain `BLOCKED`.
 
 ## How to use
+
+The [Sprint 10 ledger](EXECUTION_LEDGER.md#sprint-10--native-recovery-and-market-research) tracks native recovery and market research acceptance for the 2.3.0 candidate.
 For each checkbox record platform, requirement ID, status (verified / partial / missing / blocked / deferred), source path, test ID and evidence. A screen alone is not completion. Verify real data → core → UI → persistence → failure recovery. Preserve existing user changes.
 
 ## Precedence and conflict resolutions

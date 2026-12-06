@@ -2,6 +2,14 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [Unreleased] — 2.3.0 candidate
+
+- Install the original candlestick-plus mark on Windows and Android, with adaptive, round and monochrome launcher resources on Android.
+- Generate API-safe Android UniFFI bindings and run Android lint in CI.
+- Normalize exchange suffixes and currency-pair separators in provider-backed search. Exact matches appear first and FX results require catalog or provider metadata.
+- Screen cached market history by market, percentage move or relative volume. Rows link to available charts and show the source and timestamp of the latest closed bar.
+- Evaluate the Rust logistic regression on chronological closed bars with training-only scaling, a one-bar minimum purge, log loss and balanced accuracy. BBCA and SOLUSDT trailed the base-rate baseline on both Brier score and log loss, so the app continues to use deterministic research signals.
+
 ## [2.2.0] - 2026-12-06 (Harness-v2 Alignment, Analysis Consistency & Cross-Platform UI Polish)
 ### Added & Changed
 - **Guardrails & Architecture (`scripts/no-mock-guard.sh`, `.github/workflows/ci.yml`, `docs/audit-results.md`, `docs/adr/ADR-008-chart-engine-and-harness-v2-alignment.md`)**:
