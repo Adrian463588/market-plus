@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_navy">#14253C</color>
+    <color name="launcher_teal">#75E5D1</color>
+    <color name="launcher_white">#F3FBFF</color>
+
+    <style name="Theme.MarketPlus" parent="android:style/Theme.Material.Light.NoActionBar" />
+</resources>
