@@ -2,6 +2,21 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [2.5.0] - 2026-12-07 (Humanized Docs, Security Remediation & Modular Architecture)
+
+### Security
+- **Desktop Dev Dependency Remediation (`apps/desktop/ui`)**: Upgraded `vitest` from `^3.0.4` to `^5.1.2`, resolving the three transitive `@vitest/mocker` and `tinypool` advisories without `--force`. Both `npm audit --omit=dev` and `npm audit` report `0` vulnerabilities.
+
+### Added & Improved
+- **Dual-Level Concept Explanations Across Apps & Docs**:
+  - Added bilingual (EN/ID) `?` Concept Help dialogs in Desktop (`apps/desktop/ui/src/data/conceptGlossary.ts`, `ConceptHelpButton.tsx`) and Material 3 `ModalBottomSheet` help chips (`RSI?`, `CVD / Depth?`, `Broker Summary?`, `Sentiment?`) in Android (`ConceptHelpSheet.kt`), verified live on Samsung Galaxy S20 Ultra (`RRCN3008VYE`).
+  - Added [docs/CONCEPTS_AND_FORMULAS.md](docs/CONCEPTS_AND_FORMULAS.md), [docs/USER_GUIDE.md](docs/USER_GUIDE.md), and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), and rewrote `README.md`, `ARCHITECTURE.md`, `DATABASE.md`, `QUANT_AI.md`, `SECURITY.md`, `CONTRIBUTING.md`, and `ROADMAP.md` using project-pinned `blader/humanizer` (`v4.0.0`, `a32f24407364c74c812b43c15926d638bee1e072`).
+- **Architectural Modularization**:
+  - Split `crates/market-data/src/lib.rs` (4,162 LOC) into cohesive submodules (`events.rs`, `secrets.rs`, `crypto.rs`, `fx.rs`, `idx.rs`, `yahoo.rs`, `news.rs`, `indodax.rs`, `tests.rs`) with full `pub use` facade compatibility.
+  - Extracted `ScreenerPanel.tsx`, `BacktestPanel.tsx`, `JournalPanel.tsx`, and `SettingsPanel.tsx` from `apps/desktop/ui/src/App.tsx`, and added a Vitest regression test for `ConceptHelpButton` (`10/10` passing).
+  - Extracted `CommonComponents.kt`, `DrawToolsSheet.kt`, `SymbolSearchSheet.kt`, and `ConceptHelpSheet.kt` from `apps/mobile/.../MarketPlusMobileApp.kt`.
+- **Android Release Version**: Bumped to `versionCode 250`, `versionName "2.5.0"` and verified via same-signature upgrade, `1.0x`/`1.3x`/`2.0x` large-text reflow, landscape chart layout, drawing persistence (`0` cross-symbol bleed), Wi-Fi offline recovery, and `ADB_FATAL_COUNT=0` on physical `RRCN3008VYE`.
+
 ## [2.4.0] - 2026-12-06 (S20 Ultra Native UX, Drawing Management, Venue Reconciliation & Desktop Polish)
 
 ### Added & Fixed

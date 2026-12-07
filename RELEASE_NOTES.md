@@ -1,24 +1,35 @@
-# Market Plus v2.4.0 — General Release (`https://github.com/Adrian463588/market-plus`)
+# Market Plus v2.5.0 release notes
+
+GitHub repository: `https://github.com/Adrian463588/market-plus`
 
 ## Highlights
-Market Plus `v2.4.0` (`versionCode 240` on Android) hardens Android phone workflows directly against **Samsung Galaxy S20 Ultra (`RRCN3008VYE`)**, adds independent live crypto CVD/depth reconciliation & HTTP `401`/offline SQLite recovery tests, and resolves desktop build/test/console polish items:
-- **Android Native UX & Accessibility (`apps/mobile`)**:
-  - Added drawing `Hide` / `Show` toggles and a scrollable `Saved Drawings` manager (`skipPartiallyExpanded = true` + `FlowRow` for `Snap`/`Undo`/`Redo`).
-  - Dedicated landscape `Chart` canvas (`effectiveFullscreen` + `200.dp` minimum height, hiding fullscreen banners), added `Markets` sort chips (`Default`, `% Move`, `Price` with nulls last) placed cleanly below `Refresh` / `+ Symbol` for `2.0x` large-text visibility, raised chips to `48.dp`, and added TalkBack `contentDescription` + `heading()` semantics.
-  - Verified on physical Samsung Galaxy S20 Ultra (`RRCN3008VYE`): `291ms` cold start, `1.0x`/`1.3x`/`2.0x` large-text `PASS`, landscape chart `[116, 295, 2200, 890]`, `Hide`/`Show` + restart drawing persistence (`2 -> 3 -> 3`) with `0` bleed on `BBCA`, Wi-Fi offline/recovery `PASS`, Dark/Light toggle, Recents icon, and `ADB_FATAL_COUNT=0`.
-- **Venue Reconciliation & Recovery (`crates/application`, `crates/market-data`)**:
-  - Reconciled live `binance_public` `BTCUSDT` executed-trade CVD (`-1.425`) and L2 order-book imbalance (`-0.0469`) to `0.0` difference across `300` trades and `50` depth rows.
-  - Verified `ProviderRateBudget` recovery, read-only key rejection, and full SQLite preservation across HTTP `401` and closed-port offline errors (with `.no_proxy()` on loopback URLs).
-- **Desktop Polish (`apps/desktop/ui`)**:
-  - Added `/favicon.svg`, Vite `manualChunks` (`0` chunk-size warnings), zero React `act(...)` warnings (`9/9`), and Playwright checks across `1440px`/`1366px`/`1024px` + `reduced-motion` (`Console errors: 0`).
 
-## Included Release Artifacts (`dist/release/`)
-- `MarketPlus-v2.4.0-windows-x64-setup.exe` (`4,695,622` bytes / `4.48 MiB`) — Windows NSIS installer (unsigned; SHA-256 `0f691a3442813a9ef9958385c0e3ea761aa91b74a970fecb9ceba36ae9599261`; verified installed outside repo with Start Menu icon & SQLite WAL persistence).
-- `MarketPlus-v2.4.0-android-arm64.apk` (`36,386,130` bytes / `34.70 MiB`, `versionCode 240`) — Android `arm64-v8a` release APK (APK Signature Scheme v2 verified; SHA-256 `25527104e2791ffe5a80a697da40f81c97646d23dfcdc843ee2ac1ba7bb9e309`; verified on Samsung Galaxy S20 Ultra `RRCN3008VYE`).
-- `sbom.spdx.json` (`211,041` bytes, `984` SPDX packages including Cargo, npm, and Gradle release dependencies; SHA-256 `953da009399dac42563f6306e72d357d8f21ce7778d1f6b626c9ef074320729b`).
-- `SHA256SUMS.txt` (`289` bytes; SHA-256 `d2b38e7e9aefab2e738ac53d6a47c290f7bada6b30421271f5439d3f722a60c2`).
+Market Plus `v2.5.0` (`versionCode 250` on Android) resolves all desktop `npm audit` security advisories, cleans up oversized Rust, TypeScript, and Kotlin modules, adds inline plain-language plus formula-level concept help across desktop and Android, and rewrites project documentation with `blader/humanizer` (`v4.0.0`).
 
-## Honest Known Limitations & Status Disclosures (`v2.4.0`)
-- **Analysis Only**: Zero real-money or paper brokerage order execution (`labs.paperTrading` stays permanently OFF).
-- **BLOCKED Paid Feeds**: Live IDX Broker Summary API ([ADR-007](docs/adr/ADR-007-idx-broker-summary-source.md); authorized CSV/JSON import supported) and commercial Forex Economic Calendar remain **BLOCKED** pending user-supplied licensed keys. Yahoo RSS returns `0` headlines for unindexed `.JK` tickers (`BBCA.JK`) and abstains honestly.
-- **Windows Signing**: Windows Authenticode commercial certificate is absent on the build host (`MarketPlus-v2.4.0-windows-x64-setup.exe` is unsigned; Android APK is v2-signed).
+- **Security remediation (`apps/desktop/ui`)**: Upgraded `vitest` to `^5.1.2` (`package.json`, `package-lock.json`), eliminating the 3 dev-only `@vitest/mocker` and `tinypool` advisories. Both `npm audit --omit=dev` and `npm audit` report `0` vulnerabilities.
+- **Modular architecture across Rust, Desktop, and Android**:
+  - Split `crates/market-data/src/lib.rs` into focused modules (`events.rs`, `secrets.rs`, `crypto.rs`, `fx.rs`, `idx.rs`, `yahoo.rs`, `news.rs`, `indodax.rs`, `tests.rs`) without altering public exports.
+  - Extracted `ScreenerPanel.tsx`, `BacktestPanel.tsx`, `JournalPanel.tsx`, and `SettingsPanel.tsx` from `App.tsx`, plus `CommonComponents.kt`, `DrawToolsSheet.kt`, `SymbolSearchSheet.kt`, and `ConceptHelpSheet.kt` from `MarketPlusMobileApp.kt`.
+- **Dual-level concept help and documentation**:
+  - Added accessible `?` concept dialogs on Desktop (`ConceptHelpButton.tsx`, `conceptGlossary.ts`) and `ModalBottomSheet` help chips (`RSI?`, `CVD / Depth?`, `Broker Summary?`, `Sentiment?`) on Android (`ConceptHelpSheet.kt`), verified live on Samsung Galaxy S20 Ultra (`RRCN3008VYE`).
+  - Added [docs/CONCEPTS_AND_FORMULAS.md](docs/CONCEPTS_AND_FORMULAS.md), [docs/USER_GUIDE.md](docs/USER_GUIDE.md), and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), and rewrote `README.md`, `ARCHITECTURE.md`, `DATABASE.md`, `QUANT_AI.md`, `SECURITY.md`, `CONTRIBUTING.md`, and `ROADMAP.md`.
+
+## Verified artifacts (`dist/release/`)
+
+| Artifact | Size | SHA-256 | Notes |
+|---|---:|---|---|
+| `MarketPlus-v2.5.0-windows-x64-setup.exe` | `4,706,784` B (`4.49 MiB`) | `99d285f5bab784ec901bee937fe3cf750677ff7ed617d214263594d22d50b628` | Unsigned Windows NSIS installer; verified installed & launched outside repo |
+| `MarketPlus-v2.5.0-android-arm64.apk` | `36,580,694` B (`34.89 MiB`) | `5254d53149ca1f09f76cf9a29ac7ae30f87f8863696a28586259b58b33cf849a` | Signed APK v2 (`versionCode 250`); verified on Samsung Galaxy S20 Ultra (`RRCN3008VYE`) |
+| `sbom.spdx.json` | `206,989` B | `8a4f317ec6d8eddbd460dc121d45bddcb2c83c7054d7a397f4984b22ceea2c47` | SPDX 2.3 manifest covering `966` Cargo, npm, and Gradle runtime packages |
+| `SHA256SUMS.txt` | `292` B | `bb1c476361266b68e58420220c8d1673d7d61057e33c8f3d355734b81c35066a` | Digest manifest matching all three release artifacts |
+
+## Upgrade instructions
+
+- **Windows**: Download `MarketPlus-v2.5.0-windows-x64-setup.exe`, verify SHA-256 against `SHA256SUMS.txt`, and run the installer (`More info -> Run anyway` if SmartScreen warns about an unsigned publisher).
+- **Android**: Same-signature upgrade supported over `v2.3.0` / `v2.4.0` (`adb install -r MarketPlus-v2.5.0-android-arm64.apk`). Uninstall debug builds first if installing from a local `:assembleDebug` environment.
+
+## Honest limitations and blockers
+
+- **Analysis only**: Order execution, paper trading bots, and brokerage custody are disabled (`labs.paperTrading = OFF`).
+- **Windows code signing**: Commercial Authenticode EV/OV certificate is absent on the build host, so `MarketPlus-v2.5.0-windows-x64-setup.exe` is unsigned.
+- **Commercial data feeds**: Live IDX Broker Summary API (`docs/adr/ADR-007-idx-broker-summary-source.md`) and paid FX Economic Calendar remain `BLOCKED` without licensed user credentials. Yahoo RSS returns `0` headlines for unindexed `.JK` equities (`BBCA.JK`) and abstains honestly.

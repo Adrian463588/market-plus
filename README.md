@@ -1,183 +1,226 @@
-![Market Plus — Research with clarity: pastel multi-asset financial research workstation for Windows and Android](assets/github-banner.png)
+![Market Plus — multi-asset financial research workstation for Windows and Android](assets/github-banner.png)
 
 # Market Plus
 
-**Local-first multi-asset market intelligence and quantitative research workstation for Windows and Android.**
+Market Plus is a local-first market intelligence and research journal workstation for Windows and Android. Latest published release: [`v2.5.0`](https://github.com/Adrian463588/market-plus/releases/tag/v2.5.0) (`versionCode 250` on Android).
 
-![Platform](https://img.shields.io/badge/platforms-Windows%20x64%20%7C%20Android%20arm64-3455A4)
-![Stack](https://img.shields.io/badge/core-Rust%20%7C%20Tauri%202%20%7C%20KMP%20Compose-16734D)
-![Mode](https://img.shields.io/badge/mode-Analysis%20%26%20Journal%20Only-16734D)
+## 1. What Market Plus is
 
-> Brand & repository preview assets: [`assets/branding/market-plus-banner.svg`](assets/branding/market-plus-banner.svg) · [`assets/branding/market-plus-banner.png`](assets/branding/market-plus-banner.png) · UI audit [`docs/ui-audit/AUDIT.md`](docs/ui-audit/AUDIT.md) · design tokens [`DESIGN.md`](DESIGN.md) · verification log [`docs/EVIDENCE.md`](docs/EVIDENCE.md).
+Market Plus combines multi-asset price charting, technical and fundamental analysis, order-flow inspection, walk-forward strategy testing, and an append-only recommendation journal in one offline-capable desktop and mobile tool. A shared Rust engine performs all math and stores data locally in SQLite WAL, while platform interfaces render charts natively on Windows (Tauri 2 + React + TradingView Lightweight Charts) and Android (Kotlin Multiplatform + Jetpack Compose).
 
-## Download Market Plus
+Market Plus never places orders, holds funds, or connects to brokerage execution accounts. Every API key validator rejects keys containing trade, withdrawal, or transfer permissions.
 
-[Download the latest published builds (v2.4.0)](https://github.com/Adrian463588/market-plus/releases/tag/v2.4.0)
+## 2. Who it is for
 
-> **Release Status (`v2.4.0` — GitHub `https://github.com/Adrian463588/market-plus`):**
-> **Sprint 12 Release**: Verified directly on **Samsung Galaxy S20 Ultra (`RRCN3008VYE`)** and installed Windows x64 Desktop. Adds Android drawing `Hide`/`Show` & `Saved Drawings` manager (`skipPartiallyExpanded` sheet), dedicated landscape chart canvas, `Markets` sort chips (`% Move`, `Price`), `48.dp` touch targets & TalkBack semantics, `1.0x`/`1.3x`/`2.0x` large-text verification, live `binance_public` `BTCUSDT` CVD & L2 depth reconciliation (`0.0` diff), HTTP `401`/offline SQLite recovery tests, `/favicon.svg`, Vite `manualChunks` (`0` chunk warnings), clean Vitest `9/9`, and Playwright `Console errors: 0` across `1440px`/`1366px`/`1024px`. See [Sprint 12 ledger](docs/EXECUTION_LEDGER.md#sprint-12--physical-s20-ultra-acceptance-venue-reconciliation--desktop-polish-v240).
+- Retail traders and investors studying Indonesian equities (IDX), crypto spot pairs, or reference FX rates on both laptop and phone.
+- Undergraduate and graduate computer science or finance students inspecting clean Rust financial algorithms, SQLite migrations, UniFFI bindings, and deterministic testing.
+- Quantitative researchers who need causal indicator evaluation, point-in-time database queries (`available_ts <= decision_ts`), and reproducible walk-forward backtests without silent lookahead bias.
 
-| Platform | Target Asset | OS / ABI Requirement | Signing & Integrity Status |
-|---|---|---|---|
-| **Windows** | `MarketPlus-v2.4.0-windows-x64-setup.exe` (NSIS, 4.48 MiB / `4,695,622` bytes) | Windows 10 22H2 / 11 (x64, WebView2) | **Unsigned** (no commercial Authenticode cert on build host) · SHA-256: `0f691a3442813a9ef9958385c0e3ea761aa91b74a970fecb9ceba36ae9599261` |
-| **Android** | `MarketPlus-v2.4.0-android-arm64.apk` (34.70 MiB / `36,386,130` bytes, `versionCode 240`) | Android 10+ (API 29+, `arm64-v8a`) | **APK Signature Scheme v2 Verified** (local release keystore) · SHA-256: `25527104e2791ffe5a80a697da40f81c97646d23dfcdc843ee2ac1ba7bb9e309` |
-| **Manifests** | `SHA256SUMS.txt` (`289` bytes) · `sbom.spdx.json` (`211,041` bytes) | — | Generated from built binaries, Cargo, npm & Gradle deps (`984` SPDX packages · SHA-256: `953da009399dac42563f6306e72d357d8f21ce7778d1f6b626c9ef074320729b`) |
+## 3. What problems it solves
 
----
+- Splits research across fewer apps: view charts, draw trendlines that survive restarts, read valuation multiples or broker concentration, and check recent headlines in one workspace.
+- Separates verified observations from unavailable or estimated data: missing fields stay explicit (`N/A` or `Spread N/A on public M5`), delayed feeds show freshness labels, and AI summaries abstain when evidence is absent.
+- Preserves an honest track record: logged setups sit in an immutable SQLite `recommendation_log` evaluated conservatively against subsequent bars instead of editable screenshots.
 
-## Project Overview
+## 4. Key capabilities
 
-Market Plus unifies IDX equities, global cryptocurrencies, and reference FX research in a single deterministic Rust core shared across a **Windows Tauri 2 workstation** and an **Android Kotlin Multiplatform + Jetpack Compose** app via **UniFFI**.
+- Interactive multi-timeframe charts (`1m` to `1M`) with 10 drawing tools (`Trendline`, `Horizontal line`, `Ray`, `Vertical line`, `Parallel channel`, `Fibonacci`, `Rectangle`, `Brush`, `Price measure`, `Crosshair/Select`), magnet snap, undo/redo, hide/show, lock/unlock, and UTC persistence across restarts.
+- Over 20 technical indicators (SMA, EMA, WMA, ALMA, KAMA, LSMA, Wilder RSI, MACD, Stochastic `%K/%D`, Bollinger `%B`, Keltner Channel, Supertrend, ADX, Ichimoku, OBV, ATR, pivots, Fibonacci retracements, session VWAP, volume profile) plus causal zero-repainting patterns.
+- IDX financial filing import, ratio math (`P/E`, `P/B`, `ROE`, margins), peer comparisons, DCF valuation, and authorized broker-flow concentration (`HHI` and top-N skew).
+- Crypto spot market microstructure (`aggTrades` Cumulative Volume Delta, sequence-checked Level 2 depth, bid/ask imbalance) and optional Gate.io perpetual stats.
+- Causal walk-forward backtester, advisory L2 logistic calibration card, RSS/Fear & Greed sentiment storage in SQLite FTS5, and optional local Ollama explanations.
+- Bilingual inline `?` concept help panels across Desktop and Android giving both plain-language explanations and exact equations.
 
-- **Audiences**: Equity analysts, quantitative researchers, and independent developers.
-- **Core Capabilities**: Multi-pane charting with TradingView Lightweight Charts, persistent time/price drawings, 20+ technical indicators (SMA/EMA/WMA/ALMA/KAMA/LSMA, Wilder RSI, MACD, Bollinger `%B`/squeeze, Supertrend, pivots) + safe expression evaluator, zero-repainting causal chart patterns (reversals, continuations, harmonics, Elliott & Wolfe Wave Point-5 `BUY`/`SELL` triangles), IDX financial statements/ratios/corporate actions (`div,split`)/WIB trading calendar/winsorized peer ranking/DCF/Comps/Bandarmology CSV flow, live crypto spot order-book/trade-derived CVD & perpetual OI/funding (`Option<f64>` honesty), intraday FX M5 setup & replay (`observed_spread_pips: Option<f64>`), immutable append-only SQLite `recommendation_log` + conservative same-candle evaluator + manual position notes, L2 logistic regression calibration, and honest local Ollama (`gemma4:e2b`) assistant (reports `Model Unavailable` with `abstain: true` when offline rather than canned prose).
-- **Disclaimer & Limitations**: Strictly **analysis and Recommendation Journal tracking only**—zero real-money execution, zero paper trading bots, zero custody, and zero order routing (API keys containing trade/withdraw/order scopes are rejected). Live IDX Broker Summary & FX Economic Calendar endpoints without free public APIs remain **BLOCKED** pending user-supplied licensed keys or authorized CSV imports (`docs/adr/ADR-007-idx-broker-summary-source.md`). Crypto feeds use Binance Vision (`data-api.binance.vision`) with automatic labeled fallback to Gate.io Spot (`api.gateio.ws/api/v4/spot/*`) when ISP DNS filters block primary venues (`docs/reality/REALITY_MATRIX.md`).
+For detailed equations, assumptions, and limitations of every metric, read [docs/CONCEPTS_AND_FORMULAS.md](docs/CONCEPTS_AND_FORMULAS.md).
 
----
+## 5. Screenshots and application previews
 
-## Screen Menu & Runtime Screenshots
+Runtime screenshots from the desktop workstation and the signed APK running on physical Android hardware (`Samsung Galaxy S20 Ultra`, `RRCN3008VYE`):
 
-Actual runtime captures from the built desktop UI bundle (`tests/e2e/desktop-ui.mjs`) and the signed Android release APK running on physical Android hardware (`RRCN3008VYE`):
-
-| Native Windows Chart-First Terminal | Android Chart (`BMRI` Live/Delayed) | Android Crypto (`XRPUSDT` `1h` + Drawing) | Android FX (`AUDJPY`) |
+| Native Windows workstation | Android Chart (`BMRI`) | Android Crypto (`XRPUSDT` drawing) | Android FX (`AUDJPY`) |
 |---|---|---|---|
 | ![Native Windows Terminal](docs/reality/evidence/windows_native_terminal.png) | ![Android BMRI Chart](docs/reality/evidence/dd_android_chart_bmri.png) | ![Android XRPUSDT Drawing](docs/reality/evidence/dd_android_drawing.png) | ![Android AUDJPY Chart](docs/reality/evidence/dd_android_chart_audjpy.png) |
-| **Native Windows Terminal** — Batch live Watchlist quotes, `CACHED` DataStateChip, `MA20/30/45`, 10-tool drawing rail (`T/H/F/R`), `ANALYSIS-SPEC §6` Signal Inspector | **IDX (`BMRI`) Interactive Chart** — TopBar symbol switcher, right price axis, latest price pill, `MA20/30/45` & Wolfe markers | **`XRPUSDT 1h` + Cross-Timeframe Trendline** — Visible across `4h` & SQLite restarts (`2 -> 2`), explicit Draw Mode handles | **FX (`AUDJPY`)** — Zero cross-symbol drawing bleed, Yahoo intraday range clamp |
+| Live watchlist quotes, `MA20/30/45`, drawing rail, Signal Inspector | Top-bar symbol picker, right price scale, indicators | Cross-timeframe UTC trendline persisted across restarts | Isolated per-symbol state, intraday FX range clamp |
 
-| Desktop Workstation (Light) | Desktop Workstation (Dark) |
-|---|---|
-| ![Desktop Markets Overview Light](docs/screenshots/desktop/desktop-markets.png) | ![Desktop Dark Mode](docs/screenshots/desktop/desktop-markets-dark.png) |
-| **Markets Overview & Onboarding** — Pastel Bento Grid, provider status, authorized IDX import | **Dark Theme** — `#111827`/`#1B2535` surface parity & persistent `SIMULATED ONLY` badge |
+| Desktop Markets (Light) | Desktop Markets (Dark) | Desktop Historical Test | Desktop Recommendation Journal |
+|---|---|---|---|
+| ![Desktop Markets Overview Light](docs/screenshots/desktop/desktop-markets.png) | ![Desktop Dark Mode](docs/screenshots/desktop/desktop-markets-dark.png) | ![Desktop Historical Test](docs/screenshots/desktop/desktop-backtest.png) | ![Desktop Recommendation Journal](docs/screenshots/desktop/desktop-journal.png) |
 
-| Desktop Historical Test | Desktop Recommendation Journal |
-|---|---|
-| ![Desktop Historical Test](docs/screenshots/desktop/desktop-backtest.png) | ![Desktop Recommendation Journal](docs/screenshots/desktop/desktop-journal.png) |
-| **Walk-Forward Historical Test** — IS/OOS separation, IDX lot/tick rules, Markdown/CSV export | **Recommendation Journal** — Track Record (Hit Rate, Expectancy R), immutable logs, and manual notes |
-
-| Android Research (LTCUSDT Live) | Android Research (EUR/USD M5) | Android Recommendation Journal | Android Settings & Provider Check |
+| Android LTCUSDT flow | Android EUR/USD M5 | Android Journal | Android Settings |
 |---|---|---|---|
 | ![Android LTCUSDT](docs/reality/evidence/device_ltcusdt.png) | ![Android EURUSD M5](docs/reality/evidence/device_eurusd.png) | ![Android Journal](docs/reality/evidence/device_journal.png) | ![Android Settings](docs/reality/evidence/device_settings.png) |
-| **LTCUSDT Live Flow** — `spot_venue` provenance, Wyckoff phase, Entry/SL/TP | **EUR/USD M5 Live** — 5dp pricing, `Spread N/A on public M5` honesty | **Recommendation Journal** — Append-only signals + conservative R evaluation | **Provider Health** — Per-provider `Test` checks & Keystore read-only keys |
 
-> Editable FigCraft wireframes and high-fidelity design frames are archived separately under [`design/figcraft/`](design/figcraft/) and [`design/exports/`](design/exports/). See [`docs/LIVE_ACCEPTANCE_REPORT.md`](docs/LIVE_ACCEPTANCE_REPORT.md) for full real-data acceptance outputs.
+Additional design frames and icons live under [design/figcraft/](design/figcraft/) and [design/exports/](design/exports/).
 
----
+## 6. Supported asset classes
 
-## Framework & Architecture
+- **Indonesian equities (IDX)**: Public KSEI registered share catalog, delayed/EOD Yahoo Finance bars (`.JK`) and fundamentals timeseries, WIB trading calendar, 100-share lot and IDX price tick normalization, and authorized `.csv`/`.json` import for corporate filings and broker summaries. Commercial IDX Broker Summary live APIs stay blocked unless user-owned licensed credentials are configured ([ADR-007](docs/adr/ADR-007-idx-broker-summary-source.md)).
+- **International equities (where supported)**: Stocks resolvable through Yahoo Finance chart search and timeseries endpoints can be charted and analyzed with indicators, patterns, and walk-forward replay, subject to Yahoo public delay and availability.
+- **Cryptocurrency**: Binance Vision Spot WebSocket (`data-api.binance.vision` / stream) and REST bars, executed `aggTrades`, and Level 2 depth, with automatic labeled fallback to Gate.io Spot (`api.gateio.ws`) when ISPs block Binance DNS, plus Indodax public spot and Gate.io perpetual futures stats.
+- **Foreign exchange (FX)**: Frankfurter (European Central Bank daily reference closes without artificial intraday bars or volume), Yahoo Finance M5 and D1 bars, Gold API spot (`XAU/USD`), and optional read-only Twelve Data or OANDA v20 feeds via vault credentials. Commercial economic calendars stay blocked without paid credentials.
 
-Market Plus follows a **Modular Monolith** with strict inward dependency rules (`ARCHITECTURE.md`). Rust owns all domain logic, calculations, and persistence; platform shells remain thin adapters.
+## 7. Architecture overview
+
+Market Plus uses a modular monolith in Rust so desktop and Android share identical financial formulas, order-book sequence validation, and storage invariants. See [ARCHITECTURE.md](ARCHITECTURE.md) for sequence diagrams and ADRs.
 
 ```mermaid
 flowchart TD
-  Feeds["Authorized Feeds & CSV/JSON (Binance, Frankfurter, CoinGecko, IDX CSV)"] --> MD["crates/market-data (Adapters, Bounded EventBus, Gap Resync, Keyring)"]
-  MD --> Store["crates/storage (SQLite WAL, Forward Migrations, FTS5, AES-256-GCM Export)"]
+  Feeds["Public Feeds & Authorized CSV/JSON (Binance, Gate.io, Yahoo, Frankfurter, IDX CSV)"] --> MD["crates/market-data (Submodules: crypto, fx, idx, yahoo, indodax, news, events, secrets)"]
+  MD --> Store["crates/storage (SQLite WAL, Migrations v1-v4, FTS5, AES-256-GCM Export)"]
   Store --> App["crates/application (MarketPlusEngine Facade)"]
   Quant["crates/{indicators,patterns,fundamentals,flow,strategy,backtest,risk,ml}"] --> App
-  AI["crates/retrieval (FTS5 Search, Prompt-Injection Guard, Ollama gemma4:e2b)"] --> App
+  AI["crates/retrieval (FTS5 Search, Prompt Guard, Local Ollama / Abstain)"] --> App
   App --> IPC["apps/desktop/src-tauri (Tauri 2 Strict CSP IPC)"]
   App --> FFI["crates/ffi (UniFFI Kotlin Bindings)"]
-  IPC --> DesktopUI["apps/desktop/ui (React 19 + TS + Lightweight Charts)"]
-  FFI --> Mobile["apps/mobile/{shared,androidApp} (KMP + Jetpack Compose M3)"]
+  IPC --> DesktopUI["apps/desktop/ui (React 19 + TypeScript + Lightweight Charts)"]
+  FFI --> Mobile["apps/mobile/{shared,androidApp} (KMP + Jetpack Compose Material 3)"]
 ```
 
----
+## 8. Technology stack
 
-## Data Schema
-
-SQLite WAL persistence (`migrations/0001_initial_schema.sql` through `migrations/0004_recommendation_journal.sql`) enforces canonical composite keys (`venue:symbol:asset_class:quote`), UTC epoch millisecond timestamps, explicit revision/as-of visibility (`available_ts <= decision_ts`), and append-only triggers on recommendations. See [DATABASE.md](DATABASE.md).
-
-```mermaid
-erDiagram
-  INSTRUMENT ||--o{ BAR : has
-  INSTRUMENT ||--o{ FILING : publishes
-  FILING ||--o{ FACT : contains
-  INSTRUMENT ||--o{ BROKER_FLOW : records
-  INSTRUMENT ||--o{ SIGNAL : generates
-  SIGNAL ||--o{ SIGNAL_EVIDENCE : cites
-  SIGNAL ||--o{ RECOMMENDATION_LOG : journals
-  RECOMMENDATION_LOG ||--o| RECOMMENDATION_EVAL : evaluates
-  INSTRUMENT ||--o{ MANUAL_POSITION : tracks
-```
-
----
-
-## User Flow
-
-```mermaid
-flowchart LR
-  Launch["Onboarding & Provider Health"] --> Auth{"Public Feed or Key/CSV?"}
-  Auth -- "Binance / Frankfurter" --> Markets["Markets Overview"]
-  Auth -- "OS Vault / Authorized CSV" --> Markets
-  Markets --> Chart["Chart Workspace & Drawings"]
-  Chart --> Research["Fundamentals / IDX Flow / Patterns"]
-  Research --> AI["Local AI (FTS5 + Ollama / Abstain)"]
-  Research --> HistoricalTest["Walk-Forward Historical Test"]
-  HistoricalTest --> Journal["Immutable Recommendation Journal"]
-  Journal --> Export["Export MD / HTML / CSV / Encrypted Bundle"]
-```
-
----
-
-## Technology Stack & Verified Versions
-
-| Layer | Technology / Crate | Verified Version |
+| Layer | Technology | Pinned version / location |
 |---|---|---|
-| Core Language | Rust (`rustc` / `cargo`) | `1.100.0` (Edition 2021) |
-| Persistence | `rusqlite` (bundled SQLite + FTS5 + backup) | `0.32.1` |
-| Quantitative & Security | `rust_decimal` `1.43.0`, `aes-gcm` `0.10.3`, `pbkdf2` `0.12.2`, `reqwest` `0.12.28` (`rustls`), `tokio` `1.54.1` | Lockfile pinned |
-| Desktop Shell | Tauri `2.13.0` (`tauri-build` `2.8.0`) | `apps/desktop/src-tauri` |
-| Desktop Frontend | React `19`, TypeScript `5.7+`, Vite `7.3`, TradingView `lightweight-charts` `5` | `apps/desktop/ui/package.json` |
-| Mobile & FFI | Kotlin Multiplatform `2.1.10`, AGP `8.13.2`, Jetpack Compose BOM `2025.02.00`, `uniffi` `0.28.3`, `jna` `5.14.0` | `apps/mobile/gradle/libs.versions.toml` |
-| Local AI | Ollama (`http://127.0.0.1:11434`, `gemma4:e2b` / `gemma4:e4b`) + Android `OnDeviceInferenceAdapter` | Local runtime |
-| Design Tooling | ArtCraft FigCraft CLI | `0.19.0` |
+| Core compute | Rust (`rustc` / `cargo`) | `1.100.0` (Edition 2021) |
+| Storage | `rusqlite` (bundled SQLite + FTS5 + WAL) | `0.32.1`, [DATABASE.md](DATABASE.md) |
+| Crypto, HTTP & math | `rust_decimal` `1.43.0`, `aes-gcm` `0.10.3`, `pbkdf2` `0.12.2`, `reqwest` `0.12.28` (`rustls`), `tokio` `1.54.1` | `Cargo.lock` |
+| Desktop host & UI | Tauri `2.13.0`, React `19`, TypeScript `5.7+`, Vite `7.3`, `lightweight-charts` `5` | `apps/desktop/ui/package.json` |
+| Mobile & FFI | Kotlin Multiplatform `2.1.10`, AGP `8.13.2`, Compose BOM `2025.02.00`, `uniffi` `0.28.3` | `apps/mobile/gradle/libs.versions.toml` |
+| Local AI | Ollama (`http://127.0.0.1:11434`, `gemma4:e2b`) and Android `OnDeviceInferenceAdapter` | Optional local runtime |
 
----
+## 9. Installation
 
-## Installation & Build from Source
+Download verified release builds and checksums from [GitHub Releases](https://github.com/Adrian463588/market-plus/releases/tag/v2.5.0).
 
-### Prerequisites
-- Rust `1.100+` with `x86_64-pc-windows-msvc` and `aarch64-linux-android` targets
-- Node.js `24+` & npm `11+`, WebView2 runtime, NSIS (`makensis`)
-- JDK 21 (`JAVA_HOME`), Android SDK 35 & NDK 27 (`ANDROID_HOME`)
-- Optional: Ollama running locally (`ollama pull gemma4:e2b`)
+| Artifact (`v2.5.0`) | Target | Size | Verification notes |
+|---|---|---:|---|
+| `MarketPlus-v2.5.0-windows-x64-setup.exe` | Windows 10 22H2 / 11 (x64, WebView2) | 4.49 MiB (`4,706,784` B) | Unsigned NSIS installer; SHA-256 `99d285f5bab784ec901bee937fe3cf750677ff7ed617d214263594d22d50b628` |
+| `MarketPlus-v2.5.0-android-arm64.apk` | Android 10+ (`arm64-v8a`, `versionCode 250`) | 34.89 MiB (`36,580,694` B) | APK Signature Scheme v2 verified (`1` signer); SHA-256 `5254d53149ca1f09f76cf9a29ac7ae30f87f8863696a28586259b58b33cf849a` |
+| `sbom.spdx.json` | SPDX 2.3 dependency manifest | `206,989` B (`966` packages) | SHA-256 `8a4f317ec6d8eddbd460dc121d45bddcb2c83c7054d7a397f4984b22ceea2c47` |
+| `SHA256SUMS.txt` | Digest manifest | `292` B | SHA-256 `bb1c476361266b68e58420220c8d1673d7d61057e33c8f3d355734b81c35066a` |
 
-### Build Commands (Windows PowerShell)
+## 10. Windows desktop setup
+
+1. Ensure Microsoft Edge WebView2 Runtime is installed (included by default on Windows 11).
+2. Download `MarketPlus-v2.5.0-windows-x64-setup.exe` and `SHA256SUMS.txt`, then confirm the file hash matches:
+   ```powershell
+   Get-FileHash .\MarketPlus-v2.5.0-windows-x64-setup.exe -Algorithm SHA256
+   ```
+3. Run the installer (`More info -> Run anyway` if SmartScreen flags the unsigned publisher) or run silently with `/S`.
+4. Launch **Market Plus** from the Start Menu. Your database and settings live in your local user app-data directory, separate from any repository checkout.
+
+## 11. Android installation
+
+1. Download `MarketPlus-v2.5.0-android-arm64.apk` onto your phone or install via USB ADB:
+   ```powershell
+   adb -s <device-serial> install -r .\MarketPlus-v2.5.0-android-arm64.apk
+   ```
+2. Release APKs use APK Signature Scheme v2 signed by the release keystore. If you previously installed a local `assembleDebug` build, uninstall it before installing a release APK (`adb uninstall com.adriansyahabidin.marketplus`).
+
+## 12. First-time configuration
+
+- Open **Settings** on Windows or Android.
+- All public feeds (`Binance Vision`, `Gate.io`, `Yahoo Finance`, `Frankfurter / ECB`, `KSEI`) work without API keys.
+- If you own licensed read-only keys (`idx_licensed_api_key`, `twelvedata_api_key`, `oanda_v20_api_key`, `coingecko_api_key`), save them into Windows Credential Manager or Android Keystore from **Settings**. Keys with trade or withdrawal keywords are rejected automatically.
+- To enable optional local narrative explanations on Windows, install Ollama, pull `gemma4:e2b`, and keep `http://127.0.0.1:11434` running locally.
+
+## 13. Connecting real market data
+
+- Crypto pairs stream live M1/interval klines over WebSocket on Windows Desktop (`Live stream` badge) with REST backfill on gaps, or fall back to Gate.io Spot if Binance is unreachable on your network.
+- IDX equities fetch delayed/EOD candles and statements via Yahoo Finance and registered tickers via KSEI. For IDX files not on public endpoints, click **Import File** in Desktop to load authorized `.csv` or `.json` files (25 MB limit).
+- All provider adapters enforce a 60-second sliding rate budget (`ProviderRateBudget`), 5-second connect / >=15-second request timeouts, TLS certificate checks (`rustls`), and local caching so temporary offline periods preserve saved bars.
+
+## 14. Using charts and technical indicators
+
+- Select any asset from the watchlist, search (`Ctrl+K` / `/` on desktop; symbol button on Android), or **Markets** tab.
+- Switch intervals (`1m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1d`, `1w`, `1mo`) and toggle overlays (`MA20`, `MA30`, `MA45`, `SMA/EMA`, Bollinger Bands, `VWAP`, `RSI(14)`, `MACD`, `Stoch(14,3)`).
+- Activate drawing tools directly on canvas with mouse or touch, snap anchors to candle OHLC levels, hide/lock objects, and undo/redo edits. Drawings persist in SQLite keyed by UTC time and price.
+
+## 15. Technical and fundamental analysis
+
+- Technical signals combine deterministic trend alignment, momentum (`RSI`, `MACD`), volatility (`ATR`), and causal patterns (such as reversals, continuations, harmonics, and Wolfe Wave Point-5 markers) with explicit entry zones, invalidation/stop-loss, targets, and R multiples.
+- Fundamental analysis calculates valuation ratios (`P/E`, `P/B`, `ROE`, net margin), banking ratios where filings provide fields, winsorized peer multiples, and DCF sensitivity. Missing balance-sheet items stay `N/A` rather than zero-filled.
+- The **Historical Test** tab evaluates moving-average + momentum setups out-of-sample with transaction fees, slippage, and IDX lot/tick normalization. Click **?** beside any metric header for formulas and limitations.
+
+## 16. Broker and market-flow analysis
+
+- **IDX Flow**: Computes per-broker net rupiah value, gross-buy HHI concentration, top-3 and top-5 cohort skew, and foreign/domestic net breakdown from authorized CSV imports. Because IDX broker codes aggregate thousands of accounts, these metrics act as descriptive flow proxies and never identify beneficial owners.
+- **Crypto Order Flow & Liquidity**: Computes spot `aggTrades` CVD, top-tier order-book bid/ask imbalance (`[-1, +1]`), spread in basis points, and Value Area / Point of Control (`VAL` / `POC` / `VAH`) zones alongside optional Gate.io perpetual OI and funding.
+
+## 17. News and sentiment
+
+Market Plus fetches public Yahoo Finance and CoinTelegraph RSS items plus Alternative.me Crypto Fear & Greed snapshots, stores deduplicated summaries in SQLite FTS5, and scores lexicon sentiment with uncertainty bounds. When zero headlines exist for a symbol (common for `.JK` tickers on Yahoo RSS), Market Plus reports an honest empty state and abstains from generated sentiment prose.
+
+## 18. Data storage and privacy
+
+- All bars, drawings, alerts, filings, news documents, and recommendations live locally in a single SQLite WAL database.
+- `recommendation_log` has append-only database triggers (`migrations/0004_recommendation_journal.sql`) preventing retroactive alteration or deletion of past signal records.
+- **Settings -> Export Encrypted Backup** encrypts watchlists, drawings, and journal notes with `AES-256-GCM` + `PBKDF2` passphrase derivation and strips all credential-vault API keys.
+
+## 19. Security and limitations
+
+- Strict analysis-only design: zero order execution, zero withdrawal endpoints, zero cloud upload of personal notes or API keys.
+- Security controls are audited in [SECURITY.md](SECURITY.md) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
+- Known blockers documented honestly:
+  - Commercial Windows Authenticode signing certificate is absent on the build host (EXE is unsigned).
+  - Commercial live IDX Broker Summary API (`ADR-007`) and paid FX Economic Calendar require user-supplied licensed keys.
+
+## 20. Development setup
+
+Prerequisites on Windows:
+
+- Rust `1.100+` (`x86_64-pc-windows-msvc`, `aarch64-linux-android`, `x86_64-linux-android` targets)
+- Node.js `24+`, npm `11+`, Edge WebView2 Runtime, NSIS (`makensis`)
+- JDK `21` (`JAVA_HOME`), Android SDK `35` and NDK `27` (`ANDROID_HOME`)
+
+Build commands (Windows PowerShell):
+
 ```powershell
-# 1. Rust core workspace check & tests
+# 1. Rust workspace checks and tests
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# 2. Desktop UI & Windows NSIS Setup EXE
+# 2. Desktop UI and Windows NSIS installer
 cd apps/desktop/ui
-npm ci; npm run lint; npx tsc --noEmit; npm run test; npm run build
+npm ci; npm audit --omit=dev; npm run lint; npx tsc --noEmit; npm run test; npm run build
 cd ..
 .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
 
-# 3. Android UniFFI cross-compile & APK build
+# 3. Android UniFFI bindings and APK build
 .\scripts\build-android-ffi.ps1
 cd apps/mobile
-.\gradlew.bat :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:assembleDebug
+.\gradlew.bat :shared:testDebugUnitTest :androidApp:testDebugUnitTest :shared:lintDebug :androidApp:lintDebug :androidApp:assembleDebug
 ```
 
-- **Provider Keys**: Never stored in `.env` or SQLite; configure optional paid keys (`idx_licensed_api_key`, `oanda_v20_api_key`) in **Settings → OS Credential Vault**, or use public Binance/Frankfurter feeds and authorized IDX CSV/JSON import.
-- **Offline Behavior**: Reads cached SQLite WAL bars, drawings, and FTS5 evidence offline; dependent live signals mark staleness cleanly without inventing prices.
+See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for daily workflow instructions.
+
+## 21. Testing
+
+Verification gates cover:
+
+- `scripts/no-mock-guard.sh` ensuring zero fixture/demo markers in runtime source directories.
+- All 14 Rust workspace crates (`cargo test --workspace`), live crypto CVD/depth reconciliation (`cvd_abs_diff = 0.0`, `imbalance_abs_diff = 0.0`), live WebSocket tick ingestion, `LIVE_REALITY_GATE=1` 20-symbol checks, HTTP `401`/offline recovery, and `--release` hardware benchmarks ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+- Desktop `npm audit` (0 production and 0 dev vulnerabilities after Vitest 5 upgrade), ESLint, `tsc --noEmit`, Vitest unit tests, Vite bundle build, and Playwright checks across `1440px`, `1366px`, `1024px`, Light/Dark themes, and `reduced-motion: reduce`.
+- Android unit tests, `:lintDebug`, `:lintVitalRelease`, `apksigner` v2 signature verification, and end-to-end instrumentation tests on physical **Samsung Galaxy S20 Ultra (`RRCN3008VYE`)** covering `1.0x`/`1.3x`/`2.0x` large-text scaling, landscape charts, drawing hide/show/restart persistence, `48.dp` targets, TalkBack semantics, and live Wi-Fi offline recovery.
+
+Detailed per-command logs live in [docs/EVIDENCE.md](docs/EVIDENCE.md) and [docs/STATE.md](docs/STATE.md).
+
+## 22. Troubleshooting
+
+Common answers for SmartScreen unsigned binary warnings, Gate.io crypto fallback, empty `.JK` RSS headlines, offline Ollama abstention, HTTPS proxy `SSL_CERT_FILE`, and release/debug Android signature conflicts are covered in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+## 23. Roadmap
+
+Foundation Sprints `0` through `13` are complete and published through `v2.5.0`. Sprint `13` delivered Vitest 5 dependency remediation (`0` audit vulnerabilities), modular source refactoring across Rust, TypeScript, and Kotlin, dual-level inline concept help, and documentation rewrites. Full sprint traceability lives in [ROADMAP.md](ROADMAP.md) and [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
+
+## 24. Contributing
+
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branch workflow, Conventional Commits, crate boundaries, and required CI gates before submitting a Pull Request.
+
+## 25. License
+
+Repository source license selection is pending final owner notice (Apache-2.0 candidate); third-party data providers, Rust/npm/Gradle packages (cataloged in `sbom.spdx.json`), and local model weights remain subject to their own upstream licenses.
 
 ---
 
-## Testing & Reproducibility
-
-- **Rust Workspace**: 33 unit, E2E journey, and Desktop-vs-Android UniFFI parity tests passing (`cargo test --workspace`), 0 clippy warnings (`-D warnings`).
-- **Desktop UI**: ESLint, `tsc --noEmit`, Vitest (2/2 tests passing), Vite production bundle, and Playwright E2E (`tests/e2e/desktop-ui.mjs`) passing.
-- **Android KMP**: `:shared:testDebugUnitTest`, `:androidApp:testDebugUnitTest`, `:androidApp:lintDebug`, `assembleRelease` (`apksigner` v2 verified), and physical device upgrade verification on `RRCN3008VYE` (`ADB_FATAL_COUNT=0`) passing.
-- **Benchmarks & Security**: See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (10k-bar enriched indicator bundle p95 = `23.191 ms`; 10k-bar SQLite query p95 = `33.149 ms`; 5y backtest p95 = `77.322 ms`) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
-- **Checklists & Attribution**: Feature verification ledger in [docs/FEATURE_CHECKLIST.md](docs/FEATURE_CHECKLIST.md), release gates in [docs/SKILLS_AND_RELEASE.md](docs/SKILLS_AND_RELEASE.md), and Clean-Room Architecture Study & Adoption Ledger in [referencesRepo.md](referencesRepo.md). Code license pending owner final selection (Apache-2.0 candidate); third-party data and model terms remain separate.
-- **Execution Ledger**: Full Sprint 0–9 traceability, commits, and external blockers in [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
-
----
-
-## Author
-
-**Adrian Syah Abidin**
-Software Engineering · Quantitative Technology · AI Engineering
-Portfolio: https://adriansyahabidin.vercel.app/
+**Author**: Adrian Syah Abidin · [adriansyahabidin.vercel.app](https://adriansyahabidin.vercel.app/) · Attribution ledger: [referencesRepo.md](referencesRepo.md)

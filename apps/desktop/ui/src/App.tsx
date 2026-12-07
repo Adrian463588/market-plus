@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BacktestPanel } from './components/BacktestPanel';
 import { ChartWorkspace, PlanOverlay } from './components/ChartWorkspace';
+import { ConceptHelpButton } from './components/ConceptHelpButton';
+import { JournalPanel } from './components/JournalPanel';
+import { ScreenerPanel } from './components/ScreenerPanel';
+import { SettingsPanel } from './components/SettingsPanel';
 import { Locale, STRINGS } from './i18n';
 import {
   AlertRule,
@@ -1448,199 +1453,33 @@ export function App() {
           )}
 
           {tab === 'screener' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div className="mp-card" aria-busy={screening}>
-                <div className="mp-screen-controls">
-                  <strong>Market Screener ({interval})</strong>
-                  <button className="mp-btn mp-btn-primary" onClick={handleRunScreener} disabled={screening}>
-                    {screening ? 'Screening…' : 'Run Screener'}
-                  </button>
-                </div>
-                <div className="mp-screen-controls">
-                  <label>
-                    <span id="screener-market-label">Market</span>
-                    <select aria-labelledby="screener-market-label" className="mp-input" value={screenMarket} onChange={event => setScreenMarket(event.target.value)}>
-                      <option value="all">All markets</option>
-                      <option value="equity">IDX</option>
-                      <option value="crypto">Crypto</option>
-                      <option value="fx">Forex</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span id="screener-sort-label">Sort by</span>
-                    <select aria-labelledby="screener-sort-label" className="mp-input" value={screenSort} onChange={event => setScreenSort(event.target.value)}>
-                      <option value="gainers">Top gainers</option>
-                      <option value="losers">Top losers</option>
-                      <option value="volume">Relative volume</option>
-                    </select>
-                  </label>
-                </div>
-                {screenerRows.length === 0 ? (
-                  <p className="mp-muted" role="status">
-                    {screenSnapshot?.length
-                      ? 'No cached instruments match this market.'
-                      : 'Load chart history for this timeframe, then run the screener.'}
-                  </p>
-                ) : (
-                  <div className="mp-screen-table" role="region" tabIndex={0} aria-label="Screener results">
-                  <table className="mp-table">
-                    <thead>
-                      <tr>
-                        <th>Symbol</th>
-                        <th>Last Close</th>
-                        <th>Change %</th>
-                        <th title="Latest closed bar vs. the preceding 20 from the same provider">Relative volume</th>
-                        <th>RSI(14)</th>
-                        <th>SMA20</th>
-                        <th>MA Alignment</th>
-                        <th>Latest Pattern</th>
-                        <th>Source</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {screenerRows.map((r) => {
-                        const instrument = instruments.find(i => canonicalKey(i.id) === canonicalKey(r.instrument_id));
-                        return (
-                        <tr key={canonicalKey(r.instrument_id)}>
-                          <td>{instrument
-                            ? <button className="mp-btn-ghost" onClick={() => void handleSelectInstrument(instrument)}>{r.instrument_id.symbol}</button>
-                            : <strong>{r.instrument_id.symbol}</strong>}</td>
-                          <td>{r.last_close.toFixed(2)}</td>
-                          <td className={r.change_comparable === false ? 'mp-muted' : r.change_pct >= 0 ? 'mp-up' : 'mp-down'}>
-                            {r.change_comparable === false ? '—' : `${r.change_pct >= 0 ? '+' : ''}${r.change_pct.toFixed(2)}%`}
-                          </td>
-                          <td>{r.relative_volume == null ? '—' : `${r.relative_volume.toFixed(2)}×`}</td>
-                          <td>{r.rsi14?.toFixed(1) ?? '—'}</td>
-                          <td>{r.sma20?.toFixed(2) ?? '—'}</td>
-                          <td>{r.bullish_alignment ? 'Bullish' : 'Neutral'}</td>
-                          <td>{r.latest_pattern ?? '—'}</td>
-                          <td>
-                            {r.provider_id ?? '—'}
-                            {r.as_of_ts != null && <div className="mp-muted">{new Date(r.as_of_ts).toLocaleString()}</div>}
-                          </td>
-                        </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                  </div>
-                )}
-              </div>
-
-              <div className="mp-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-                  <strong>{t.alertRulesTitle} ({selectedInstrument.id.symbol})</strong>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      className="mp-btn"
-                      onClick={async () => {
-                        try {
-                          setAlertRules(await api.listAlertRules(selectedKey));
-                        } catch (err) {
-                          setErrorMsg(String(err));
-                        }
-                      }}
-                    >
-                      Load Rules
-                    </button>
-                    <button
-                      className="mp-btn mp-btn-primary"
-                      onClick={async () => {
-                        try {
-                          const evs = await api.evaluateAlerts(selectedKey, interval);
-                          setAlertTriggers(evs);
-                          setAlertRules(await api.listAlertRules(selectedKey));
-                          setStatusMsg(`Evaluated alerts: ${evs.length} triggered.`);
-                        } catch (err) {
-                          setErrorMsg(String(err));
-                        }
-                      }}
-                    >
-                      Evaluate Alerts
-                    </button>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px', alignItems: 'flex-end' }}>
-                  <div className="mp-field">
-                    <label className="mp-label" htmlFor="mp-alert-cond">Condition</label>
-                    <select id="mp-alert-cond" className="mp-input" value={alertCond} onChange={(e) => setAlertCond(e.target.value)}>
-                      <option value="price_above">Price &gt;= Target</option>
-                      <option value="price_below">Price &lt;= Target</option>
-                      <option value="rsi_above">RSI(14) &gt;= Target</option>
-                      <option value="rsi_below">RSI(14) &lt;= Target</option>
-                      <option value="signal_flip">Signal Score |S| &gt;= Target</option>
-                    </select>
-                  </div>
-                  <div className="mp-field">
-                    <label className="mp-label" htmlFor="mp-alert-thr">Target Value</label>
-                    <input
-                      id="mp-alert-thr"
-                      className="mp-input"
-                      value={alertThreshold}
-                      onChange={(e) => setAlertThreshold(e.target.value)}
-                      placeholder="10000"
-                    />
-                  </div>
-                  <button
-                    className="mp-btn mp-btn-primary"
-                    onClick={async () => {
-                      try {
-                        const created = await api.createAlertRule(selectedKey, alertCond, Number(alertThreshold));
-                        setAlertRules((prev) => [created, ...prev]);
-                        setStatusMsg(`Added alert rule for ${selectedInstrument.id.symbol}.`);
-                      } catch (err) {
-                        setErrorMsg(String(err));
-                      }
-                    }}
-                  >
-                    Add Alert
-                  </button>
-                </div>
-                {alertRules.length === 0 ? (
-                  <p className="mp-muted">No alert rules defined for {selectedInstrument.id.symbol} yet.</p>
-                ) : (
-                  <table className="mp-table">
-                    <thead>
-                      <tr><th>Rule ID</th><th>Condition</th><th>Threshold</th><th>Last Triggered</th><th>Action</th></tr>
-                    </thead>
-                    <tbody>
-                      {alertRules.map((r) => (
-                        <tr key={r.id}>
-                          <td><code>{r.id}</code></td>
-                          <td>{r.condition_type}</td>
-                          <td>{r.threshold}</td>
-                          <td>{r.last_triggered_ts ? new Date(r.last_triggered_ts).toISOString() : 'Never'}</td>
-                          <td>
-                            <button
-                              className="mp-btn"
-                              onClick={async () => {
-                                try {
-                                  await api.deleteAlertRule(r.id);
-                                  setAlertRules((prev) => prev.filter((x) => x.id !== r.id));
-                                } catch (err) {
-                                  setErrorMsg(String(err));
-                                }
-                              }}
-                            >
-                              Remove
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-                {alertTriggers.length > 0 && (
-                  <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    {alertTriggers.map((ev) => (
-                      <div key={ev.rule_id} className="mp-badge mp-badge-amber">
-                        Triggered: {ev.message}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <ScreenerPanel
+              interval={interval}
+              locale={locale}
+              screening={screening}
+              screenMarket={screenMarket}
+              screenSort={screenSort}
+              screenSnapshot={screenSnapshot}
+              screenerRows={screenerRows}
+              instruments={instruments}
+              selectedInstrument={selectedInstrument}
+              selectedKey={selectedKey}
+              alertRulesTitle={t.alertRulesTitle}
+              alertRules={alertRules}
+              alertTriggers={alertTriggers}
+              alertCond={alertCond}
+              alertThreshold={alertThreshold}
+              onRunScreener={() => void handleRunScreener()}
+              onChangeMarket={setScreenMarket}
+              onChangeSort={setScreenSort}
+              onSelectInstrument={(inst) => void handleSelectInstrument(inst)}
+              onChangeAlertCond={setAlertCond}
+              onChangeAlertThreshold={setAlertThreshold}
+              onSetAlertRules={setAlertRules}
+              onSetAlertTriggers={setAlertTriggers}
+              onStatusMsg={setStatusMsg}
+              onErrorMsg={setErrorMsg}
+            />
           )}
 
           {tab === 'fundamentals' && (
@@ -1805,7 +1644,10 @@ export function App() {
 
           {tab === 'flow' && (
             <div className="mp-card">
-              <strong>IDX Broker Summary & Accumulation Proxy ({selectedInstrument.id.symbol})</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <strong>IDX Broker Summary &amp; Accumulation Proxy ({selectedInstrument.id.symbol})</strong>
+                <ConceptHelpButton conceptKey="broker_summary" locale={locale} />
+              </div>
               {!brokerFlow || brokerFlow.window_sessions === 0 ? (
                 <p className="mp-muted">No authorized IDX broker summary rows imported yet.</p>
               ) : (
@@ -1844,7 +1686,11 @@ export function App() {
               <div className="mp-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                   <div>
-                    <strong>Crypto Order Flow &amp; Liquidity Zones</strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <strong>Crypto Order Flow &amp; Liquidity Zones</strong>
+                      <ConceptHelpButton conceptKey="cvd" locale={locale} />
+                      <ConceptHelpButton conceptKey="market_maker" locale={locale} />
+                    </div>
                     <div className="mp-muted" style={{ fontSize: '12px' }}>
                       Spot volume delta, order-book depth, perpetual open interest, and accumulation/distribution price shelves.
                     </div>
@@ -2010,7 +1856,11 @@ export function App() {
 
               <div className="mp-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>Crypto Order-Book Depth & Imbalance ({selectedInstrument.id.symbol})</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <strong>Crypto Order-Book Depth &amp; Imbalance ({selectedInstrument.id.symbol})</strong>
+                    <ConceptHelpButton conceptKey="l2_depth" locale={locale} />
+                    <ConceptHelpButton conceptKey="imbalance" locale={locale} />
+                  </div>
                   <button
                     className="mp-btn mp-btn-primary"
                     onClick={async () => {
@@ -2055,7 +1905,10 @@ export function App() {
               <div className="mp-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                   <div>
-                    <strong>Sourced News &amp; Market Sentiment ({selectedInstrument.id.symbol})</strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <strong>Sourced News &amp; Market Sentiment ({selectedInstrument.id.symbol})</strong>
+                      <ConceptHelpButton conceptKey="sentiment" locale={locale} />
+                    </div>
                     <div className="mp-muted" style={{ fontSize: '12px' }}>
                       Public RSS headlines tagged with publication timestamps &amp; source attribution · Abstains when empty.
                     </div>
@@ -2134,263 +1987,43 @@ export function App() {
           )}
 
           {tab === 'backtest' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div className="mp-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                  <strong>Walk-Forward {t.navBacktest} ({selectedInstrument.id.symbol} · {interval})</strong>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button className="mp-btn" onClick={() => void handleEvaluateMlBaseline()} disabled={mlBusy}>
-                      {mlBusy ? 'Evaluating…' : 'Evaluate Rust ML Baseline'}
-                    </button>
-                    <button className="mp-btn mp-btn-primary" onClick={handleRunBacktest}>
-                      {t.runBacktest}
-                    </button>
-                  </div>
-                </div>
-              {!backtest && (
-                <>
-                  <div className="mp-empty" style={{ marginTop: '12px' }}>
-                    {t.backtestEmptyHint}
-                  </div>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                      gap: '12px',
-                      marginTop: '14px',
-                    }}
-                  >
-                    <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--mp-pastel-blue)', border: '1px solid var(--mp-border)' }}>
-                      <div className="mp-label">Strategy Rules</div>
-                      <strong style={{ display: 'block', margin: '4px 0' }}>MA Alignment + RSI Filter</strong>
-                      <div className="mp-muted" style={{ fontSize: '12px' }}>
-                        Enters only on the next bar open after signal confirmation with causal indicators and zero lookahead bias.
-                      </div>
-                    </div>
-                    <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--mp-pastel-mint)', border: '1px solid var(--mp-border)' }}>
-                      <div className="mp-label">Cost & Lot Guardrails</div>
-                      <strong style={{ display: 'block', margin: '4px 0' }}>Realistic Execution Model</strong>
-                      <div className="mp-muted" style={{ fontSize: '12px' }}>
-                        Applies chronological 70/30 train-test evaluation, venue commissions, market impact slippage, and IDX 100-share lots.
-                      </div>
-                    </div>
-                    <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--mp-pastel-lavender)', border: '1px solid var(--mp-border)' }}>
-                      <div className="mp-label">Quick Start</div>
-                      <strong style={{ display: 'block', margin: '4px 0' }}>Three-Step Run</strong>
-                      <div className="mp-muted" style={{ fontSize: '12px' }}>
-                        1. Refresh live prices on Markets or Chart · 2. Click {t.runBacktest} above · 3. Inspect CAGR, Sharpe, Max DD, and historical entries.
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-              {backtest && (
-                <div style={{ marginTop: '12px' }}>
-                  <p className="mp-muted" style={{ fontSize: '12px' }}>{backtest.assumptions}</p>
-                  <table className="mp-table">
-                    <thead>
-                      <tr><th>Split</th><th>Return %</th><th>CAGR %</th><th>Sharpe</th><th>Sortino</th><th>Max DD %</th><th>Win Rate</th><th>Trades</th><th>Benchmark</th></tr>
-                    </thead>
-                    <tbody>
-                      {[
-                        { label: 'In-Sample', m: backtest.in_sample },
-                        { label: 'Out-of-Sample', m: backtest.out_of_sample },
-                      ].map((row) => (
-                        <tr key={row.label}>
-                          <td><strong>{row.label}</strong></td>
-                          <td>{row.m.total_return_pct.toFixed(2)}%</td>
-                          <td>{row.m.cagr_pct.toFixed(2)}%</td>
-                          <td>{row.m.sharpe.toFixed(2)}</td>
-                          <td>{row.m.sortino.toFixed(2)}</td>
-                          <td className="mp-down">{row.m.max_drawdown_pct.toFixed(2)}%</td>
-                          <td>{row.m.win_rate_pct.toFixed(1)}%</td>
-                          <td>{row.m.trade_count}</td>
-                          <td>{row.m.benchmark_buy_hold_pct.toFixed(2)}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              </div>
-
-              {mlCard && (
-                <div className="mp-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                    <strong>{mlCard.model_name} (v{mlCard.version})</strong>
-                    <span className="mp-badge mp-badge-blue">
-                      Train {mlCard.train_samples} · Purged {mlCard.embargo_bars} · Test {mlCard.test_samples}
-                    </span>
-                  </div>
-                  <p className="mp-muted" style={{ fontSize: '12px', marginTop: '6px' }}>
-                    {mlCard.model_brier_score >= mlCard.naive_baseline_brier_score
-                      ? 'Naive baseline outperformed or tied this model on out-of-sample Brier score — production signals remain deterministic.'
-                      : 'Advisory research calibration only; deterministic risk and strategy rules remain authoritative.'}
-                  </p>
-                  <table className="mp-table" style={{ marginTop: '8px' }}>
-                    <thead>
-                      <tr>
-                        <th>Metric</th>
-                        <th>Model</th>
-                        <th>Naive Baseline</th>
-                        <th>PSI Drift</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><strong>Brier Score</strong></td>
-                        <td>{mlCard.model_brier_score.toFixed(6)}</td>
-                        <td>{mlCard.naive_baseline_brier_score.toFixed(6)}</td>
-                        <td rowSpan={3}>{mlCard.psi_drift.toFixed(4)}</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Log Loss</strong></td>
-                        <td>{mlCard.model_log_loss?.toFixed(6) ?? '—'}</td>
-                        <td>{mlCard.naive_baseline_log_loss?.toFixed(6) ?? '—'}</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Balanced Accuracy</strong></td>
-                        <td>{mlCard.model_balanced_accuracy?.toFixed(4) ?? mlCard.model_accuracy.toFixed(4)}</td>
-                        <td>{mlCard.naive_baseline_balanced_accuracy?.toFixed(4) ?? mlCard.naive_baseline_accuracy.toFixed(4)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <BacktestPanel
+              selectedInstrument={selectedInstrument}
+              interval={interval}
+              locale={locale}
+              navBacktestLabel={t.navBacktest}
+              runBacktestLabel={t.runBacktest}
+              backtestEmptyHint={t.backtestEmptyHint}
+              backtest={backtest}
+              mlCard={mlCard}
+              mlBusy={mlBusy}
+              onRunBacktest={() => void handleRunBacktest()}
+              onEvaluateMlBaseline={() => void handleEvaluateMlBaseline()}
+            />
           )}
 
           {tab === 'journal' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div className="mp-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
-                  <span className="mp-badge mp-badge-blue">{t.journalBanner}</span>
-                  <button className="mp-btn mp-btn-primary" onClick={handleEvaluateJournal}>
-                    {t.evaluateJournal}
-                  </button>
-                </div>
-                {journalTrack ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px', fontSize: '13px' }}>
-                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
-                      <div className="mp-muted">Logged / Open</div>
-                      <strong>{journalTrack.total_logged} / {journalTrack.open_count}</strong>
-                    </div>
-                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
-                      <div className="mp-muted">Wins / Losses</div>
-                      <strong><span className="mp-up">{journalTrack.wins}W</span> / <span className="mp-down">{journalTrack.losses}L</span></strong>
-                    </div>
-                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
-                      <div className="mp-muted">Hit Rate</div>
-                      <strong>{journalTrack.hit_rate_pct !== null ? `${journalTrack.hit_rate_pct.toFixed(1)}%` : 'N/A'}</strong>
-                    </div>
-                    <div style={{ padding: '8px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
-                      <div className="mp-muted">Expectancy</div>
-                      <strong>{journalTrack.expectancy_r !== null ? `${journalTrack.expectancy_r.toFixed(2)}R` : 'N/A'}</strong>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mp-empty">Run live research on any symbol to log recommendations automatically.</div>
-                )}
-              </div>
-
-              <div className="mp-card">
-                <strong>Immutable Recommendation Log</strong>
-                {recommendations.length === 0 ? (
-                  <p className="mp-muted" style={{ marginTop: '8px' }}>No recommendations recorded yet.</p>
-                ) : (
-                  <table className="mp-table" style={{ marginTop: '8px' }}>
-                    <thead>
-                      <tr><th>Issued</th><th>Symbol</th><th>Dir</th><th>Entry Zone</th><th>SL / TP1</th><th>Outcome</th></tr>
-                    </thead>
-                    <tbody>
-                      {recommendations.map((item) => (
-                        <tr key={item.entry.id}>
-                          <td className="mp-muted">{new Date(item.entry.issued_as_of_ts).toISOString().slice(0, 16)}</td>
-                          <td><strong>{item.entry.instrument_id.symbol}</strong> ({item.entry.provider_id})</td>
-                          <td>{item.entry.direction}</td>
-                          <td>{item.entry.entry_low}–{item.entry.entry_high}</td>
-                          <td>{item.entry.stop_loss} / {item.entry.tp1}</td>
-                          <td>
-                            {item.eval
-                              ? `${item.eval.status}${item.eval.realized_r !== null ? ` (${item.eval.realized_r.toFixed(2)}R)` : ''}${item.eval.same_candle_ambiguous ? ' [same-bar conservative SL]' : ''}`
-                              : 'open'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-
-              <div className="mp-card">
-                <strong>Manual Position Notes (Analysis Tracking Only — No Execution)</strong>
-                <form onSubmit={handleAddManualPosition} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginTop: '10px' }}>
-                  <div className="mp-field">
-                    <label className="mp-label" htmlFor="mp-man-side">Side</label>
-                    <select id="mp-man-side" className="mp-input" value={manSide} onChange={(e) => setManSide(e.target.value as 'long' | 'short')}>
-                      <option value="long">Long</option>
-                      <option value="short">Short</option>
-                    </select>
-                  </div>
-                  <div className="mp-field">
-                    <label className="mp-label" htmlFor="mp-man-entry">Entry Price</label>
-                    <input id="mp-man-entry" className="mp-input" value={manEntry} onChange={(e) => setManEntry(e.target.value)} />
-                  </div>
-                  <div className="mp-field">
-                    <label className="mp-label" htmlFor="mp-man-qty">Units / Lots</label>
-                    <input id="mp-man-qty" className="mp-input" value={manQty} onChange={(e) => setManQty(e.target.value)} />
-                  </div>
-                  <div className="mp-field" style={{ flex: 1, minWidth: '180px' }}>
-                    <label className="mp-label" htmlFor="mp-man-notes">Note</label>
-                    <input id="mp-man-notes" className="mp-input" value={manNotes} onChange={(e) => setManNotes(e.target.value)} placeholder="Setup rationale" />
-                  </div>
-                  <button type="submit" className="mp-btn">Log Manual Position</button>
-                </form>
-                {manualPositions.length > 0 && (
-                  <table className="mp-table" style={{ marginTop: '12px' }}>
-                    <thead>
-                      <tr><th>Symbol</th><th>Side</th><th>Entry</th><th>Qty</th><th>Status</th><th>Close</th></tr>
-                    </thead>
-                    <tbody>
-                      {manualPositions.map((p) => (
-                        <tr key={p.id}>
-                          <td><strong>{p.instrument_id.symbol}</strong></td>
-                          <td>{p.side}</td>
-                          <td>{p.entry_price}</td>
-                          <td>{p.qty}</td>
-                          <td>{p.status}{p.exit_price !== null ? ` @ ${p.exit_price}` : ''}</td>
-                          <td>
-                            {p.status === 'open' && (
-                              <div style={{ display: 'flex', gap: '6px' }}>
-                                <input
-                                  aria-label={`Exit price for ${p.id}`}
-                                  className="mp-input"
-                                  style={{ width: '90px' }}
-                                  value={closeExitPrices[p.id] ?? ''}
-                                  placeholder="Exit px"
-                                  onChange={(e) => setCloseExitPrices((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                                />
-                                <button
-                                  type="button"
-                                  className="mp-btn"
-                                  onClick={async () => {
-                                    const px = Number(closeExitPrices[p.id] ?? p.entry_price);
-                                    await api.closeManualPosition(p.id, px);
-                                    await refreshJournalState();
-                                  }}
-                                >
-                                  Close
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </div>
+            <JournalPanel
+              locale={locale}
+              journalBanner={t.journalBanner}
+              evaluateJournalLabel={t.evaluateJournal}
+              journalTrack={journalTrack}
+              recommendations={recommendations}
+              manualPositions={manualPositions}
+              manSide={manSide}
+              manEntry={manEntry}
+              manQty={manQty}
+              manNotes={manNotes}
+              closeExitPrices={closeExitPrices}
+              onEvaluateJournal={() => void handleEvaluateJournal()}
+              onAddManualPosition={(e) => void handleAddManualPosition(e)}
+              onChangeManSide={setManSide}
+              onChangeManEntry={setManEntry}
+              onChangeManQty={setManQty}
+              onChangeManNotes={setManNotes}
+              onChangeCloseExitPrice={(id, val) => setCloseExitPrices((prev) => ({ ...prev, [id]: val }))}
+              onRefreshJournalState={refreshJournalState}
+            />
           )}
 
           {tab === 'ai' && (
@@ -2425,134 +2058,26 @@ export function App() {
           )}
 
           {tab === 'settings' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div className="mp-card">
-                <strong>Read-Only API Keys (Stored in Windows Credential Manager)</strong>
-                <p className="mp-muted" style={{ fontSize: '12px', marginTop: '4px' }}>
-                  Market Plus is analysis-only and rejects any API key containing trade, withdraw, or order execution permissions.
-                </p>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-                  <select className="mp-input" value={vaultKeyName} onChange={(e) => setVaultKeyName(e.target.value)} aria-label="Select API key type">
-                    <option value="idx_licensed_api_key">IDX Market Data Key (Read-Only)</option>
-                    <option value="twelvedata_api_key">Twelve Data FX Key (Read-Only)</option>
-                    <option value="oanda_v20_api_key">OANDA Practice Read-Only Key</option>
-                    <option value="coingecko_api_key">CoinGecko API Key (Read-Only)</option>
-                  </select>
-                  <input
-                    type="password"
-                    className="mp-input"
-                    placeholder="Paste read-only API key"
-                    value={vaultKeyVal}
-                    onChange={(e) => setVaultKeyVal(e.target.value)}
-                  />
-                  <button
-                    className="mp-btn mp-btn-primary"
-                    onClick={async () => {
-                      try {
-                        await api.setProviderCredential(vaultKeyName, vaultKeyVal);
-                        setVaultKeyVal('');
-                        setProviders(await api.providerStatuses());
-                        setStatusMsg('Saved read-only API key securely to Windows Credential Manager.');
-                      } catch (err) {
-                        setErrorMsg(String(err));
-                      }
-                    }}
-                  >
-                    Save Key
-                  </button>
-                </div>
-              </div>
-
-              <div className="mp-card">
-                <strong>Auto-Refresh &amp; Data Retention</strong>
-                <div style={{ display: 'flex', gap: '10px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <label className="mp-label" htmlFor="mp-refresh-sched">Auto-Refresh Interval</label>
-                  <select
-                    id="mp-refresh-sched"
-                    className="mp-input"
-                    value={String(refreshMinutes)}
-                    onChange={(e) => {
-                      const next = Number(e.target.value);
-                      const clean = next === 5 || next === 15 ? next : 0;
-                      setRefreshMinutes(clean);
-                      try { localStorage.setItem('mp_refresh_min', String(clean)); } catch { /* ignore */ }
-                    }}
-                  >
-                    <option value="0">Off (Manual Refresh Only)</option>
-                    <option value="5">Every 5 Minutes</option>
-                    <option value="15">Every 15 Minutes</option>
-                  </select>
-                  <button
-                    className="mp-btn"
-                    onClick={async () => {
-                      try {
-                        const deleted = await api.pruneRetention(365);
-                        setStatusMsg(`Pruned ${deleted} old non-journal cached rows older than 365 days.`);
-                      } catch (err) {
-                        setErrorMsg(String(err));
-                      }
-                    }}
-                  >
-                    Prune Cache (&gt;365d)
-                  </button>
-                </div>
-              </div>
-
-              <div className="mp-card">
-                <strong>Encrypted Backup</strong>
-                <p className="mp-muted" style={{ fontSize: '12px', marginTop: '4px' }}>
-                  Protected with a passphrase so you can transfer watchlists and chart notes across devices. API keys are never included.
-                </p>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                  <input
-                    type="password"
-                    className="mp-input"
-                    placeholder="Passphrase (min 8 characters)"
-                    value={bundlePass}
-                    onChange={(e) => setBundlePass(e.target.value)}
-                  />
-                  <button
-                    className="mp-btn"
-                    onClick={async () => {
-                      const env = await api.exportEncryptedBundle(bundlePass);
-                      setExportedBundleJson(JSON.stringify(env, null, 2));
-                    }}
-                  >
-                    Export Encrypted Backup
-                  </button>
-                </div>
-                {exportedBundleJson && (
-                  <textarea readOnly rows={5} className="mp-input" style={{ width: '100%', marginTop: '8px' }} value={exportedBundleJson} />
-                )}
-              </div>
-
-              {diagnostics && (
-                <div className="mp-card">
-                  <strong>Workspace Info</strong>
-                  <p className="mp-muted" style={{ marginTop: '6px' }}>
-                    Tracked symbols: {diagnostics.instrument_count} · Assistant model: {diagnostics.ollama_model}
-                  </p>
-                </div>
-              )}
-
-              <div className="mp-card">
-                <strong>Labs &amp; Feature Flags</strong>
-                <div style={{ display: 'grid', gap: '8px', marginTop: '10px', fontSize: '13px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={labsBacktest} onChange={(e) => setLabsBacktest(e.target.checked)} />
-                    <span><code>labs.backtest</code> — Show Historical Walk-Forward Test in More / Labs</span>
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={labsSentiment} onChange={(e) => setLabsSentiment(e.target.checked)} />
-                    <span><code>labs.sentiment</code> — Show Market Sentiment &amp; Fear/Greed in More / Labs</span>
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: 0.65 }}>
-                    <input type="checkbox" checked={false} disabled />
-                    <span><code>labs.paperTrading</code> — OFF (Analysis Only; order execution disabled)</span>
-                  </label>
-                </div>
-              </div>
-            </div>
+            <SettingsPanel
+              vaultKeyName={vaultKeyName}
+              vaultKeyVal={vaultKeyVal}
+              refreshMinutes={refreshMinutes}
+              bundlePass={bundlePass}
+              exportedBundleJson={exportedBundleJson}
+              diagnostics={diagnostics}
+              labsBacktest={labsBacktest}
+              labsSentiment={labsSentiment}
+              onChangeVaultKeyName={setVaultKeyName}
+              onChangeVaultKeyVal={setVaultKeyVal}
+              onChangeRefreshMinutes={setRefreshMinutes}
+              onChangeBundlePass={setBundlePass}
+              onSetExportedBundleJson={setExportedBundleJson}
+              onSetProviders={setProviders}
+              onSetLabsBacktest={setLabsBacktest}
+              onSetLabsSentiment={setLabsSentiment}
+              onStatusMsg={setStatusMsg}
+              onErrorMsg={setErrorMsg}
+            />
           )}
         </main>
 
@@ -2579,8 +2104,13 @@ export function App() {
               }}
             />
             <aside className="mp-inspector" aria-label={t.inspectorTitle}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>{t.inspectorTitle}</strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <strong>{t.inspectorTitle}</strong>
+                  <ConceptHelpButton conceptKey="rsi" locale={locale} />
+                  <ConceptHelpButton conceptKey="macd" locale={locale} />
+                  <ConceptHelpButton conceptKey="vwap" locale={locale} />
+                </div>
                 <span className="mp-badge mp-badge-blue" style={{ fontSize: '11px' }}>
                   {selectedInstrument.id.symbol}
                 </span>

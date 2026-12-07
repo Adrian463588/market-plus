@@ -1,29 +1,34 @@
 # Delivery roadmap and gates
-Each sprint is a proposed 1–2 week planning unit, not a promised duration. Exit requires actual evidence and no broken prior features.
+
+Market Plus ships in verifiable increments. Each milestone requires passing builds, tests, runtime checks against live market data, and preservation of prior features.
+
+## Core foundation sprints (0–9)
+
 | Sprint | Scope | Exit gate |
 |---|---|---|
-| 0 | Discovery, repo, data rights, threat model, skills lock, Figma IA, provider proof | Real public crypto sample + authorized IDX/FX access plan; CI baseline; ADRs |
-| 1 | Rust domain, persistence, migrations, feed normalization, event replay | Real history, gap/reconnect tests, point-in-time queries |
-| 2 | Desktop shell, design system, chart, drawing and watchlists | Real chart, persisted annotations, keyboard/accessibility, performance trace |
-| 3 | Indicators and patterns, screener | Golden parity, causal pattern tests, multi-timeframe alignment |
-| 4 | IDX fundamentals and broker flow | Real filing trace, ratios reconciled, licensed flow or explicitly blocked |
-| 5 | Crypto and FX, sentiment data | Order-book sequence tests, venue-specific evidence, FX provider contract |
-| 6 | Strategy DSL, backtest, portfolio/risk, paper bot | Reproducible report, fees and out-of-sample tests, kill switch |
-| 7 | ML and local AI, evidence retrieval | Baseline comparison, calibration, citation and injection evaluation |
-| 8 | KMP Android, Rust FFI, LiteRT-LM, offline/export | Device instrumentation, desktop parity, memory/thermal tests |
-| 9 | Hardening, end-to-end integration, documentation and release | Windows installer/APK, SBOM, checksums, actual screenshots, no critical/high findings |
+| 0 | Discovery, repository layout, data rights, threat model, design tokens, provider spikes | Real public crypto sample, authorized IDX/FX plan, CI baseline, ADRs (`0d30247`) |
+| 1 | Rust domain models, SQLite WAL migrations, feed adapters, bounded event bus | History persistence, gap/reconnect tests, point-in-time queries |
+| 2 | Tauri 2 desktop shell, Light/Dark tokens, Lightweight Charts, drawings, watchlists | Interactive chart, persisted UTC annotations, Playwright trace |
+| 3 | Technical indicators, causal patterns, multi-symbol screener | Golden formula parity, zero-repainting pattern tests |
+| 4 | IDX fundamentals, peer multiples, broker summary CSV analysis | Filing trace, ratio validation, licensed broker API documented blocked (`ADR-007`) |
+| 5 | Crypto order book/CVD, Gate derivatives, FX daily/M5, RSS sentiment | Order-book sequence gap recovery, venue attribution, FX contract |
+| 6 | Strategy rules, causal walk-forward backtest, risk limits | Reproducible walk-forward report with fees, slippage, IDX lot rules |
+| 7 | Advisory L2 logistic calibration, FTS5 retrieval, local Ollama assistant | Naive baseline comparison, citation/numeric guard, offline abstention |
+| 8 | Kotlin Multiplatform shared state, UniFFI bindings, Jetpack Compose Android app | Unit tests, lint, physical arm64 APK verification |
+| 9 | Security audit, packaging, screenshots, docs, initial releases | Signed Android APK, unsigned Windows NSIS EXE, SPDX SBOM, SHA-256 sums |
 
-Release targets: v0.1.0 research/chart MVP (S0–3), v0.2.0 equity/flow (S4), v0.3.0 multi-asset (S5), v0.4.0 quant/paper (S6), v0.5.0 AI (S7), v0.6.0 Android (S8), v1.0.0 after S9 and evidence review. Version tags only after gates; no fake releases.
+## Daily-driver, hardening, and clarity sprints (10–13)
 
+| Sprint | Release | Summary |
+|---|---|---|
+| 10 | `v2.2.0` | Native Windows/Android chart-first UX recovery, flat IDX calendar fix, 10 drawing tools, Recommendation Journal (`migrations/0004`) |
+| 11 | `v2.3.0` | Live Binance WebSocket kline streaming (`async fn start_crypto_stream`), RSS provenance, Rust ML `ModelCard` UI |
+| 12 | `v2.4.0` | Physical Samsung Galaxy S20 Ultra (`RRCN3008VYE`) verification, Android `Hide`/`Show` drawings, landscape chart, `2.0x` text reflow, live `BTCUSDT` CVD/depth reconciliation (`0.0` diff), desktop chunking & `/favicon.svg` |
+| 13 | `v2.5.0` | Vitest 5 upgrade (`0` npm audit vulnerabilities), Rust/Desktop/Android modularization, dual-level inline concept help, documentation rewrite (`humanizer` v4.0.0), and S20 Ultra `RRCN3008VYE` verification |
 
-## Legacy phase crosswalk (S2)
-| Source phase | Canonical sprint(s) |
-|---|---|
-| P0 foundations | 0 |
-| P1 desktop core | 1–3 |
-| P2 signals/backtest | 3, 6 |
-| P3 flow/fundamentals | 4–5 |
-| P4 sentiment/local AI | 5, 7 |
-| P5 Android | 8 (FFI/device spike in 0) |
-| P6 Forex/release | 5, 9 |
-Do not treat legacy phases as a second schedule. Sprint 0 may revise sequencing through an ADR; no release until relevant gates pass.
+## Remaining external milestones
+
+These items wait on commercial credentials or certificates outside source control:
+
+- Provision a commercial Windows Authenticode EV/OV certificate to sign the NSIS installer.
+- Add licensed IDX Broker Summary and commercial FX Economic Calendar credentials when available (`docs/adr/ADR-007-idx-broker-summary-source.md`).

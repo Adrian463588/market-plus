@@ -1,4 +1,14 @@
-use super::*;
+//! Public Indodax cryptocurrency spot market adapter.
+
+use crate::secrets::{build_http_client, send_get_with_retry, ProviderRateBudget};
+use market_plus_domain::{
+    AssetClass, Bar, Instrument, InstrumentId, Interval, LiveQuote, MarketError, VolumeKind,
+};
+use reqwest::Client;
+use rust_decimal::Decimal;
+use serde::Deserialize;
+use std::sync::Mutex;
+use std::time::Duration;
 
 const BASE: &str = "https://indodax.com";
 const PROVIDER: &str = "indodax_public";
