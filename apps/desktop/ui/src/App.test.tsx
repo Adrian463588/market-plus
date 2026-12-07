@@ -336,4 +336,21 @@ describe('Market Plus Desktop UI', () => {
       mlSpy.mockRestore();
     }
   });
+
+  it('opens dual-level ConceptHelpButton explanations and closes cleanly', async () => {
+    const view = render(<App />);
+    try {
+      await waitFor(() => expect(screen.getByText('Signal Inspector')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: 'Explain Relative Strength Index (RSI)' }));
+      const dialog = screen.getByRole('dialog', { name: 'Relative Strength Index (RSI)' });
+      expect(dialog).toBeInTheDocument();
+      expect(screen.getByText('Simple explanation')).toBeInTheDocument();
+      expect(screen.getByText('Technical explanation')).toBeInTheDocument();
+      expect(screen.getByText(/Wilder smoothing/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close Relative Strength Index (RSI)' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    } finally {
+      view.unmount();
+    }
+  });
 });
