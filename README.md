@@ -2,9 +2,7 @@
 
 # Market Plus
 
-Market Plus is a local-first market intelligence and research journal workstation for Windows and Android.
-
-> Note on current release metadata: Sprint 13 documentation updates are live on branch `feat/sprint-13-humanize-harden`; published release binaries are on [v2.4.0](https://github.com/Adrian463588/market-plus/releases/tag/v2.4.0) until `v2.5.0` completes full Windows and Samsung Galaxy S20 Ultra verification.
+Market Plus is a local-first market intelligence and research journal workstation for Windows and Android. Latest published release: [`v2.5.0`](https://github.com/Adrian463588/market-plus/releases/tag/v2.5.0) (`versionCode 250` on Android).
 
 ## 1. What Market Plus is
 
@@ -91,30 +89,30 @@ flowchart TD
 
 ## 9. Installation
 
-Download verified release builds and checksums from [GitHub Releases](https://github.com/Adrian463588/market-plus/releases). The current latest published tag is [`v2.4.0`](https://github.com/Adrian463588/market-plus/releases/tag/v2.4.0); `v2.5.0` will publish upon completion of Sprint 13 gates.
+Download verified release builds and checksums from [GitHub Releases](https://github.com/Adrian463588/market-plus/releases/tag/v2.5.0).
 
-| Artifact (`v2.4.0`) | Target | Size | Verification notes |
+| Artifact (`v2.5.0`) | Target | Size | Verification notes |
 |---|---|---:|---|
-| `MarketPlus-v2.4.0-windows-x64-setup.exe` | Windows 10 22H2 / 11 (x64, WebView2) | 4.48 MiB (`4,695,622` B) | Unsigned NSIS installer; SHA-256 `0f691a3442813a9ef9958385c0e3ea761aa91b74a970fecb9ceba36ae9599261` |
-| `MarketPlus-v2.4.0-android-arm64.apk` | Android 10+ (`arm64-v8a`, `versionCode 240`) | 34.70 MiB (`36,386,130` B) | APK Signature Scheme v2 verified; SHA-256 `25527104e2791ffe5a80a697da40f81c97646d23dfcdc843ee2ac1ba7bb9e309` |
-| `sbom.spdx.json` | SPDX 2.3 dependency manifest | `211,041` B (`984` packages) | SHA-256 `953da009399dac42563f6306e72d357d8f21ce7778d1f6b626c9ef074320729b` |
-| `SHA256SUMS.txt` | Digest manifest | `289` B | SHA-256 `d2b38e7e9aefab2e738ac53d6a47c290f7bada6b30421271f5439d3f722a60c2` |
+| `MarketPlus-v2.5.0-windows-x64-setup.exe` | Windows 10 22H2 / 11 (x64, WebView2) | 4.49 MiB (`4,706,784` B) | Unsigned NSIS installer; SHA-256 `99d285f5bab784ec901bee937fe3cf750677ff7ed617d214263594d22d50b628` |
+| `MarketPlus-v2.5.0-android-arm64.apk` | Android 10+ (`arm64-v8a`, `versionCode 250`) | 34.89 MiB (`36,580,694` B) | APK Signature Scheme v2 verified (`1` signer); SHA-256 `5254d53149ca1f09f76cf9a29ac7ae30f87f8863696a28586259b58b33cf849a` |
+| `sbom.spdx.json` | SPDX 2.3 dependency manifest | `206,989` B (`966` packages) | SHA-256 `8a4f317ec6d8eddbd460dc121d45bddcb2c83c7054d7a397f4984b22ceea2c47` |
+| `SHA256SUMS.txt` | Digest manifest | `292` B | SHA-256 `bb1c476361266b68e58420220c8d1673d7d61057e33c8f3d355734b81c35066a` |
 
 ## 10. Windows desktop setup
 
 1. Ensure Microsoft Edge WebView2 Runtime is installed (included by default on Windows 11).
-2. Download `MarketPlus-<version>-windows-x64-setup.exe` and `SHA256SUMS.txt`, then confirm the file hash matches:
+2. Download `MarketPlus-v2.5.0-windows-x64-setup.exe` and `SHA256SUMS.txt`, then confirm the file hash matches:
    ```powershell
-   Get-FileHash .\MarketPlus-v2.4.0-windows-x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\MarketPlus-v2.5.0-windows-x64-setup.exe -Algorithm SHA256
    ```
 3. Run the installer (`More info -> Run anyway` if SmartScreen flags the unsigned publisher) or run silently with `/S`.
 4. Launch **Market Plus** from the Start Menu. Your database and settings live in your local user app-data directory, separate from any repository checkout.
 
 ## 11. Android installation
 
-1. Download `MarketPlus-<version>-android-arm64.apk` onto your phone or install via USB ADB:
+1. Download `MarketPlus-v2.5.0-android-arm64.apk` onto your phone or install via USB ADB:
    ```powershell
-   adb -s <device-serial> install -r .\MarketPlus-v2.4.0-android-arm64.apk
+   adb -s <device-serial> install -r .\MarketPlus-v2.5.0-android-arm64.apk
    ```
 2. Release APKs use APK Signature Scheme v2 signed by the release keystore. If you previously installed a local `assembleDebug` build, uninstall it before installing a release APK (`adb uninstall com.adriansyahabidin.marketplus`).
 
@@ -213,7 +211,7 @@ Common answers for SmartScreen unsigned binary warnings, Gate.io crypto fallback
 
 ## 23. Roadmap
 
-Foundation Sprints `0` through `12` are merged and released through `v2.4.0`. Sprint `13` (`v2.5.0`) completes Vitest 5 dependency remediation, modular source refactoring across Rust/TypeScript/Kotlin, dual-level inline concept help, and documentation improvements. Full sprint traceability lives in [ROADMAP.md](ROADMAP.md) and [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
+Foundation Sprints `0` through `13` are complete and published through `v2.5.0`. Sprint `13` delivered Vitest 5 dependency remediation (`0` audit vulnerabilities), modular source refactoring across Rust, TypeScript, and Kotlin, dual-level inline concept help, and documentation rewrites. Full sprint traceability lives in [ROADMAP.md](ROADMAP.md) and [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
 
 ## 24. Contributing
 

@@ -1,21 +1,23 @@
-# Market Plus — Security Audit & Verification Summary (`v2.4.0`)
+# Market Plus — Security audit and verification summary (`v2.5.0`)
 
-Audited on `2026-12-06` against `ADR-006`, `ADR-007`, and `QUALITY.md`.
+Audited on `2026-12-07` against `ADR-006`, `ADR-007`, and `QUALITY.md`.
 
-## Automated Static & Runtime Checks
+## Automated static, dependency, and runtime checks
+
 | Control | Verification | Result |
 |---|---|---|
-| Credential & token isolation | Full scan across `git ls-files`, `git log --all -p`, and `.git/config` for tokens/keys (`ghp_`, `github_pat_`, `AKIA`, `BEGIN PRIVATE KEY`, keystore passwords); `OsSecretStore` (`keyring`) + `AndroidKeystoreSecrets` (AES/GCM) + `EncryptedExportEnvelope` exclusion check | **0 matches** in repository/history; secrets excluded from SQLite & encrypted bundles. *(Advisory: rotate any token ever shared outside git.)* |
-| Analysis-only & read-only key enforcement | Paper order/portfolio/kill-switch execution surfaces retired from Tauri IPC, UniFFI FFI, Desktop & Mobile UI; `validate_readonly_provider_key` enforces read-only keys (rejects `trade`/`withdraw`/`transfer`/`order`/`margin`/`execute`) | **PASS** — zero real-money execution, zero order routing, zero custody |
-| Desktop WebView CSP & Capabilities | Inspected `apps/desktop/src-tauri/tauri.conf.json` & `capabilities/default.json` | Strict `default-src 'self'`, `script-src 'self'`, `core:default` only |
-| Prompt-injection & citation/numeric guard | Unit tests in `crates/retrieval` (`prompt_injection_sanitized_and_unknown_evidence_rejected`, `empty_evidence_forces_abstain_without_llm_call`, `numeric_traceability_rejects_invented_numbers_and_unavailable_abstains`) | **PASS** — directives redacted, unknown IDs/numbers rejected, offline/empty abstains |
-| File import bounds & extension check | `IdxAdapter::read_authorized_file` in `crates/market-data` | **PASS** — rejects `> 25 MB` and non-`.csv`/`.json` files |
-| Immutable signal & recommendation audit triggers | `migrations/0003_immutable_signal_triggers.sql` + `migrations/0004_recommendation_journal.sql` (`recommendation_log` update/delete triggers) | **PASS** — SQLite triggers block signal/recommendation mutation (`v3_to_v4_migration_preserves_existing_data`) |
-| TLS Verification & Security Hardening | `crates/market-data` enforces `reqwest` `rustls-tls` (`webpki-roots`), `connect_timeout(5s)`, `timeout(>=15s)`, 60s sliding rate budget | **PASS** — TLS certificate verification always enabled |
-| Invalid HTTP 401 & rate-limit recovery | `crates/application/tests/reconciliation_and_recovery.rs` (`readonly_key_validation_and_rate_budget_recovery`, `invalid_provider_key_http_401_and_offline_preserve_cached_sqlite_state`) | **PASS** — rejects `401`/offline cleanly, throttles & recovers 60s budget, preserves SQLite bars/drawings/journal |
-| Supply chain SBOM | Generated SPDX 2.3 SBOM from `Cargo.lock`, `package-lock.json`, and Gradle release dependencies | **984 packages** cataloged in `dist/release/sbom.spdx.json` (`211,041` bytes) |
-| Signing & advisory audit caveats | `apksigner verify` on `MarketPlus-v2.4.0-android-arm64.apk` (`versionCode 240`, signer `e30a28bda8...`); Windows Authenticode check; `secret_scan.py` & `no-mock-guard.sh` | Android APK v2 **VERIFIED** (`1` signer); Windows EXE **UNSIGNED** (no commercial cert); `cargo-audit`, `cargo-deny`, `gitleaks`, `ktlint`, `detekt` CLIs absent locally (`secret_scan.py`, Gradle lint & `clippy` used) |
+| Credential & token isolation | Scan across `305` tracked files, `.git/config`, and `8.52 MB` of `git log --all -p` (`secret_scan.py`) | **`0` secret findings**; keys live exclusively in Windows Credential Manager (`keyring`) or Android Keystore (`AES/GCM`) and stay excluded from SQLite & encrypted bundles |
+| Desktop npm dependency audit | Upgraded `vitest` to `^5.1.2` in `apps/desktop/ui/package.json`; ran `npm ci`, `npm audit --omit=dev`, and `npm audit` | **`found 0 vulnerabilities`** in both production and full dev dependency trees (eliminates the three prior `@vitest/mocker` and `tinypool` advisories) |
+| Analysis-only & read-only key enforcement | Paper trading/execution retired from all Tauri IPC, UniFFI FFI, Desktop & Mobile UI; `validate_readonly_provider_key` rejects `trade`/`withdraw`/`transfer`/`order`/`execute` | **PASS** — zero real-money execution, custody, or order routing |
+| Desktop WebView CSP & capabilities | Inspected `apps/desktop/src-tauri/tauri.conf.json` & `capabilities/default.json` | Strict `default-src 'self'`, `script-src 'self'`, `core:default` only |
+| Prompt-injection & citation/numeric guard | Unit tests in `crates/retrieval` | **PASS** — directives stripped, unknown evidence IDs & ungrounded numbers force abstention |
+| File import bounds & extension check | `IdxAdapter::read_authorized_file` in `crates/market-data/src/idx.rs` | **PASS** — enforces 25 MB limit and `.csv`/`.json` extensions only |
+| Immutable signal & recommendation audit triggers | `migrations/0003_immutable_signal_triggers.sql` & `migrations/0004_recommendation_journal.sql` | **PASS** — triggers block modification/deletion of journaled recommendations |
+| TLS verification & HTTP recovery | `crates/market-data/src/secrets.rs` (`rustls-tls`, 5s connect, >=15s request timeout, `.no_proxy()` for loopback tests, 60s rate budget) | **PASS** — HTTP `401`/offline/rate-limit recovery preserves SQLite state (`reconciliation_and_recovery.rs`) |
+| Supply chain SBOM | SPDX 2.3 SBOM from `Cargo.lock`, `package-lock.json`, and Gradle `releaseRuntimeClasspath` | **`966` SPDX packages** in `dist/release/sbom.spdx.json` (`206,989` B) |
+| Signing & local CLI caveats | `apksigner verify` on `MarketPlus-v2.5.0-android-arm64.apk` (`versionCode 250`, signer `e30a28bda8...`); Windows EXE check; CLI availability | Android APK v2 **VERIFIED** (`1` signer); Windows EXE **UNSIGNED** (no commercial cert); `cargo-audit`, `cargo-deny`, `gitleaks`, `ktlint`, `detekt` absent locally (`secret_scan.py`, `no-mock-guard.sh`, `npm audit`, Gradle lint, and `cargo clippy -D warnings` substituted) |
 
-## Remaining Security / Release Gates
-1. **Windows Authenticode Code Signing**: Commercial EV/OV certificate required before public Windows distribution.
-2. **Licensed Provider Credentials**: IDX Broker Summary API (`ADR-007`) and commercial FX Economic Calendar require user-supplied licensed keys.
+## Remaining security and release gates
+
+1. Provision a commercial Windows Authenticode EV/OV certificate to sign Windows installer binaries before broad public distribution.
+2. User-supplied licensed credentials remain necessary for commercial IDX Broker Summary APIs (`ADR-007`) and paid FX Economic Calendar endpoints.

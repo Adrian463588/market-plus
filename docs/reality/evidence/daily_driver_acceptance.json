@@ -2,7 +2,7 @@
   "drawing_persistence_isolated": true,
   "failures": [],
   "failures_count": 0,
-  "generated_at_ms": 1796576630269,
+  "generated_at_ms": 1796603240224,
   "reports": [
     {
       "as_of_ts": 1796375646000,
@@ -77,9 +77,9 @@
       "key": "BINANCE:XRPUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 0.7799,
-      "quote2_price": 0.7799,
-      "quote2_retrieved_ts": 1796576625505,
+      "quote1_price": 0.7762,
+      "quote2_price": 0.7762,
+      "quote2_retrieved_ts": 1796603234734,
       "symbol": "XRPUSDT"
     },
     {
@@ -89,9 +89,9 @@
       "key": "BINANCE:SOLUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 62.41,
-      "quote2_price": 62.41,
-      "quote2_retrieved_ts": 1796576626060,
+      "quote1_price": 61.25,
+      "quote2_price": 61.25,
+      "quote2_retrieved_ts": 1796603235297,
       "symbol": "SOLUSDT"
     },
     {
@@ -101,9 +101,9 @@
       "key": "BINANCE:TRXUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 0.2635,
-      "quote2_price": 0.2636,
-      "quote2_retrieved_ts": 1796576626624,
+      "quote1_price": 0.264,
+      "quote2_price": 0.264,
+      "quote2_retrieved_ts": 1796603235913,
       "symbol": "TRXUSDT"
     },
     {
@@ -113,9 +113,9 @@
       "key": "BINANCE:DOGEUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 0.04911,
-      "quote2_price": 0.04911,
-      "quote2_retrieved_ts": 1796576627185,
+      "quote1_price": 0.04918,
+      "quote2_price": 0.04918,
+      "quote2_retrieved_ts": 1796603236484,
       "symbol": "DOGEUSDT"
     },
     {
@@ -125,9 +125,9 @@
       "key": "BINANCE:BTCUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 46638.9,
-      "quote2_price": 46638.9,
-      "quote2_retrieved_ts": 1796576627771,
+      "quote1_price": 46641.83,
+      "quote2_price": 46636.43,
+      "quote2_retrieved_ts": 1796603237049,
       "symbol": "BTCUSDT"
     },
     {
@@ -137,9 +137,9 @@
       "key": "BINANCE:ETHUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 1450.62,
-      "quote2_price": 1450.7,
-      "quote2_retrieved_ts": 1796576628333,
+      "quote1_price": 1434.19,
+      "quote2_price": 1434.19,
+      "quote2_retrieved_ts": 1796603237625,
       "symbol": "ETHUSDT"
     },
     {
@@ -149,9 +149,9 @@
       "key": "BINANCE:LTCUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 34.05,
-      "quote2_price": 34.05,
-      "quote2_retrieved_ts": 1796576628891,
+      "quote1_price": 34.81,
+      "quote2_price": 34.81,
+      "quote2_retrieved_ts": 1796603238225,
       "symbol": "LTCUSDT"
     },
     {
@@ -161,58 +161,58 @@
       "key": "BINANCE:BNBUSDT:crypto:USDT",
       "market_state": "LIVE",
       "provider": "binance_public",
-      "quote1_price": 460.91,
-      "quote2_price": 460.9,
-      "quote2_retrieved_ts": 1796576629450,
+      "quote1_price": 459.76,
+      "quote2_price": 459.76,
+      "quote2_retrieved_ts": 1796603238806,
       "symbol": "BNBUSDT"
     },
     {
-      "bars": 1422,
+      "bars": 1141,
       "group": "FOREX",
       "key": "FX_REF:AUDJPY:fx:JPY",
       "market_state": "DELAYED",
       "provider": "yahoo_public",
-      "quote_price": 105.797,
+      "quote_price": 105.899,
       "symbol": "AUDJPY"
     },
     {
-      "bars": 1416,
+      "bars": 1135,
       "group": "FOREX",
       "key": "FX_REF:USDJPY:fx:JPY",
       "market_state": "DELAYED",
       "provider": "yahoo_public",
-      "quote_price": 160.706,
+      "quote_price": 160.776,
       "symbol": "USDJPY"
     },
     {
-      "bars": 1422,
+      "bars": 1141,
       "group": "FOREX",
       "key": "FX_REF:EURUSD:fx:USD",
       "market_state": "DELAYED",
       "provider": "yahoo_public",
-      "quote_price": 1.083,
+      "quote_price": 1.0828,
       "symbol": "EURUSD"
     },
     {
-      "bars": 1422,
+      "bars": 1141,
       "group": "FOREX",
       "key": "FX_REF:GBPUSD:fx:USD",
       "market_state": "DELAYED",
       "provider": "yahoo_public",
-      "quote_price": 1.2988,
+      "quote_price": 1.2987,
       "symbol": "GBPUSD"
     },
     {
-      "bars": 1428,
+      "bars": 1146,
       "group": "FOREX",
       "key": "FX_REF:AUDUSD:fx:USD",
       "market_state": "DELAYED",
       "provider": "yahoo_public",
-      "quote_price": 0.6586,
+      "quote_price": 0.6589,
       "symbol": "AUDUSD"
     },
     {
-      "bars": 164,
+      "bars": 138,
       "group": "FOREX",
       "key": "FX_REF:USDIDR:fx:IDR",
       "market_state": "DELAYED",

@@ -24,7 +24,7 @@ Market Plus ships in verifiable increments. Each milestone requires passing buil
 | 10 | `v2.2.0` | Native Windows/Android chart-first UX recovery, flat IDX calendar fix, 10 drawing tools, Recommendation Journal (`migrations/0004`) |
 | 11 | `v2.3.0` | Live Binance WebSocket kline streaming (`async fn start_crypto_stream`), RSS provenance, Rust ML `ModelCard` UI |
 | 12 | `v2.4.0` | Physical Samsung Galaxy S20 Ultra (`RRCN3008VYE`) verification, Android `Hide`/`Show` drawings, landscape chart, `2.0x` text reflow, live `BTCUSDT` CVD/depth reconciliation (`0.0` diff), desktop chunking & `/favicon.svg` |
-| 13 | `v2.5.0` *(in progress)* | Vitest 5 upgrade (`0` npm audit vulnerabilities), Rust/Desktop/Android module cleanup, dual-level inline concept help, and documentation rewrite (`humanizer` v4.0.0) |
+| 13 | `v2.5.0` | Vitest 5 upgrade (`0` npm audit vulnerabilities), Rust/Desktop/Android modularization, dual-level inline concept help, documentation rewrite (`humanizer` v4.0.0), and S20 Ultra `RRCN3008VYE` verification |
 
 ## Remaining external milestones
 

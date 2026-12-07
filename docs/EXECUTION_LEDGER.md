@@ -3,6 +3,19 @@
 Canonical schedule: **Sprint 0–9** (`ROADMAP.md`, `REVIEW.md`).
 Author: Adrian Syah Abidin.
 
+## Sprint 13 — Documentation humanization, Vitest 5 remediation, modularization & `v2.5.0` release
+
+Baseline `af32c40` (`main` after PR #7 / `v2.4.0`). Executed on branch `feat/sprint-13-humanize-harden` using project-pinned `blader/humanizer` (`v4.0.0`, `a32f24407364c74c812b43c15926d638bee1e072`) and physical **Samsung Galaxy S20 Ultra (`RRCN3008VYE`, `SM_G988B`, `420` dpi)**.
+
+| Acceptance | Status | Target / Evidence |
+|---|---|---|
+| Dependency & security remediation (`apps/desktop/ui`) | Verified | Upgraded `vitest` from `3.2.7` (`^3.0.4`) to `^5.1.2` without `--force`; `npm audit --omit=dev` and `npm audit` both report `0` vulnerabilities (resolved all 3 `@vitest/mocker`/`tinypool` advisories); `secret_scan.py` (`0` findings across `305` files & history); `no-mock-guard: PASS` |
+| Architectural modularization & dual-level concept help | Verified | Split `crates/market-data/src/lib.rs` (4,162 LOC) into `events.rs`, `secrets.rs`, `crypto.rs`, `fx.rs`, `idx.rs`, `yahoo.rs`, `news.rs`, `indodax.rs`, `tests.rs`; extracted `ScreenerPanel.tsx`, `BacktestPanel.tsx`, `JournalPanel.tsx`, `SettingsPanel.tsx` + `ConceptHelpButton.tsx`/`conceptGlossary.ts` (Vitest `10/10`, Playwright `Console errors: 0`); extracted `CommonComponents.kt`, `DrawToolsSheet.kt`, `SymbolSearchSheet.kt` + `ConceptHelpSheet.kt` (`S20U_CONCEPT_SHEET_PASS` on `RRCN3008VYE`) |
+| Documentation humanization & dual-level formulas | Verified | Pinned `.agents/skills/humanizer/{SKILL.md,LICENSE}`; created `docs/CONCEPTS_AND_FORMULAS.md` (14 Simple + Technical formulas & limits), `docs/USER_GUIDE.md`, `docs/TROUBLESHOOTING.md`; rewrote `README.md`, `ARCHITECTURE.md`, `DATABASE.md`, `QUANT_AI.md`, `SECURITY.md`, `CONTRIBUTING.md`, `ROADMAP.md` (`0` humanizer AI tells) |
+| Windows `v2.5.0` build & outside-repo launch (`T01`) | Verified | `MarketPlus-v2.5.0-windows-x64-setup.exe` (`4,706,784` B, unsigned, SHA-256 `99d285f5bab784ec901bee937fe3cf750677ff7ed617d214263594d22d50b628`), silent `/S` `EXIT=0`, `$env:LOCALAPPDATA\Programs\Market Plus\market-plus-desktop.exe` (`VERSION=2.5.0`, `.lnk` `ICON=,0`), `$env:TEMP` dual launch (`RESPONDING=True`, `1456x939` `PrintWindow` live `BTCUSDT 46,508.66` capture), SQLite + WAL (`1,122,304` + `4,140,632` B) preserved |
+| Physical S20 Ultra `v2.5.0` (`versionCode 250`) (`T02`/`T06`/`T12`/`T13`) | Verified | `MarketPlus-v2.5.0-android-arm64.apk` (`36,580,694` B, SHA-256 `5254d53149ca1f09f76cf9a29ac7ae30f87f8863696a28586259b58b33cf849a`, `apksigner` v2 `e30a28bda8...`), same-signature upgrade on `RRCN3008VYE`, `android-large-text.py` `PASS` (`1.0x`/`1.3x`/`2.0x`), `android-s20-ultra-acceptance.py` `PASS` (`COLD 214ms`, landscape `[116, 295, 2200, 890]`, drawings `3 -> 4 -> 4` + `0` bleed `BBCA`, Wi-Fi offline/recovery `PASS`, `ADB_FATAL_COUNT=0`) |
+| Live T08, WS, Reality Gate, Benchmarks & `v2.5.0` Release (`T08`/`T14`) | Verified | Live `T08` (`300` trades, `50` L2 rows, seq `104747550176`, `cvd_abs_diff=0.0`, `imbalance_abs_diff=0.0`), live WS `4.35s`, `LIVE_REALITY_GATE=1` (`20/20`, `0` failures), `--release benchmark_suite` (`INDICATORS p50=35.799 p95=38.966`, `SQLITE_QUERY p50=26.807`, `BACKTEST_5Y p50=65.518`), `sbom.spdx.json` (`206,989` B, `966` packages, SHA-256 `8a4f317ec6d8eddbd460dc121d45bddcb2c83c7054d7a397f4984b22ceea2c47`), `SHA256SUMS.txt` (`292` B, SHA-256 `bb1c476361266b68e58420220c8d1673d7d61057e33c8f3d355734b81c35066a`) |
+
 ## Sprint 12 — Physical S20 Ultra acceptance, venue reconciliation & desktop polish (`v2.4.0`)
 
 Baseline `3f777f2` (`main` after PR #6 / `v2.3.0`). Executed on branch `feat/sprint-12-s20u-hardening` using **Samsung Galaxy S20 Ultra (`RRCN3008VYE`, `SM_G988B`, `420` dpi)** for all Android hardware gates.
