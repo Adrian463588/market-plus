@@ -384,9 +384,11 @@ a:focus-visible {
   border-color: var(--mp-accent);
 }
 
-.mp-btn-primary:hover {
+.mp-btn-primary:hover:not(:disabled) {
   opacity: 0.92;
   background: var(--mp-accent);
+  color: var(--mp-on-accent);
+  border-color: var(--mp-accent);
 }
 
 .mp-btn-danger {

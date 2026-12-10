@@ -13,7 +13,7 @@ use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-pub const ENGINE_VERSION: &str = "2.6.0";
+pub const ENGINE_VERSION: &str = "2.7.0";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuantBacktestConfig {
