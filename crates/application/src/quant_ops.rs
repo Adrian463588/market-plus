@@ -7,13 +7,15 @@ use crate::MarketPlusEngine;
 use market_plus_backtest::{
     run_parameter_sweep, run_quant_backtest, QuantBacktestConfig, QuantBacktestReport, SweepReport,
 };
-use market_plus_domain::{Bar, InstrumentId, Interval, MarketError};
+use market_plus_domain::{Bar, EvidenceItem, InstrumentId, Interval, MarketError};
 use market_plus_forecast::{
-    run_horizon_forecast, score_matured_entry, to_ledger_entry, ForecastReport,
+    run_horizon_forecast, score_matured_entry_checked, to_ledger_entry, ForecastReport,
 };
 use market_plus_indicators::{compute_bundle, rsi};
 use market_plus_market_data::{evaluate_bar_quality, DataQualityReport};
-use market_plus_retrieval::analysts::{AnalystConsensusReport, FactBundle, FactItem};
+use market_plus_retrieval::analysts::{
+    AnalystConsensusReport, FactBundle, FactItem, ALLOWED_READ_ONLY_TOOLS,
+};
 use market_plus_storage::{
     ForecastWithEvaluation, StoredBacktestRun, StoredBacktestTrial, WorkspaceLayoutRecord,
 };
@@ -154,8 +156,11 @@ impl MarketPlusEngine {
                     {
                         let realized = matured_bar.close.to_f64().unwrap_or(0.0);
                         if realized > 0.0 {
-                            let eval = score_matured_entry(&item.forecast, realized, now_ms);
-                            let _ = self.store.record_forecast_evaluation(&eval);
+                            if let Ok(eval) =
+                                score_matured_entry_checked(&item.forecast, realized, now_ms)
+                            {
+                                let _ = self.store.record_forecast_evaluation(&eval);
+                            }
                         }
                     }
                 }
@@ -290,7 +295,94 @@ impl MarketPlusEngine {
             Some(m) => self.ollama.with_model(m),
             None => self.ollama.with_model(self.ollama.model_tag()),
         };
-        Ok(client.run_multi_role_analysts(&bundle).await)
+        let report = client.run_multi_role_analysts(&bundle).await;
+        let audit_payload = serde_json::json!({
+            "instrument_key": report.instrument_key,
+            "model_used": report.model_used,
+            "offline_fallback": report.offline_fallback,
+            "cited_fact_ids": report.cited_fact_ids,
+            "allowed_tools": ALLOWED_READ_ONLY_TOOLS,
+        });
+        let _ = self.store.record_audit(
+            &report.instrument_key,
+            "ai_analyst_consensus",
+            &audit_payload.to_string(),
+        );
+        Ok(report)
+    }
+
+    pub fn search_research_corpus(
+        &self,
+        query: &str,
+        instrument_id: Option<&InstrumentId>,
+        limit: usize,
+    ) -> Result<Vec<EvidenceItem>, MarketError> {
+        let key = instrument_id.map(|i| i.canonical_key());
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.store
+            .search_evidence(query, key.as_deref(), now_ms, limit)
+    }
+
+    pub fn export_research_memo_markdown(
+        &self,
+        instrument_id: &InstrumentId,
+        consensus: Option<&AnalystConsensusReport>,
+    ) -> Result<String, MarketError> {
+        let key = instrument_id.canonical_key();
+        let bars = self.store.query_bars(instrument_id, Interval::D1, None, 200)?;
+        let latest = bars.last();
+        let ledger = self.store.list_forecast_ledger(Some(&key), 5).unwrap_or_default();
+        let now_iso = chrono::Utc::now().to_rfc3339();
+
+        let mut md = String::new();
+        md.push_str("---\n");
+        md.push_str(&format!("instrument: \"{}\"\n", key));
+        md.push_str(&format!("symbol: \"{}\"\n", instrument_id.symbol));
+        md.push_str(&format!("venue: \"{}\"\n", instrument_id.venue));
+        md.push_str(&format!("generated_at: \"{}\"\n", now_iso));
+        md.push_str("tags: [market-plus, quant-research]\n");
+        md.push_str("---\n\n");
+        md.push_str(&format!("# Research Memo — {} ({})\n\n", instrument_id.symbol, key));
+
+        if let Some(b) = latest {
+            let close = b.close.to_f64().unwrap_or(0.0);
+            md.push_str(&format!(
+                "- **Last Close:** {:.2} {} (Provider: `{}` · Close TS: `{}`)\n",
+                close, instrument_id.quote_currency, b.provider_id, b.close_ts
+            ));
+        } else {
+            md.push_str("- **Last Close:** Unavailable (no cached D1 bars)\n");
+        }
+
+        if let Some(top_fc) = ledger.first() {
+            let f = &top_fc.forecast;
+            md.push_str(&format!(
+                "- **Latest {}D Forecast (`{}`):** q10={:.2}, q50={:.2}, q90={:.2} · Status: {}\n",
+                f.horizon_days, f.model_name, f.q10_price, f.q50_price, f.q90_price, f.status_label
+            ));
+        }
+
+        if let Some(c) = consensus {
+            md.push_str("\n## AI Consensus Synthesis\n\n");
+            md.push_str(&format!(
+                "- **Model:** `{}` (Offline fallback: `{}`)\n",
+                c.model_used, c.offline_fallback
+            ));
+            md.push_str(&format!("- **Citations:** {}\n\n", c.cited_fact_ids.join(", ")));
+            md.push_str(&format!("{}\n\n", c.synthesis));
+            for role in &c.roles {
+                md.push_str(&format!(
+                    "### {} ({})\n{}\n- Fact IDs: {}\n\n",
+                    role.role,
+                    role.status,
+                    role.summary,
+                    role.cited_fact_ids.join(", ")
+                ));
+            }
+        }
+
+        md.push_str("\n---\n*Research analysis only. Not OJK-licensed financial advice or live order routing.*\n");
+        Ok(md)
     }
 
     pub fn save_workspace_layout(&self, layout: &WorkspaceLayoutRecord) -> Result<(), MarketError> {

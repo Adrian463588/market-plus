@@ -9,8 +9,8 @@ use market_plus_application::{
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
-    idx_calendar::IdxMarketStatus, AssetClass, Bar, Drawing, GroundedExplanation, Instrument,
-    InstrumentId, Interval, LiveQuote, MarketError, ProviderStatus, Signal,
+    idx_calendar::IdxMarketStatus, AssetClass, Bar, Drawing, EvidenceItem, GroundedExplanation,
+    Instrument, InstrumentId, Interval, LiveQuote, MarketError, ProviderStatus, Signal,
 };
 use market_plus_flow::{BrokerFlowSummary, CryptoMicrostructureAnalysis};
 use market_plus_fundamentals::{DcfInputs, DcfValuation};
@@ -842,6 +842,34 @@ fn compare_instruments(
     engine.compare_instruments(&ids).map_err(Into::into)
 }
 
+#[tauri::command]
+fn search_research_corpus(
+    engine: State<'_, MarketPlusEngine>,
+    query: String,
+    instrument_key: Option<String>,
+    limit: Option<usize>,
+) -> CmdResult<Vec<EvidenceItem>> {
+    let iid = match instrument_key {
+        Some(k) if !k.trim().is_empty() => Some(InstrumentId::parse_canonical(&k)?),
+        _ => None,
+    };
+    engine
+        .search_research_corpus(&query, iid.as_ref(), limit.unwrap_or(10))
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn export_research_memo_markdown(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    consensus: Option<AnalystConsensusReport>,
+) -> CmdResult<String> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine
+        .export_research_memo_markdown(&iid, consensus.as_ref())
+        .map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -924,6 +952,8 @@ pub fn run() {
             save_workspace_layout,
             list_workspace_layouts,
             compare_instruments,
+            search_research_corpus,
+            export_research_memo_markdown,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Market Plus desktop application");

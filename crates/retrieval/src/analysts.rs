@@ -9,6 +9,54 @@ use std::collections::HashSet;
 
 pub const AI_ANALYST_DISCLAIMER: &str = "AI analyst output is explanatory research only, restating deterministic facts from local data. It is not OJK-licensed investment advice.";
 
+/// Strictly read-only allowlist of tools permitted for local AI research agents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadOnlyAnalystTool {
+    SearchCorpus,
+    ReadFilings,
+    ReadCachedQuotes,
+    ComputeMetrics,
+    ReadBacktestReport,
+    ReadForecastReport,
+}
+
+impl ReadOnlyAnalystTool {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::SearchCorpus => "search_corpus",
+            Self::ReadFilings => "read_filings",
+            Self::ReadCachedQuotes => "read_cached_quotes",
+            Self::ComputeMetrics => "compute_metrics",
+            Self::ReadBacktestReport => "read_backtest_report",
+            Self::ReadForecastReport => "read_forecast_report",
+        }
+    }
+}
+
+pub const ALLOWED_READ_ONLY_TOOLS: &[&str] = &[
+    "search_corpus",
+    "read_filings",
+    "read_cached_quotes",
+    "compute_metrics",
+    "read_backtest_report",
+    "read_forecast_report",
+];
+
+pub fn validate_analyst_tool(name: &str) -> Result<ReadOnlyAnalystTool, MarketError> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "search_corpus" => Ok(ReadOnlyAnalystTool::SearchCorpus),
+        "read_filings" => Ok(ReadOnlyAnalystTool::ReadFilings),
+        "read_cached_quotes" => Ok(ReadOnlyAnalystTool::ReadCachedQuotes),
+        "compute_metrics" => Ok(ReadOnlyAnalystTool::ComputeMetrics),
+        "read_backtest_report" => Ok(ReadOnlyAnalystTool::ReadBacktestReport),
+        "read_forecast_report" => Ok(ReadOnlyAnalystTool::ReadForecastReport),
+        other => Err(MarketError::Unauthorized(format!(
+            "Denied disallowed or mutating AI analyst tool '{other}'. Only read-only research tools are permitted."
+        ))),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FactItem {
     pub id: String,

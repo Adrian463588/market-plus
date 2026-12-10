@@ -593,6 +593,10 @@ export const api = {
   listWorkspaceLayouts: () => call<WorkspaceLayoutRecord[]>('list_workspace_layouts'),
   compareInstruments: (instrumentKeys: string[]) =>
     call<CompareReport>('compare_instruments', { instrumentKeys }),
+  searchResearchCorpus: (query: string, instrumentKey?: string, limit = 10) =>
+    call<EvidenceItem[]>('search_research_corpus', { query, instrumentKey, limit }),
+  exportResearchMemoMarkdown: (instrumentKey: string, consensus?: AnalystConsensusReport | null) =>
+    call<string>('export_research_memo_markdown', { instrumentKey, consensus }),
 };
 
 export interface LiveKlinePush {
@@ -814,6 +818,42 @@ export interface QuantMetrics {
   annual_trading_days: number;
 }
 
+export interface ExperimentManifest {
+  manifest_id: string;
+  strategy_id: string;
+  strategy_version: string;
+  config_hash: string;
+  data_hash: string;
+  calendar_id: string;
+  engine_version: string;
+  seed: number;
+  fee_bps: number;
+  slippage_bps: number;
+  spread_bps: number;
+  sample_bars: number;
+  universe: string;
+}
+
+export interface CostBreakdown {
+  gross_pnl: number;
+  total_fees: number;
+  total_slippage: number;
+  total_spread_cost: number;
+  net_pnl: number;
+  expectancy: number;
+  ledger_reconciled: boolean;
+  ledger_diff: number;
+}
+
+export interface EvidenceItem {
+  id: string;
+  source: string;
+  available_ts: number;
+  title: string;
+  excerpt: string;
+  score: number;
+}
+
 export interface QuantBacktestReport {
   simulated: boolean;
   strategy_id: string;
@@ -826,6 +866,8 @@ export interface QuantBacktestReport {
   metrics: QuantMetrics;
   rejected_reasons: string[];
   disclaimer: string;
+  manifest?: ExperimentManifest | null;
+  cost_breakdown?: CostBreakdown | null;
 }
 
 export interface SweepTrialPoint {
@@ -875,6 +917,12 @@ export interface ForecastReport {
   ci90_improvement_high: number;
   pit_bins: number[];
   disclaimer: string;
+  calendar_id?: string;
+  mae?: number;
+  rmse?: number;
+  directional_accuracy?: number;
+  sample_count?: number;
+  regime_label?: string;
 }
 
 export interface ForecastLedgerEntry {

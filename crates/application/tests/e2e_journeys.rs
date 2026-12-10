@@ -270,6 +270,23 @@ async fn e2e_idx_research_signal_event_study_and_grounded_report() {
     assert!(md.contains(&sig.strategy_version));
     assert!(md.contains("IDX:BBCA:equity:IDR"));
     assert!(md.contains("Analysis Only"));
+
+    // FTS5 research corpus search + Obsidian Markdown memo + AI consensus audit trail
+    let consensus = engine
+        .run_multi_role_ai_analysts(&bbca, None)
+        .await
+        .unwrap();
+    assert!(!consensus.roles.is_empty());
+    let memo_md = engine
+        .export_research_memo_markdown(&bbca, Some(&consensus))
+        .unwrap();
+    assert!(memo_md.contains("tags: [market-plus, quant-research]"));
+    assert!(memo_md.contains(&consensus.synthesis));
+
+    let hits = engine
+        .search_research_corpus("NIM", Some(&bbca), 5)
+        .unwrap();
+    assert!(!hits.is_empty());
 }
 
 #[test]
