@@ -12,6 +12,7 @@ members = [
     "crates/backtest",
     "crates/risk",
     "crates/ml",
+    "crates/forecast",
     "crates/retrieval",
     "crates/application",
     "crates/ffi",

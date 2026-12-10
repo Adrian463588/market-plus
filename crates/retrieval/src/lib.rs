@@ -5,10 +5,12 @@
 use market_plus_domain::{
     EvidenceItem, GroundedExplanation, MarketError, NewsDocument, SentimentRecord, Signal,
 };
-use reqwest::Client;
+use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::time::Duration;
+
+pub mod analysts;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OllamaHealth {
@@ -35,15 +37,31 @@ impl Default for OllamaClient {
 impl OllamaClient {
     pub fn new(endpoint: impl Into<String>, model_tag: impl Into<String>) -> Self {
         let ep = endpoint.into().trim_end_matches('/').to_string();
-        // Enforce loopback-only unless explicitly configured otherwise for local research
         Self {
             client: Client::builder()
+                .no_proxy()
                 .timeout(Duration::from_secs(60))
                 .build()
                 .unwrap_or_else(|_| Client::new()),
             endpoint: ep,
             model_tag: model_tag.into(),
         }
+    }
+
+    pub fn is_loopback_endpoint(&self) -> bool {
+        let Ok(url) = Url::parse(&self.endpoint) else {
+            return false;
+        };
+        let host = url
+            .host_str()
+            .unwrap_or("")
+            .trim_matches(['[', ']'])
+            .to_ascii_lowercase();
+        host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    pub fn with_model(&self, model_tag: impl Into<String>) -> Self {
+        Self::new(self.endpoint.clone(), model_tag)
     }
 
     pub fn model_tag(&self) -> &str {
@@ -59,11 +77,29 @@ impl OllamaClient {
         struct TagsResp {
             models: Vec<ModelItem>,
         }
+        if !self.is_loopback_endpoint() {
+            return OllamaHealth {
+                reachable: false,
+                endpoint: self.endpoint.clone(),
+                configured_model: self.model_tag.clone(),
+                available_models: Vec::new(),
+                model_ready: false,
+                guidance: format!(
+                    "Blocked remote AI host '{}': loopback Ollama only.",
+                    self.endpoint
+                ),
+            };
+        }
         let url = format!("{}/api/tags", self.endpoint);
         match self.client.get(&url).send().await {
             Ok(resp) if resp.status().is_success() => {
                 if let Ok(parsed) = resp.json::<TagsResp>().await {
-                    let names: Vec<String> = parsed.models.into_iter().map(|m| m.name).collect();
+                    let names: Vec<String> = parsed
+                        .models
+                        .into_iter()
+                        .map(|m| m.name)
+                        .filter(|n| !n.contains(":cloud"))
+                        .collect();
                     let ready = names.iter().any(|n| n == &self.model_tag);
                     let guidance = if ready {
                         format!("Ollama ready with local model '{}'.", self.model_tag)
