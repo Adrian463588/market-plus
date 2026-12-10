@@ -483,10 +483,7 @@ pub fn run_quant_backtest(
     } else {
         closed_pnls.iter().sum::<f64>() / closed_pnls.len() as f64
     };
-    let final_close = bars
-        .last()
-        .and_then(|b| b.close.to_f64())
-        .unwrap_or(0.0);
+    let final_close = bars.last().and_then(|b| b.close.to_f64()).unwrap_or(0.0);
     let realized_net_pnl: f64 = closed_pnls.iter().sum();
     let open_unrealized_net = if pos_qty > 0.0 {
         pos_qty * final_close - entry_cost

@@ -329,9 +329,14 @@ impl MarketPlusEngine {
         consensus: Option<&AnalystConsensusReport>,
     ) -> Result<String, MarketError> {
         let key = instrument_id.canonical_key();
-        let bars = self.store.query_bars(instrument_id, Interval::D1, None, 200)?;
+        let bars = self
+            .store
+            .query_bars(instrument_id, Interval::D1, None, 200)?;
         let latest = bars.last();
-        let ledger = self.store.list_forecast_ledger(Some(&key), 5).unwrap_or_default();
+        let ledger = self
+            .store
+            .list_forecast_ledger(Some(&key), 5)
+            .unwrap_or_default();
         let now_iso = chrono::Utc::now().to_rfc3339();
 
         let mut md = String::new();
@@ -342,7 +347,10 @@ impl MarketPlusEngine {
         md.push_str(&format!("generated_at: \"{}\"\n", now_iso));
         md.push_str("tags: [market-plus, quant-research]\n");
         md.push_str("---\n\n");
-        md.push_str(&format!("# Research Memo — {} ({})\n\n", instrument_id.symbol, key));
+        md.push_str(&format!(
+            "# Research Memo — {} ({})\n\n",
+            instrument_id.symbol, key
+        ));
 
         if let Some(b) = latest {
             let close = b.close.to_f64().unwrap_or(0.0);
@@ -368,7 +376,10 @@ impl MarketPlusEngine {
                 "- **Model:** `{}` (Offline fallback: `{}`)\n",
                 c.model_used, c.offline_fallback
             ));
-            md.push_str(&format!("- **Citations:** {}\n\n", c.cited_fact_ids.join(", ")));
+            md.push_str(&format!(
+                "- **Citations:** {}\n\n",
+                c.cited_fact_ids.join(", ")
+            ));
             md.push_str(&format!("{}\n\n", c.synthesis));
             for role in &c.roles {
                 md.push_str(&format!(

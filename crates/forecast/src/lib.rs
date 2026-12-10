@@ -73,7 +73,9 @@ mod tests {
         assert!(rep.mae >= 0.0 && rep.rmse >= rep.mae);
 
         let entry = to_ledger_entry(&rep, 1_796_500_000_000);
-        assert!(score_matured_entry_checked(&entry, entry.q50_price, entry.maturity_ts - 1).is_err());
+        assert!(
+            score_matured_entry_checked(&entry, entry.q50_price, entry.maturity_ts - 1).is_err()
+        );
         let eval = score_matured_entry_checked(&entry, entry.q50_price, entry.maturity_ts).unwrap();
         assert!(eval.in_80_band);
         assert!(eval.pinball_q50 >= 0.0);

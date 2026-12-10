@@ -226,8 +226,10 @@ fn experiment_manifest_ledger_conservation_and_cost_sensitivity() {
     let mut spec = builtin_strategy("sma-cross").unwrap();
     spec.fast_period = 5;
     spec.slow_period = 15;
-    let mut cfg = QuantBacktestConfig::default();
-    cfg.spread_bps = 10.0;
+    let cfg = QuantBacktestConfig {
+        spread_bps: 10.0,
+        ..Default::default()
+    };
 
     let r1 = run_quant_backtest(&spec, &bars, None, &cfg).unwrap();
     let r2 = run_quant_backtest(&spec, &bars, None, &cfg).unwrap();
