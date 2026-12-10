@@ -3,6 +3,7 @@
 //! and Deflated Sharpe Ratio warnings.
 
 use crate::{BacktestTrade, EquityPoint};
+use market_plus_domain::idx_calendar::add_market_sessions;
 use market_plus_domain::market_rules::{
     is_ara_arb_locked, round_to_lot, round_to_tick, rules_for_instrument,
 };
@@ -26,6 +27,8 @@ pub struct QuantBacktestConfig {
     pub reject_zero_volume: bool,
     pub risk_free_annual: f64,
     pub seed: u64,
+    #[serde(default)]
+    pub spread_bps: f64,
 }
 
 impl Default for QuantBacktestConfig {
@@ -41,8 +44,49 @@ impl Default for QuantBacktestConfig {
             reject_zero_volume: true,
             risk_free_annual: 0.04,
             seed: 42,
+            spread_bps: 0.0,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CostBreakdown {
+    pub gross_pnl: f64,
+    pub total_fees: f64,
+    pub total_slippage: f64,
+    pub total_spread_cost: f64,
+    pub net_pnl: f64,
+    pub expectancy: f64,
+    pub ledger_reconciled: bool,
+    pub ledger_diff: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExperimentManifest {
+    pub manifest_id: String,
+    pub strategy_id: String,
+    pub strategy_version: String,
+    pub config_hash: String,
+    pub data_hash: String,
+    pub calendar_id: String,
+    pub engine_version: String,
+    pub seed: u64,
+    pub fee_bps: f64,
+    pub slippage_bps: f64,
+    pub spread_bps: f64,
+    pub sample_bars: usize,
+    pub universe: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CostSensitivityPoint {
+    pub multiplier: f64,
+    pub fee_bps: f64,
+    pub slippage_bps: f64,
+    pub spread_bps: f64,
+    pub net_pnl: f64,
+    pub total_return_pct: f64,
+    pub sharpe: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -83,6 +127,10 @@ pub struct QuantBacktestReport {
     pub trades: Vec<BacktestTrade>,
     pub rejected_reasons: Vec<String>,
     pub disclaimer: String,
+    #[serde(default)]
+    pub manifest: Option<ExperimentManifest>,
+    #[serde(default)]
+    pub cost_breakdown: Option<CostBreakdown>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -160,6 +208,9 @@ pub fn run_quant_backtest(
     let mut max_dd_len = 0usize;
     let mut exposed_bars = 0usize;
     let mut traded_notional = 0.0f64;
+    let mut total_fees = 0.0f64;
+    let mut total_slippage = 0.0f64;
+    let mut total_spread_cost = 0.0f64;
     let mut daily_rets = Vec::new();
     let mut prev_eq = cfg.initial_capital;
 
@@ -202,8 +253,10 @@ pub fn run_quant_backtest(
                     ));
                 } else if want_buy && raw_open > 0.0 {
                     let slip_bps = cfg.override_slippage_bps.unwrap_or(rules.half_spread_bps);
+                    let half_spread_bps = cfg.spread_bps.max(0.0) * 0.5;
+                    let total_impact_bps = slip_bps + half_spread_bps;
                     let fee_bps = cfg.override_fee_bps.unwrap_or(rules.buy_fee_bps);
-                    let px_slip = raw_open * (1.0 + slip_bps / 10_000.0);
+                    let px_slip = raw_open * (1.0 + total_impact_bps / 10_000.0);
                     let exec_px = if cfg.enforce_market_rules {
                         round_to_tick(id, px_slip)
                     } else {
@@ -224,6 +277,13 @@ pub fn run_quant_backtest(
                             pos_qty = qty;
                             entry_cost = notional + fees;
                             traded_notional += notional;
+                            total_fees += fees;
+                            let impact_cost = (qty * (exec_px - raw_open)).max(0.0);
+                            if total_impact_bps > 0.0 {
+                                total_slippage += impact_cost * (slip_bps / total_impact_bps);
+                                total_spread_cost +=
+                                    impact_cost * (half_spread_bps / total_impact_bps);
+                            }
                             trades.push(BacktestTrade {
                                 side: OrderSide::Buy,
                                 bar_index: i,
@@ -237,8 +297,10 @@ pub fn run_quant_backtest(
                     }
                 } else if want_sell && raw_open > 0.0 {
                     let slip_bps = cfg.override_slippage_bps.unwrap_or(rules.half_spread_bps);
+                    let half_spread_bps = cfg.spread_bps.max(0.0) * 0.5;
+                    let total_impact_bps = slip_bps + half_spread_bps;
                     let fee_bps = cfg.override_fee_bps.unwrap_or(rules.sell_fee_bps);
-                    let px_slip = raw_open * (1.0 - slip_bps / 10_000.0);
+                    let px_slip = raw_open * (1.0 - total_impact_bps / 10_000.0);
                     let exec_px = if cfg.enforce_market_rules {
                         round_to_tick(id, px_slip)
                     } else {
@@ -259,6 +321,12 @@ pub fn run_quant_backtest(
                         pending_settlements.push_back((i + settle_days, proceeds));
                     }
                     traded_notional += notional;
+                    total_fees += fees;
+                    let impact_cost = (pos_qty * (raw_open - exec_px)).max(0.0);
+                    if total_impact_bps > 0.0 {
+                        total_slippage += impact_cost * (slip_bps / total_impact_bps);
+                        total_spread_cost += impact_cost * (half_spread_bps / total_impact_bps);
+                    }
                     trades.push(BacktestTrade {
                         side: OrderSide::Sell,
                         bar_index: i,
@@ -406,6 +474,32 @@ pub fn run_quant_backtest(
     });
     let config_hash = sha256_hex(cfg_json.to_string().as_bytes());
     let data_hash = compute_data_hash(bars);
+    let (_, calendar_id) = add_market_sessions(id.asset_class, &id.venue, 0, 1);
+
+    let net_pnl = final_eq - cfg.initial_capital;
+    let gross_pnl = net_pnl + total_fees + total_slippage + total_spread_cost;
+    let expectancy = if closed_pnls.is_empty() {
+        0.0
+    } else {
+        closed_pnls.iter().sum::<f64>() / closed_pnls.len() as f64
+    };
+    let final_close = bars
+        .last()
+        .and_then(|b| b.close.to_f64())
+        .unwrap_or(0.0);
+    let realized_net_pnl: f64 = closed_pnls.iter().sum();
+    let open_unrealized_net = if pos_qty > 0.0 {
+        pos_qty * final_close - entry_cost
+    } else {
+        0.0
+    };
+    let ledger_diff = (net_pnl - (realized_net_pnl + open_unrealized_net)).abs();
+    let ledger_reconciled = ledger_diff <= 1e-2;
+    let manifest_id = sha256_hex(format!("{config_hash}:{data_hash}:{}", cfg.seed).as_bytes());
+    let used_fee_bps = cfg
+        .override_fee_bps
+        .unwrap_or((rules.buy_fee_bps + rules.sell_fee_bps) * 0.5);
+    let used_slip_bps = cfg.override_slippage_bps.unwrap_or(rules.half_spread_bps);
 
     Ok(QuantBacktestReport {
         simulated: true,
@@ -413,8 +507,8 @@ pub fn run_quant_backtest(
         strategy_name: spec.name.clone(),
         instrument_key: id.canonical_key(),
         profile_id: rules.profile_id,
-        config_hash,
-        data_hash,
+        config_hash: config_hash.clone(),
+        data_hash: data_hash.clone(),
         engine_version: ENGINE_VERSION.into(),
         metrics: QuantMetrics {
             total_return_pct,
@@ -441,7 +535,74 @@ pub fn run_quant_backtest(
         trades,
         rejected_reasons,
         disclaimer: "Historical backtest only (simulated). Past performance does not indicate future returns and is not OJK-licensed financial advice.".into(),
+        manifest: Some(ExperimentManifest {
+            manifest_id,
+            strategy_id: spec.id.clone(),
+            strategy_version: spec.version.clone(),
+            config_hash,
+            data_hash,
+            calendar_id: calendar_id.into(),
+            engine_version: ENGINE_VERSION.into(),
+            seed: cfg.seed,
+            fee_bps: used_fee_bps,
+            slippage_bps: used_slip_bps,
+            spread_bps: cfg.spread_bps.max(0.0),
+            sample_bars: bars.len(),
+            universe: id.canonical_key(),
+        }),
+        cost_breakdown: Some(CostBreakdown {
+            gross_pnl,
+            total_fees,
+            total_slippage,
+            total_spread_cost,
+            net_pnl,
+            expectancy,
+            ledger_reconciled,
+            ledger_diff,
+        }),
     })
+}
+
+/// Evaluates cost sensitivity at `[0.5x, 1.0x, 2.0x]` fee, slippage, and spread multipliers.
+pub fn run_cost_sensitivity(
+    spec: &DeclarativeStrategy,
+    bars: &[Bar],
+    benchmark_bars: Option<&[Bar]>,
+    cfg: &QuantBacktestConfig,
+) -> Result<Vec<CostSensitivityPoint>, MarketError> {
+    if bars.is_empty() {
+        return Err(MarketError::InvalidInput("Empty bars".into()));
+    }
+    let rules = rules_for_instrument(&bars[0].instrument_id);
+    let base_fee = cfg
+        .override_fee_bps
+        .unwrap_or((rules.buy_fee_bps + rules.sell_fee_bps) * 0.5);
+    let base_slip = cfg.override_slippage_bps.unwrap_or(rules.half_spread_bps);
+    let base_spread = cfg.spread_bps.max(0.0);
+
+    let mut out = Vec::new();
+    for mult in [0.5, 1.0, 2.0] {
+        let mut sc = cfg.clone();
+        sc.override_fee_bps = Some(base_fee * mult);
+        sc.override_slippage_bps = Some(base_slip * mult);
+        sc.spread_bps = base_spread * mult;
+        let rep = run_quant_backtest(spec, bars, benchmark_bars, &sc)?;
+        let net_pnl = rep
+            .cost_breakdown
+            .as_ref()
+            .map(|c| c.net_pnl)
+            .unwrap_or(0.0);
+        out.push(CostSensitivityPoint {
+            multiplier: mult,
+            fee_bps: base_fee * mult,
+            slippage_bps: base_slip * mult,
+            spread_bps: base_spread * mult,
+            net_pnl,
+            total_return_pct: rep.metrics.total_return_pct,
+            sharpe: rep.metrics.sharpe,
+        });
+    }
+    Ok(out)
 }
 
 fn benchmark_stats(strat_rets: &[f64], bench_rets: &[f64], ann: f64) -> (f64, f64, f64) {

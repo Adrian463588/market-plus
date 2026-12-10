@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 
 pub mod quant;
 pub use quant::{
-    run_parameter_sweep, run_quant_backtest, QuantBacktestConfig, QuantBacktestReport,
+    run_cost_sensitivity, run_parameter_sweep, run_quant_backtest, CostBreakdown,
+    CostSensitivityPoint, ExperimentManifest, QuantBacktestConfig, QuantBacktestReport,
     QuantMetrics, SweepReport, SweepTrialPoint,
 };
 

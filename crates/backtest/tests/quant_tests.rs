@@ -1,4 +1,6 @@
-use market_plus_backtest::{run_parameter_sweep, run_quant_backtest, QuantBacktestConfig};
+use market_plus_backtest::{
+    run_cost_sensitivity, run_parameter_sweep, run_quant_backtest, QuantBacktestConfig,
+};
 use market_plus_domain::{AssetClass, Bar, InstrumentId, Interval, VolumeKind};
 use market_plus_strategy::builtin_strategy;
 use proptest::prelude::*;
@@ -76,6 +78,7 @@ fn parity_with_python_reference_within_tenth_percent() {
         reject_zero_volume: true,
         risk_free_annual: 0.0,
         seed: 42,
+        spread_bps: 0.0,
     };
 
     let mut sma = builtin_strategy("sma-cross").unwrap();
@@ -193,6 +196,58 @@ fn idx_ara_arb_zero_volume_and_sweep_deflated_sharpe() {
     assert_eq!(sweep.trial_count, 4);
     assert!(sweep.deflated_sharpe <= sweep.best_sharpe);
     assert!(sweep.deflated_sharpe_warning.contains("Deflated Sharpe"));
+}
+
+#[test]
+fn experiment_manifest_ledger_conservation_and_cost_sensitivity() {
+    let id = InstrumentId::new("IDX", "BMRI", AssetClass::Equity, "IDR").unwrap();
+    let bars: Vec<Bar> = (0..100)
+        .map(|i| {
+            let p = 6_000.0 + (i as f64 * 0.28).sin() * 500.0 + i as f64 * 12.0;
+            let d = Decimal::from_f64_retain((p / 25.0).round() * 25.0).unwrap();
+            Bar {
+                instrument_id: id.clone(),
+                interval: Interval::D1,
+                open_ts: 1_700_000_000_000 + i as i64 * 86_400_000,
+                close_ts: 1_700_000_000_000 + (i as i64 + 1) * 86_400_000 - 1,
+                open: d,
+                high: d + Decimal::from(25),
+                low: d - Decimal::from(25),
+                close: d,
+                volume: Decimal::from(200_000),
+                volume_kind: VolumeKind::ExchangeVolume,
+                provider_id: "yahoo_public".into(),
+                revision: 1,
+                is_final: true,
+                received_ts: 1_700_000_000_000 + (i as i64 + 1) * 86_400_000,
+            }
+        })
+        .collect();
+    let mut spec = builtin_strategy("sma-cross").unwrap();
+    spec.fast_period = 5;
+    spec.slow_period = 15;
+    let mut cfg = QuantBacktestConfig::default();
+    cfg.spread_bps = 10.0;
+
+    let r1 = run_quant_backtest(&spec, &bars, None, &cfg).unwrap();
+    let r2 = run_quant_backtest(&spec, &bars, None, &cfg).unwrap();
+    let m1 = r1.manifest.as_ref().unwrap();
+    let m2 = r2.manifest.as_ref().unwrap();
+    assert_eq!(m1.manifest_id, m2.manifest_id);
+    assert_eq!(m1.calendar_id, "IDX_BEI_WIB_2026_V1");
+    assert_eq!(r1.trades.len(), r2.trades.len());
+
+    let cb = r1.cost_breakdown.as_ref().unwrap();
+    assert!(cb.ledger_reconciled, "ledger diff {}", cb.ledger_diff);
+    assert!(cb.total_fees > 0.0);
+    assert!(cb.total_spread_cost >= 0.0);
+
+    let sens = run_cost_sensitivity(&spec, &bars, None, &cfg).unwrap();
+    assert_eq!(sens.len(), 3);
+    assert!(sens[2].net_pnl <= sens[0].net_pnl + 1e-6);
+
+    // Reject unknown strategy kind
+    assert!(builtin_strategy("unknown-magic-strategy").is_err());
 }
 
 proptest! {
