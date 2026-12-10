@@ -44,6 +44,29 @@ export function BacktestPanel({
   const [sweepReport, setSweepReport] = useState<SweepReport | null>(null);
   const [quantBusy, setQuantBusy] = useState(false);
   const [quantErr, setQuantErr] = useState<string | null>(null);
+  const [manifestNotice, setManifestNotice] = useState<string | null>(null);
+
+  const copyManifest = async () => {
+    if (!quantReport) return;
+    const payload = JSON.stringify(
+      quantReport.manifest ?? {
+        strategy_id: quantReport.strategy_id,
+        config_hash: quantReport.config_hash,
+        data_hash: quantReport.data_hash,
+        engine_version: quantReport.engine_version,
+      },
+      null,
+      2,
+    );
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(payload);
+      }
+      setManifestNotice(`Copied manifest (${quantReport.config_hash.slice(0, 12)}).`);
+    } catch {
+      setManifestNotice('Clipboard unavailable; manifest JSON generated in view.');
+    }
+  };
 
   const runQuantPreset = async () => {
     setQuantBusy(true);
@@ -224,21 +247,64 @@ export function BacktestPanel({
               <option value="donchian-breakout">Donchian Breakout (20/10)</option>
               <option value="buy-and-hold">Buy &amp; Hold Benchmark</option>
             </select>
-            <button type="button" className="mp-btn" disabled={quantBusy} onClick={runQuantPreset}>
+            <button type="button" className="mp-btn" disabled={quantBusy} aria-busy={quantBusy} onClick={runQuantPreset}>
               {quantBusy ? 'Running…' : 'Run Preset'}
             </button>
-            <button type="button" className="mp-btn" disabled={quantBusy} onClick={runSweep}>
+            <button type="button" className="mp-btn" disabled={quantBusy} aria-busy={quantBusy} onClick={runSweep}>
               Run Parameter Sweep
             </button>
           </div>
         </div>
         {quantErr && <div className="mp-banner mp-banner-warn">{quantErr}</div>}
         {quantReport && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
-            <div className="mp-muted">
-              Profile: <strong>{quantReport.profile_id}</strong> · Config SHA: <code>{quantReport.config_hash.slice(0, 12)}</code> ·
-              Data SHA: <code>{quantReport.data_hash.slice(0, 12)}</code> · Engine {quantReport.engine_version}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div className="mp-muted">
+                Profile: <strong>{quantReport.profile_id}</strong> · Config SHA: <code>{quantReport.config_hash.slice(0, 12)}</code> ·
+                Data SHA: <code>{quantReport.data_hash.slice(0, 12)}</code> · Engine {quantReport.engine_version}
+                {quantReport.manifest && (
+                  <>
+                    {' '}
+                    · Calendar: <code>{quantReport.manifest.calendar_id}</code> · Seed: {quantReport.manifest.seed}
+                  </>
+                )}
+              </div>
+              <button type="button" className="mp-btn" onClick={copyManifest}>
+                Copy Manifest JSON
+              </button>
             </div>
+            {manifestNotice && (
+              <div className="mp-muted" role="status" aria-live="polite">
+                {manifestNotice}
+              </div>
+            )}
+            {quantReport.cost_breakdown && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  padding: '8px 10px',
+                  borderRadius: 'var(--mp-radius-sm)',
+                  background: 'var(--mp-surface-alt)',
+                  border: '1px solid var(--mp-border)',
+                }}
+              >
+                <span className={quantReport.cost_breakdown.ledger_reconciled ? 'mp-badge mp-badge-up' : 'mp-badge mp-badge-amber'}>
+                  {quantReport.cost_breakdown.ledger_reconciled ? '✓ Ledger Reconciled' : '⚠ Ledger Diff'}
+                </span>
+                <span>Gross: {quantReport.cost_breakdown.gross_pnl.toFixed(0)}</span>
+                <span>Fees: -{quantReport.cost_breakdown.total_fees.toFixed(0)}</span>
+                <span>Slippage: -{quantReport.cost_breakdown.total_slippage.toFixed(0)}</span>
+                <span>Spread: -{quantReport.cost_breakdown.total_spread_cost.toFixed(0)}</span>
+                <strong>
+                  Net: {quantReport.cost_breakdown.net_pnl >= 0 ? '+' : ''}
+                  {quantReport.cost_breakdown.net_pnl.toFixed(0)}
+                </strong>
+                <span>Expectancy: {quantReport.cost_breakdown.expectancy.toFixed(0)}/trade</span>
+              </div>
+            )}
             <table className="mp-table">
               <thead>
                 <tr>

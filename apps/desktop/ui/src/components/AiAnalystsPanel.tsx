@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AnalystConsensusReport, api, OllamaHealth } from '../ipc';
+import { AnalystConsensusReport, api, EvidenceItem, OllamaHealth } from '../ipc';
 import { DisclaimerNote } from './DisclaimerNote';
 
 interface AiAnalystsPanelProps {
@@ -18,6 +18,11 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
   const [consensus, setConsensus] = useState<AnalystConsensusReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [corpusQuery, setCorpusQuery] = useState('');
+  const [corpusHits, setCorpusHits] = useState<EvidenceItem[] | null>(null);
+  const [corpusBusy, setCorpusBusy] = useState(false);
+  const [corpusErr, setCorpusErr] = useState<string | null>(null);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const runAnalysts = async () => {
     setBusy(true);
@@ -29,6 +34,43 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const searchCorpus = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = corpusQuery.trim();
+    if (!q) return;
+    setCorpusBusy(true);
+    setCorpusErr(null);
+    try {
+      const rows = await api.searchResearchCorpus(q, instrumentKey, 8);
+      setCorpusHits(rows);
+    } catch (ex) {
+      setCorpusErr(ex instanceof Error ? ex.message : String(ex));
+    } finally {
+      setCorpusBusy(false);
+    }
+  };
+
+  const exportObsidianMemo = async () => {
+    setExportStatus(null);
+    try {
+      const md = await api.exportResearchMemoMarkdown(instrumentKey, consensus);
+      if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        const href = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = href;
+        link.download = `${symbol}-research-memo.md`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(href);
+      }
+      setExportStatus(`Exported ${symbol}-research-memo.md (${md.length} chars).`);
+    } catch (ex) {
+      setExportStatus(ex instanceof Error ? ex.message : String(ex));
     }
   };
 
@@ -64,11 +106,20 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
               </option>
             ))}
           </select>
-          <button type="button" className="mp-btn mp-btn-primary" disabled={busy} onClick={runAnalysts}>
+          <button type="button" className="mp-btn mp-btn-primary" disabled={busy} aria-busy={busy} onClick={runAnalysts}>
             {busy ? 'Analyzing…' : 'Run Multi-Role Analysts'}
+          </button>
+          <button type="button" className="mp-btn" onClick={exportObsidianMemo}>
+            Export Obsidian Memo (.md)
           </button>
         </div>
       </div>
+
+      {exportStatus && (
+        <div className="mp-muted" role="status" aria-live="polite" style={{ fontSize: '12px' }}>
+          {exportStatus}
+        </div>
+      )}
 
       {err && <div className="mp-banner mp-banner-warn">{err}</div>}
 
@@ -121,6 +172,46 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
           </div>
         </>
       )}
+
+      <div style={{ borderTop: '1px solid var(--mp-border)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <form onSubmit={searchCorpus} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <label htmlFor="mp-corpus-search" className="mp-sr-only">
+            Search local research corpus (FTS5)
+          </label>
+          <input
+            id="mp-corpus-search"
+            type="search"
+            value={corpusQuery}
+            onChange={(e) => setCorpusQuery(e.target.value)}
+            placeholder={`Search local FTS5 filings & evidence for ${symbol}…`}
+            style={{
+              flex: '1 1 240px',
+              minHeight: '36px',
+              padding: '6px 10px',
+              borderRadius: 'var(--mp-radius-sm)',
+              border: '1px solid var(--mp-border-strong)',
+              background: 'var(--mp-surface)',
+              color: 'var(--mp-ink)',
+            }}
+          />
+          <button type="submit" className="mp-btn" disabled={corpusBusy} aria-busy={corpusBusy}>
+            {corpusBusy ? 'Searching…' : 'Search Corpus'}
+          </button>
+        </form>
+        {corpusErr && <div className="mp-banner mp-banner-warn">{corpusErr}</div>}
+        {corpusHits !== null && corpusHits.length === 0 && (
+          <div className="mp-empty">No indexed FTS5 evidence matches this query for {symbol}.</div>
+        )}
+        {corpusHits && corpusHits.length > 0 && (
+          <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {corpusHits.map((h) => (
+              <li key={h.id}>
+                <strong>{h.title}</strong> · <span className="mp-muted">{h.source}</span> · {h.excerpt}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <DisclaimerNote context="ai" compact />
     </div>

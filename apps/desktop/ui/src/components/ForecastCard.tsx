@@ -40,6 +40,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
           <button
             type="button"
             className={horizonDays === 7 ? 'mp-btn mp-btn-primary' : 'mp-btn'}
+            aria-pressed={horizonDays === 7}
             onClick={() => onHorizonChange(7)}
           >
             7D
@@ -47,6 +48,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
           <button
             type="button"
             className={horizonDays === 20 ? 'mp-btn mp-btn-primary' : 'mp-btn'}
+            aria-pressed={horizonDays === 20}
             onClick={() => onHorizonChange(20)}
           >
             20D
@@ -54,7 +56,13 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
           <button type="button" className="mp-btn" onClick={onScoreLedger}>
             Score Matured
           </button>
-          <button type="button" className="mp-btn mp-btn-primary" disabled={busy} onClick={onRunForecast}>
+          <button
+            type="button"
+            className="mp-btn mp-btn-primary"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={onRunForecast}
+          >
             {busy ? 'Running…' : `Run ${horizonDays}D Forecast`}
           </button>
         </div>
@@ -76,13 +84,37 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
             >
               {forecast.promoted ? `✓ Promoted: ${forecast.model_name}` : `⚠ ${forecast.status_label}`}
             </span>
-            <span className="mp-muted" style={{ fontSize: '12px' }}>
-              Active model: <strong>{forecast.model_name}</strong> · Folds: {forecast.folds_evaluated} · Coverage:{' '}
-              {(forecast.coverage_80_oos * 100).toFixed(1)}%
+            <span className="mp-muted" style={{ fontSize: '12px', fontVariantNumeric: 'tabular-nums' }}>
+              Active model: <strong>{forecast.model_name}</strong> · Folds: {forecast.folds_evaluated} · Samples:{' '}
+              {forecast.sample_count ?? forecast.folds_evaluated} · Coverage:{' '}
+              {(forecast.coverage_80_oos * 100).toFixed(1)}% · Calendar:{' '}
+              <code>{forecast.calendar_id ?? 'N/A'}</code> · Regime:{' '}
+              <strong>{forecast.regime_label ?? 'normal_vol'}</strong>
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+          <div
+            className="mp-muted"
+            style={{
+              display: 'flex',
+              gap: '12px',
+              flexWrap: 'wrap',
+              fontSize: '12px',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            <span>MAE: {forecast.mae !== undefined ? forecast.mae.toFixed(4) : '—'}</span>
+            <span>RMSE: {forecast.rmse !== undefined ? forecast.rmse.toFixed(4) : '—'}</span>
+            <span>MASE: {forecast.mase.toFixed(3)}</span>
+            <span>
+              Dir. Acc.:{' '}
+              {forecast.directional_accuracy !== undefined
+                ? `${(forecast.directional_accuracy * 100).toFixed(1)}%`
+                : '—'}
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', fontVariantNumeric: 'tabular-nums' }}>
             <div style={{ padding: '10px', borderRadius: 'var(--mp-radius-sm)', background: 'var(--mp-pastel-rose)', border: '1px solid var(--mp-border)' }}>
               <div className="mp-label">Lower 10% (q10)</div>
               <strong>{forecast.q10_price.toFixed(2)}</strong>
@@ -114,6 +146,40 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
                 M0 {forecast.baseline_m0_pinball.toFixed(4)} · M1 {forecast.baseline_m1_pinball.toFixed(4)}
               </div>
             </div>
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table
+              className="mp-table"
+              aria-label={`Quantile forecast table for ${symbol}`}
+              style={{ width: '100%', fontSize: '12px', fontVariantNumeric: 'tabular-nums' }}
+            >
+              <thead>
+                <tr>
+                  <th scope="col">Quantile</th>
+                  <th scope="col">Projected Price</th>
+                  <th scope="col">Forward Log-Return</th>
+                  <th scope="col">Direction</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  { label: 'P10 (Lower)', px: forecast.q10_price, ret: forecast.q10_ret },
+                  { label: 'P50 (Median)', px: forecast.q50_price, ret: forecast.q50_ret },
+                  { label: 'P90 (Upper)', px: forecast.q90_price, ret: forecast.q90_ret },
+                ].map((q) => (
+                  <tr key={q.label}>
+                    <td>{q.label}</td>
+                    <td>{q.px.toFixed(2)}</td>
+                    <td style={{ color: q.ret >= 0 ? 'var(--mp-up)' : 'var(--mp-down)' }}>
+                      {dirIcon(q.ret)}
+                      {(q.ret * 100).toFixed(2)}%
+                    </td>
+                    <td>{q.ret >= 0 ? '▲ Positive' : '▼ Negative'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       )}
