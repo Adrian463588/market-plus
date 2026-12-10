@@ -1465,3 +1465,47 @@ fn parse_dec_val(v: &serde_json::Value) -> Result<Decimal, MarketError> {
         Err(MarketError::InvalidInput("Missing decimal value".into()))
     }
 }
+
+/// Merges REST-backfilled klines into an existing stream buffer, returning `(merged_bars, repaired_count)`.
+pub fn merge_repaired_klines(existing: &[Bar], backfill: &[Bar]) -> (Vec<Bar>, usize) {
+    let mut map: std::collections::BTreeMap<i64, Bar> =
+        existing.iter().cloned().map(|b| (b.open_ts, b)).collect();
+    let mut repaired = 0usize;
+    for b in backfill {
+        if !map.contains_key(&b.open_ts) {
+            repaired += 1;
+        }
+        map.entry(b.open_ts).or_insert_with(|| b.clone());
+    }
+    (map.into_values().collect(), repaired)
+}
+
+#[cfg(test)]
+mod gap_repair_tests {
+    use super::*;
+
+    #[test]
+    fn merges_missing_backfill_bars_and_counts_repairs() {
+        let id = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let mk = |ts: i64| Bar {
+            instrument_id: id.clone(),
+            interval: Interval::H1,
+            open_ts: ts,
+            close_ts: ts + 3_599_999,
+            open: Decimal::from(50_000),
+            high: Decimal::from(50_100),
+            low: Decimal::from(49_900),
+            close: Decimal::from(50_050),
+            volume: Decimal::from(10),
+            volume_kind: VolumeKind::ExchangeVolume,
+            provider_id: "binance_public".into(),
+            revision: 1,
+            is_final: true,
+            received_ts: ts + 3_600_000,
+        };
+        let (merged, repaired) =
+            merge_repaired_klines(&[mk(0), mk(7_200_000)], &[mk(3_600_000), mk(7_200_000)]);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(repaired, 1);
+    }
+}

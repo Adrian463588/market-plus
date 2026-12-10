@@ -1,0 +1,15 @@
+[package]
+name = "market-plus-forecast"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+market-plus-domain = { path = "../domain" }
+market-plus-indicators = { path = "../indicators" }
+market-plus-storage = { path = "../storage" }
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true

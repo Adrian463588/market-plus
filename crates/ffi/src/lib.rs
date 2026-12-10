@@ -670,6 +670,60 @@ impl MobileEngine {
         let card = self.engine.train_eval_ml_baseline(&iid, iv)?;
         serde_json::to_string(&card).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
     }
+
+    pub fn run_forecast_json(
+        &self,
+        instrument_key: String,
+        horizon_days: u32,
+        persist: bool,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let rep = self.engine.run_horizon_forecast_for_instrument(
+            &iid,
+            horizon_days as usize,
+            persist,
+        )?;
+        serde_json::to_string(&rep).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn score_matured_forecasts_json(
+        &self,
+        instrument_key: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = if instrument_key.trim().is_empty() {
+            None
+        } else {
+            Some(InstrumentId::parse_canonical(&instrument_key)?)
+        };
+        let rows = self.engine.score_matured_forecasts(iid.as_ref())?;
+        serde_json::to_string(&rows).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn run_quant_backtest_json(
+        &self,
+        instrument_key: String,
+        strategy_id: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let cfg = market_plus_application::QuantBacktestConfig::default();
+        let rep = self
+            .engine
+            .run_quant_backtest_preset(&iid, &strategy_id, &cfg)?;
+        serde_json::to_string(&rep).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn run_ai_analysts_json(
+        &self,
+        instrument_key: String,
+        model_tag: Option<String>,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let rep = self.runtime.block_on(
+            self.engine
+                .run_multi_role_ai_analysts(&iid, model_tag.as_deref()),
+        )?;
+        serde_json::to_string(&rep).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
 }
 
 fn to_ffi_bar(b: market_plus_domain::Bar) -> FfiBar {

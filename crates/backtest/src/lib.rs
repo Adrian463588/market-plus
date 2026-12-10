@@ -9,6 +9,12 @@ use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+pub mod quant;
+pub use quant::{
+    run_parameter_sweep, run_quant_backtest, QuantBacktestConfig, QuantBacktestReport,
+    QuantMetrics, SweepReport, SweepTrialPoint,
+};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BacktestConfig {
     pub initial_capital: f64,

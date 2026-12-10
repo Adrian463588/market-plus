@@ -504,3 +504,21 @@ impl MarketDataProvider for FxProvider {
         Ok(bars)
     }
 }
+
+/// Cross-checks a primary FX rate against ECB reference close; returns relative percentage divergence
+/// when the gap exceeds 1.5%, signaling an indicative/provider mismatch.
+pub fn cross_check_ecb_rate(primary_close: f64, ecb_close: f64) -> Option<f64> {
+    if !primary_close.is_finite()
+        || !ecb_close.is_finite()
+        || primary_close <= 0.0
+        || ecb_close <= 0.0
+    {
+        return None;
+    }
+    let rel_pct = ((primary_close - ecb_close).abs() / ecb_close) * 100.0;
+    if rel_pct > 1.5 {
+        Some(rel_pct)
+    } else {
+        None
+    }
+}

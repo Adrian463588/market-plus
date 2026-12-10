@@ -1,8 +1,11 @@
 //! Windows Tauri 2 IPC adapter delegating strictly to `MarketPlusEngine`.
 
 use market_plus_application::{
-    AlertTriggerEvent, DiagnosticsSnapshot, EquityResearchReport, ForexM5Report,
-    FundamentalSnapshot, LiveKlinePush, MarketPlusEngine, OrderBookBundle, StoredNewsSentiment,
+    AlertTriggerEvent, AnalystConsensusReport, CompareReport, DataQualityReport,
+    DiagnosticsSnapshot, EquityResearchReport, ForecastReport, ForecastWithEvaluation,
+    ForexM5Report, FundamentalSnapshot, LiveKlinePush, MarketPlusEngine, OrderBookBundle,
+    QuantBacktestConfig, QuantBacktestReport, StoredNewsSentiment, SweepReport,
+    WorkspaceLayoutRecord,
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
@@ -724,6 +727,121 @@ fn list_news_sentiment(
         .map_err(Into::into)
 }
 
+#[tauri::command]
+fn evaluate_data_quality(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    interval: String,
+) -> CmdResult<DataQualityReport> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let iv = parse_interval(&interval)?;
+    engine
+        .evaluate_instrument_quality(&iid, iv)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn run_quant_backtest(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    strategy_id_or_toml: String,
+    initial_capital: Option<f64>,
+    enforce_market_rules: Option<bool>,
+) -> CmdResult<QuantBacktestReport> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let mut cfg = QuantBacktestConfig::default();
+    if let Some(cap) = initial_capital {
+        cfg.initial_capital = cap.max(1000.0);
+    }
+    if let Some(enforce) = enforce_market_rules {
+        cfg.enforce_market_rules = enforce;
+    }
+    engine
+        .run_quant_backtest_preset(&iid, &strategy_id_or_toml, &cfg)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn run_quant_sweep(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    fast_grid: Vec<usize>,
+    slow_grid: Vec<usize>,
+) -> CmdResult<SweepReport> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    let cfg = QuantBacktestConfig::default();
+    engine
+        .run_quant_sweep(&iid, &fast_grid, &slow_grid, &cfg)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn run_forecast(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    horizon_days: usize,
+    persist: Option<bool>,
+) -> CmdResult<ForecastReport> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine
+        .run_horizon_forecast_for_instrument(&iid, horizon_days, persist.unwrap_or(true))
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn score_matured_forecasts(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: Option<String>,
+) -> CmdResult<Vec<ForecastWithEvaluation>> {
+    let iid = match instrument_key {
+        Some(k) if !k.trim().is_empty() => Some(InstrumentId::parse_canonical(&k)?),
+        _ => None,
+    };
+    engine
+        .score_matured_forecasts(iid.as_ref())
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+async fn run_ai_analysts(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_key: String,
+    model_tag: Option<String>,
+) -> CmdResult<AnalystConsensusReport> {
+    let iid = InstrumentId::parse_canonical(&instrument_key)?;
+    engine
+        .run_multi_role_ai_analysts(&iid, model_tag.as_deref())
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn save_workspace_layout(
+    engine: State<'_, MarketPlusEngine>,
+    layout: WorkspaceLayoutRecord,
+) -> CmdResult<()> {
+    engine.save_workspace_layout(&layout).map_err(Into::into)
+}
+
+#[tauri::command]
+fn list_workspace_layouts(
+    engine: State<'_, MarketPlusEngine>,
+) -> CmdResult<Vec<WorkspaceLayoutRecord>> {
+    engine.list_workspace_layouts().map_err(Into::into)
+}
+
+#[tauri::command]
+fn compare_instruments(
+    engine: State<'_, MarketPlusEngine>,
+    instrument_keys: Vec<String>,
+) -> CmdResult<CompareReport> {
+    let mut ids = Vec::new();
+    for k in instrument_keys {
+        ids.push(InstrumentId::parse_canonical(&k)?);
+    }
+    engine.compare_instruments(&ids).map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -797,6 +915,15 @@ pub fn run() {
             stop_crypto_stream,
             refresh_news_sentiment,
             list_news_sentiment,
+            evaluate_data_quality,
+            run_quant_backtest,
+            run_quant_sweep,
+            run_forecast,
+            score_matured_forecasts,
+            run_ai_analysts,
+            save_workspace_layout,
+            list_workspace_layouts,
+            compare_instruments,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Market Plus desktop application");

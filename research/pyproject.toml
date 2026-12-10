@@ -1,0 +1,16 @@
+[project]
+name = "market-plus-research"
+version = "0.2.0"
+description = "Offline-only quantitative research sidecar for parity fixtures and quantile model export (never bundled in Market Plus)."
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26,<3",
+    "pandas>=2.2,<3",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]

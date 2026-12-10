@@ -1,20 +1,34 @@
 //! Public Yahoo Finance chart, corporate action events, and fundamentals timeseries adapter.
 
+use crate::allowlist::{validate_outbound_url, CircuitBreaker};
 use crate::secrets::{build_http_client, send_get_with_retry};
+use crate::tet::{NormalizedBarSeries, ProviderProvenance, TetProvider};
+use async_trait::async_trait;
 use market_plus_domain::{
     sha256_hex, AssetClass, Bar, CorporateAction, Filing, FinancialFact, Instrument, InstrumentId,
     Interval, LiveQuote, MarketError, ProviderEntitlement, ProviderStatus, VolumeKind,
 };
 use reqwest::Client;
+use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::sync::Mutex;
+
+#[derive(Clone)]
+struct CachedChart {
+    fetched_at_ms: i64,
+    bars: Vec<Bar>,
+    actions: Vec<CorporateAction>,
+}
 
 /// Public Yahoo Finance chart & fundamentals adapter (real delayed/EOD IDX equities and FX M5/D1).
 pub struct YahooPublicProvider {
     client: Client,
     base_url: String,
     last_status: Mutex<ProviderStatus>,
+    breaker: CircuitBreaker,
+    cache: Mutex<HashMap<String, CachedChart>>,
 }
 
 impl Default for YahooPublicProvider {
@@ -44,6 +58,8 @@ impl YahooPublicProvider {
                 last_latency_ms: None,
                 last_error: None,
             }),
+            breaker: CircuitBreaker::new(4, 60_000),
+            cache: Mutex::new(HashMap::new()),
         }
     }
 
@@ -250,6 +266,31 @@ impl YahooPublicProvider {
         interval: Interval,
         range: &str,
     ) -> Result<(Vec<Bar>, Vec<CorporateAction>), MarketError> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let cache_key = format!("{yahoo_symbol}:{}:{range}", interval.as_str());
+        let ttl_ms = match interval {
+            Interval::M1 | Interval::M5 | Interval::M15 | Interval::M30 => 30_000,
+            Interval::H1 | Interval::H4 => 5 * 60_000,
+            Interval::D1 | Interval::W1 | Interval::Mo1 => 6 * 3_600_000,
+        };
+        if let Ok(guard) = self.cache.lock() {
+            if let Some(hit) = guard.get(&cache_key) {
+                if now_ms - hit.fetched_at_ms <= ttl_ms {
+                    return Ok((hit.bars.clone(), hit.actions.clone()));
+                }
+            }
+        }
+        if !self.breaker.allow_request(now_ms) {
+            if let Ok(guard) = self.cache.lock() {
+                if let Some(hit) = guard.get(&cache_key) {
+                    return Ok((hit.bars.clone(), hit.actions.clone()));
+                }
+            }
+            return Err(MarketError::RateLimited(
+                "Yahoo circuit breaker open; retry after cooldown".into(),
+            ));
+        }
+
         let iv_str = match interval {
             Interval::M1 => "1m",
             Interval::M5 => "5m",
@@ -265,13 +306,15 @@ impl YahooPublicProvider {
             "{}/v8/finance/chart/{}?interval={}&range={}&events=div,split",
             self.base_url, yahoo_symbol, iv_str, range
         );
+        validate_outbound_url(&url)?;
         let t0 = std::time::Instant::now();
         let resp = send_get_with_retry(&self.client, &url).await.map_err(|e| {
+            self.breaker.record_failure(now_ms);
             let msg = format!("Yahoo chart error: {e}");
             if let Ok(mut st) = self.last_status.lock() {
                 st.healthy = false;
                 st.last_latency_ms = Some(t0.elapsed().as_millis() as u64);
-                st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+                st.last_sync_ts = Some(now_ms);
                 st.last_error = Some(msg.clone());
             }
             MarketError::Offline(msg)
@@ -285,7 +328,7 @@ impl YahooPublicProvider {
         if let Ok(mut st) = self.last_status.lock() {
             st.healthy = status.is_success();
             st.last_latency_ms = Some(ms);
-            st.last_sync_ts = Some(chrono::Utc::now().timestamp_millis());
+            st.last_sync_ts = Some(now_ms);
             st.last_error = if status.is_success() {
                 None
             } else {
@@ -293,11 +336,28 @@ impl YahooPublicProvider {
             };
         }
         if !status.is_success() {
+            self.breaker.record_failure(now_ms);
+            if status.as_u16() == 429 {
+                return Err(MarketError::RateLimited(
+                    "Yahoo HTTP 429 Too Many Requests".into(),
+                ));
+            }
             return Err(MarketError::Internal(format!("Yahoo HTTP {status}")));
         }
+        self.breaker.record_success();
         let now = chrono::Utc::now().timestamp_millis();
         let bars = Self::parse_chart_json(instrument, interval, &body, now)?;
         let actions = Self::parse_chart_events_json(instrument, yahoo_symbol, &body, now);
+        if let Ok(mut guard) = self.cache.lock() {
+            guard.insert(
+                cache_key,
+                CachedChart {
+                    fetched_at_ms: now,
+                    bars: bars.clone(),
+                    actions: actions.clone(),
+                },
+            );
+        }
         Ok((bars, actions))
     }
 
@@ -709,5 +769,107 @@ impl YahooPublicProvider {
             &body,
             chrono::Utc::now().timestamp_millis(),
         )
+    }
+
+    /// Detects unadjusted corporate-action / split jumps (> 45% single-bar move) in chart history.
+    pub fn detect_split_jumps(bars: &[Bar]) -> Vec<i64> {
+        bars.windows(2)
+            .filter_map(|w| {
+                let prev = w[0].close.to_f64().unwrap_or(0.0);
+                let cur = w[1].close.to_f64().unwrap_or(0.0);
+                if prev > 0.0 && ((cur - prev).abs() / prev) > 0.45 {
+                    Some(w[1].open_ts)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+}
+
+#[async_trait]
+impl TetProvider for YahooPublicProvider {
+    type Query = String;
+
+    fn provider_id(&self) -> &'static str {
+        "yahoo_public"
+    }
+
+    fn transform_query(
+        &self,
+        instrument: &InstrumentId,
+        interval: Interval,
+        limit: usize,
+    ) -> Result<Self::Query, MarketError> {
+        let yahoo_symbol = Self::yahoo_symbol_for(instrument);
+        let iv_str = match interval {
+            Interval::M1 => "1m",
+            Interval::M5 => "5m",
+            Interval::M15 => "15m",
+            Interval::M30 => "30m",
+            Interval::H1 | Interval::H4 => "60m",
+            Interval::D1 => "1d",
+            Interval::W1 => "1wk",
+            Interval::Mo1 => "1mo",
+        };
+        let range = if limit > 365 { "2y" } else { "1y" };
+        let url = format!(
+            "{}/v8/finance/chart/{}?interval={}&range={}&events=div,split",
+            self.base_url, yahoo_symbol, iv_str, range
+        );
+        validate_outbound_url(&url)?;
+        Ok(url)
+    }
+
+    async fn extract(&self, query: &Self::Query) -> Result<String, MarketError> {
+        validate_outbound_url(query)?;
+        let resp = send_get_with_retry(&self.client, query)
+            .await
+            .map_err(|e| MarketError::Offline(format!("Yahoo TET error: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(MarketError::Internal(format!(
+                "Yahoo HTTP {}",
+                resp.status()
+            )));
+        }
+        resp.text()
+            .await
+            .map_err(|e| MarketError::Offline(e.to_string()))
+    }
+
+    fn transform_data(
+        &self,
+        instrument: &InstrumentId,
+        interval: Interval,
+        raw_payload: &str,
+        fetched_at: i64,
+    ) -> Result<NormalizedBarSeries, MarketError> {
+        let bars = Self::parse_chart_json(instrument, interval, raw_payload, fetched_at)?;
+        let jumps = Self::detect_split_jumps(&bars);
+        let mut warnings = Vec::new();
+        if !jumps.is_empty() {
+            warnings.push(format!(
+                "Yahoo raw-vs-close split/dividend jump detected at {} timestamp(s).",
+                jumps.len()
+            ));
+        }
+        let adjusted = serde_json::from_str::<serde_json::Value>(raw_payload)
+            .ok()
+            .and_then(|v| {
+                v.pointer("/chart/result/0/indicators/adjclose/0/adjclose")
+                    .cloned()
+            })
+            .is_some();
+        Ok(NormalizedBarSeries {
+            bars,
+            provenance: ProviderProvenance {
+                source: "yahoo_public".into(),
+                fetched_at,
+                adjusted,
+                repaired: false,
+                raw_payload_hash: sha256_hex(raw_payload.as_bytes()),
+            },
+            warnings,
+        })
     }
 }

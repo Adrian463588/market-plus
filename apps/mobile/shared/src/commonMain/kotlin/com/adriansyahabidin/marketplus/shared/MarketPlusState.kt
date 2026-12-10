@@ -220,6 +220,27 @@ data class MobileModelCard(
     val psiDrift: Double,
 )
 
+data class MobileForecastCard(
+    val instrumentKey: String,
+    val horizonDays: Int,
+    val modelName: String,
+    val promoted: Boolean,
+    val statusLabel: String,
+    val spotPrice: Double,
+    val q10Price: Double,
+    val q50Price: Double,
+    val q90Price: Double,
+    val q10Ret: Double,
+    val q50Ret: Double,
+    val q90Ret: Double,
+    val coverage80: Double,
+    val pinballOos: Double,
+    val pinballM0: Double,
+    val pinballM1: Double,
+    val foldsEvaluated: Int,
+    val disclaimer: String,
+)
+
 enum class UiErrorKind {
     Offline,
     RateLimited,
@@ -440,6 +461,9 @@ data class MobileUiState(
     val errorByKey: Map<String, UiError> = emptyMap(),
     val newsByKey: Map<String, List<MobileNewsSentiment>> = emptyMap(),
     val modelCardByKey: Map<String, MobileModelCard> = emptyMap(),
+    val forecastHorizon: Int = 7,
+    val forecastBusy: Boolean = false,
+    val forecastByKey: Map<String, MobileForecastCard> = emptyMap(),
     val journalTrackRecord: JournalTrackRecordCard? = null,
     val journalEntries: List<JournalEntryCard> = emptyList(),
     val manualPositions: List<ManualPositionCard> = emptyList(),
@@ -461,6 +485,7 @@ data class MobileUiState(
     fun activeCachedStale(): String? = cachedStaleByKey[selectedKey]
     fun activeNews(): List<MobileNewsSentiment> = newsByKey[selectedKey].orEmpty()
     fun activeModelCard(): MobileModelCard? = modelCardByKey[selectedKey]
+    fun activeForecast(): MobileForecastCard? = forecastByKey[selectedKey]
 
     fun catalogRows(): List<MobileInstrument> {
         val query = searchQuery.trim()

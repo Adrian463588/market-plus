@@ -2,6 +2,18 @@
 //! event bus, indicators, patterns, fundamentals, flow, strategy, backtest,
 //! simulated paper trading, ML calibration, and grounded local AI.
 
+pub mod quant_ops;
+pub use market_plus_backtest::{
+    QuantBacktestConfig, QuantBacktestReport, QuantMetrics, SweepReport, SweepTrialPoint,
+};
+pub use market_plus_forecast::ForecastReport;
+pub use market_plus_market_data::DataQualityReport;
+pub use market_plus_retrieval::analysts::{
+    AnalystConsensusReport, FactBundle, FactItem, RoleBrief,
+};
+pub use market_plus_storage::{ForecastWithEvaluation, WorkspaceLayoutRecord};
+pub use quant_ops::{CompareInstrumentSummary, CompareReport, CompareSeriesPoint};
+
 use market_plus_backtest::{run_walk_forward_backtest, BacktestConfig, BacktestReport};
 use market_plus_domain::{
     idx_calendar::{idx_session_status, IdxMarketStatus},
@@ -2203,7 +2215,7 @@ mod tests {
     fn engine_seeds_metadata_and_diagnostics() {
         let engine = MarketPlusEngine::open_in_memory().unwrap();
         let diag = engine.diagnostics_snapshot().unwrap();
-        assert_eq!(diag.migration_version, 4);
+        assert_eq!(diag.migration_version, 5);
         assert!(diag.instrument_count >= 6);
         let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
         assert!(engine

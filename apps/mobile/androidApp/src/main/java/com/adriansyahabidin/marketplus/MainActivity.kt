@@ -111,6 +111,30 @@ class MainActivity : ComponentActivity() {
         }
     }.getOrDefault(emptyList())
 
+    private fun parseForecastCardJson(raw: String): MobileForecastCard? = runCatching {
+        val o = JSONObject(raw)
+        MobileForecastCard(
+            instrumentKey = o.optString("instrument_key"),
+            horizonDays = o.optInt("horizon_days", 7),
+            modelName = o.optString("model_name"),
+            promoted = o.optBoolean("promoted", false),
+            statusLabel = o.optString("status_label"),
+            spotPrice = o.optDouble("spot_price"),
+            q10Price = o.optDouble("q10_price"),
+            q50Price = o.optDouble("q50_price"),
+            q90Price = o.optDouble("q90_price"),
+            q10Ret = o.optDouble("q10_ret"),
+            q50Ret = o.optDouble("q50_ret"),
+            q90Ret = o.optDouble("q90_ret"),
+            coverage80 = o.optDouble("coverage_80_oos"),
+            pinballOos = o.optDouble("pinball_loss_oos"),
+            pinballM0 = o.optDouble("baseline_m0_pinball"),
+            pinballM1 = o.optDouble("baseline_m1_pinball"),
+            foldsEvaluated = o.optInt("folds_evaluated"),
+            disclaimer = o.optString("disclaimer")
+        )
+    }.getOrNull()
+
     private fun parseDoubleArray(obj: JSONObject, key: String): List<Double?> {
         val arr = obj.optJSONArray(key) ?: return emptyList()
         return List(arr.length()) { idx -> if (arr.isNull(idx)) null else arr.optDouble(idx) }
@@ -1246,6 +1270,38 @@ class MainActivity : ComponentActivity() {
                                 val mapped = UiErrorMapper.fromThrowable(t, state.locale)
                                 withContext(Dispatchers.Main) {
                                     updateState { it.copy(errorByKey = it.errorByKey + (key to mapped)) }
+                                }
+                            }
+                        }
+                    },
+                    onSelectForecastHorizon = { h ->
+                        updateState { it.copy(forecastHorizon = if (h == 20) 20 else 7) }
+                    },
+                    onRunForecast = { horizon ->
+                        val key = state.selectedKey
+                        updateState { it.copy(forecastBusy = true) }
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                val card = parseForecastCardJson(eng.runForecastJson(key, horizon.toUInt(), true))
+                                withContext(Dispatchers.Main) {
+                                    updateState { cur ->
+                                        cur.copy(
+                                            forecastBusy = false,
+                                            forecastByKey = if (card != null) cur.forecastByKey + (key to card) else cur.forecastByKey,
+                                            statusMessage = card?.let { "${it.horizonDays}D Forecast: ${it.statusLabel}" }
+                                        )
+                                    }
+                                }
+                            } catch (t: Throwable) {
+                                val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                                withContext(Dispatchers.Main) {
+                                    updateState {
+                                        it.copy(
+                                            forecastBusy = false,
+                                            errorByKey = it.errorByKey + (key to mapped)
+                                        )
+                                    }
                                 }
                             }
                         }

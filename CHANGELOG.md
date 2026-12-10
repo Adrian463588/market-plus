@@ -2,6 +2,22 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [2.6.0] - 2026-12-10 (Sprint 2 Quant Terminal, 7D/20D Forecast & Local AI Analysts)
+
+### Added & Improved
+- **Data Platform & Market Microstructure Rules (`crates/domain`, `crates/market-data`, `crates/storage`, `migrations/0005`)**:
+  - Added data-driven `MarketRuleProfile` registry covering IDX BEI ticks, `100`-share lots, `T+2` cash settlement, `ARA/ARB` bounds, asymmetric buy/sell fees, crypto maker/taker, and FX half-spread.
+  - Added OpenBB-style `TetProvider` trait, runtime outbound URL allowlist (`allowlist.rs`) + `scripts/check-allowlist-and-licenses.mjs`, Yahoo `CircuitBreaker` + TTL cache + split-jump check, Binance `merge_repaired_klines`, FX `cross_check_ecb_rate`, `DataQualityReport` gating, CSV bar export, and additive SQLite migration `0005_quant_terminal_and_forecast.sql` (append-only `forecast_ledger`, `forecast_evaluations`, `backtest_runs`, `backtest_trials`, `workspace_layouts`).
+- **Quantitative Event-Driven Backtester & Parity (`crates/strategy`, `crates/backtest`, `research/`)**:
+  - Added declarative TOML/JSON strategy parsing with 4 built-in presets (`sma-cross`, `rsi-mean-reversion`, `donchian-breakout`, `buy-and-hold`), IDX `T+2` settlement queues, `ARA/ARB` & zero-volume fill rejection, Calmar/MaxDD-duration/benchmark alpha-beta-IR metrics, parameter sweeps with Bailey & Lopez de Prado Deflated Sharpe penalty, deterministic `(config_hash, data_hash, engine_version)`, lookahead canary tests, `proptest` fee invariants, and Python parity fixtures matching within `<= 0.1%`.
+- **Probabilistic 7D / 20D Forecast Engine (`crates/forecast`)**:
+  - Added `<= 30`-feature causal extractor (`h = 7, 20` log-return targets) with zero-lookahead canary tests, `M0` naive empirical quantiles, `M1` EWMA Student-t (`df=5`) bands, `M2` damped ETS/Theta, and `M3` pure-Rust JSON quantile tree evaluator (`ADR-002`) alongside `research/scripts/train_lgbm_quantile.py`.
+  - Enforced strict Promotion Gate (`>= 8` folds, 90% block-bootstrap CI excluding `0` vs both `M0` and `M1`, 80% coverage in `[70%, 90%]`), serving M1 bands labeled `"baseline, no edge detected"` when unpromoted.
+- **Terminal UX, Multi-Role Local AI & Android (`apps/desktop`, `crates/retrieval`, `crates/ffi`, `apps/mobile`)**:
+  - Added `Ctrl/Cmd+K` ARIA `CommandBar` mnemonics (`GP`, `DES`, `FC`, `BT`, `FA`, `N`, `CMP`, `SCR`, `AI`), persisted `BentoGrid` workspace with keyboard reorder, `ForecastCard`, `ComparePanel` (`<= 4` instruments), `DisclaimerNote` on Forecast/Backtest/AI surfaces, and WCAG 2.2 AA contrast verification (`scripts/check-contrast.mjs`).
+  - Upgraded `OllamaClient` with loopback-only enforcement, `:cloud` tag filtering, ID-tagged `FactBundle`, `Technical`/`NewsSentiment`/`Risk`/`Synthesizer` roles, 100% numeric faithfulness + banned-phrase guard, deterministic fallback, and golden eval tests (`eval_analysts.rs`).
+  - Added UniFFI quant bindings and `QuantForecastSection.kt` on Android (`versionCode 260`, `versionName "2.6.0"`).
+
 ## [2.5.0] - 2026-12-07 (Humanized Docs, Security Remediation & Modular Architecture)
 
 ### Security

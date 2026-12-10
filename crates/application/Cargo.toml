@@ -16,6 +16,7 @@ market-plus-strategy = { path = "../strategy" }
 market-plus-backtest = { path = "../backtest" }
 market-plus-risk = { path = "../risk" }
 market-plus-ml = { path = "../ml" }
+market-plus-forecast = { path = "../forecast" }
 market-plus-retrieval = { path = "../retrieval" }
 rust_decimal.workspace = true
 serde.workspace = true

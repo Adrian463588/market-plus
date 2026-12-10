@@ -15,6 +15,9 @@ jobs:
       - name: Enforce no-mock runtime guard
         working-directory: .
         run: bash scripts/no-mock-guard.sh
+      - name: Enforce host allowlist and license gate
+        working-directory: .
+        run: node scripts/check-allowlist-and-licenses.mjs
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -34,6 +37,9 @@ jobs:
       - name: Enforce no-mock runtime guard
         working-directory: .
         run: bash scripts/no-mock-guard.sh
+      - name: Enforce host allowlist and license gate
+        working-directory: .
+        run: node scripts/check-allowlist-and-licenses.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -51,6 +57,9 @@ jobs:
       - name: Enforce no-mock runtime guard
         working-directory: .
         run: bash scripts/no-mock-guard.sh
+      - name: Enforce host allowlist and license gate
+        working-directory: .
+        run: node scripts/check-allowlist-and-licenses.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

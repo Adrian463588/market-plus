@@ -1,35 +1,35 @@
-# Market Plus v2.5.0 release notes
+# Market Plus v2.6.0 release notes
 
 GitHub repository: `https://github.com/Adrian463588/market-plus`
 
 ## Highlights
 
-Market Plus `v2.5.0` (`versionCode 250` on Android) resolves all desktop `npm audit` security advisories, cleans up oversized Rust, TypeScript, and Kotlin modules, adds inline plain-language plus formula-level concept help across desktop and Android, and rewrites project documentation with `blader/humanizer` (`v4.0.0`).
+Market Plus `v2.6.0` (`versionCode 260` on Android) expands the workstation into a reproducible quantitative research terminal across desktop and mobile while keeping live order routing disabled and local AI strictly loopback-bound.
 
-- **Security remediation (`apps/desktop/ui`)**: Upgraded `vitest` to `^5.1.2` (`package.json`, `package-lock.json`), eliminating the 3 dev-only `@vitest/mocker` and `tinypool` advisories. Both `npm audit --omit=dev` and `npm audit` report `0` vulnerabilities.
-- **Modular architecture across Rust, Desktop, and Android**:
-  - Split `crates/market-data/src/lib.rs` into focused modules (`events.rs`, `secrets.rs`, `crypto.rs`, `fx.rs`, `idx.rs`, `yahoo.rs`, `news.rs`, `indodax.rs`, `tests.rs`) without altering public exports.
-  - Extracted `ScreenerPanel.tsx`, `BacktestPanel.tsx`, `JournalPanel.tsx`, and `SettingsPanel.tsx` from `App.tsx`, plus `CommonComponents.kt`, `DrawToolsSheet.kt`, `SymbolSearchSheet.kt`, and `ConceptHelpSheet.kt` from `MarketPlusMobileApp.kt`.
-- **Dual-level concept help and documentation**:
-  - Added accessible `?` concept dialogs on Desktop (`ConceptHelpButton.tsx`, `conceptGlossary.ts`) and `ModalBottomSheet` help chips (`RSI?`, `CVD / Depth?`, `Broker Summary?`, `Sentiment?`) on Android (`ConceptHelpSheet.kt`), verified live on Samsung Galaxy S20 Ultra (`RRCN3008VYE`).
-  - Added [docs/CONCEPTS_AND_FORMULAS.md](docs/CONCEPTS_AND_FORMULAS.md), [docs/USER_GUIDE.md](docs/USER_GUIDE.md), and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), and rewrote `README.md`, `ARCHITECTURE.md`, `DATABASE.md`, `QUANT_AI.md`, `SECURITY.md`, `CONTRIBUTING.md`, and `ROADMAP.md`.
+- **Data platform & market rules (`E1`)**: Added a data-driven `MarketRuleProfile` registry (IDX ticks, 100-share lots, `T+2` cash settlement, `ARA/ARB` bounds, asymmetric fees; crypto and FX rules), OpenBB-inspired `TetProvider` provenance, Yahoo `CircuitBreaker` + TTL cache + split-jump check, `DataQualityReport` gating, runtime/CI outbound host allowlist + non-copyleft license checks (`560` crates checked, `0` copyleft), and additive SQLite migration `0005`.
+- **Event-driven backtester & parity (`E2`)**: Added declarative TOML/JSON strategies with 4 presets (`sma-cross`, `rsi-mean-reversion`, `donchian-breakout`, `buy-and-hold`), next-bar open fills honoring `T+2`, `ARA/ARB`, and zero-volume rejection, Calmar/alpha/beta/IR metrics, parameter sweeps with Deflated Sharpe penalties, lookahead canaries, `proptest` invariants, and `<= 0.1%` Python reference parity fixtures.
+- **7D / 20D probabilistic forecasts (`E3`)**: Added `crates/forecast` with `M0`/`M1`/`M2` baselines plus `M3` pure-Rust quantile tree inference (`ADR-002`), expanding walk-forward pinball/coverage/PIT validation, a strict Promotion Gate defaulting unpromoted models to `"baseline, no edge detected"`, and an append-only SQLite `forecast_ledger` with maturity scoring.
+- **Terminal UX & local multi-role AI (`E4`, `E5`)**: Added `CommandBar` mnemonics (`BBCA.JK GP`, `BTCUSDT FC 20`, `USDIDR=X BT sma-cross`, `CMP`, `SCR`, `DES`, `AI`), persisted Pastel `BentoGrid` workspace, `ForecastCard`, `ComparePanel`, mandatory research disclaimers, WCAG 2.2 AA contrast verification, `:cloud`-filtered loopback Ollama multi-role analysts with 100% numeric faithfulness validation, and Android `QuantForecastSection` (`versionCode 260`).
 
 ## Verified artifacts (`dist/release/`)
 
 | Artifact | Size | SHA-256 | Notes |
 |---|---:|---|---|
-| `MarketPlus-v2.5.0-windows-x64-setup.exe` | `4,706,784` B (`4.49 MiB`) | `99d285f5bab784ec901bee937fe3cf750677ff7ed617d214263594d22d50b628` | Unsigned Windows NSIS installer; verified installed & launched outside repo |
-| `MarketPlus-v2.5.0-android-arm64.apk` | `36,580,694` B (`34.89 MiB`) | `5254d53149ca1f09f76cf9a29ac7ae30f87f8863696a28586259b58b33cf849a` | Signed APK v2 (`versionCode 250`); verified on Samsung Galaxy S20 Ultra (`RRCN3008VYE`) |
-| `sbom.spdx.json` | `206,989` B | `8a4f317ec6d8eddbd460dc121d45bddcb2c83c7054d7a397f4984b22ceea2c47` | SPDX 2.3 manifest covering `966` Cargo, npm, and Gradle runtime packages |
-| `SHA256SUMS.txt` | `292` B | `bb1c476361266b68e58420220c8d1673d7d61057e33c8f3d355734b81c35066a` | Digest manifest matching all three release artifacts |
+| `MarketPlus-v2.6.0-windows-x64-setup.exe` | `4,815,524` B (`4.59 MiB`) | `eefab885bdbc1c7987c9078c8f189cc281c6fdee9c5d7eae804e88ea51d9eb6c` | Unsigned Windows NSIS installer; installed & launched outside repo (`1456x939` `PrintWindow` verified) |
+| `MarketPlus-v2.6.0-android-arm64-unsigned.apk` | `37,338,522` B (`35.61 MiB`) | `27495a23521a21015e3699310749ca72c78515582964e0a990b15405120cccbc` | Unsigned release APK (`versionCode 260`); sign with release keystore before `adb install -r` |
+| `sbom.spdx.json` | `207,200` B | `51c5c733dc60be0247ceebde28e79f22fbb542546bf0624587b3e7b20f9b2bbd` | SPDX 2.3 manifest covering `967` Cargo, npm, and Gradle runtime packages |
+| `SHA256SUMS.txt` | `301` B | `7b10b82f434db8454efab488751ba28da12f763e3fc2eb021ec2db8b1090669f` | Digest manifest matching all three release artifacts |
 
-## Upgrade instructions
+## Signing the Android release APK
 
-- **Windows**: Download `MarketPlus-v2.5.0-windows-x64-setup.exe`, verify SHA-256 against `SHA256SUMS.txt`, and run the installer (`More info -> Run anyway` if SmartScreen warns about an unsigned publisher).
-- **Android**: Same-signature upgrade supported over `v2.3.0` / `v2.4.0` (`adb install -r MarketPlus-v2.5.0-android-arm64.apk`). Uninstall debug builds first if installing from a local `:assembleDebug` environment.
+Because the release keystore passphrase is kept outside automated environments, `MarketPlus-v2.6.0-android-arm64-unsigned.apk` ships unsigned. To sign it with your local keystore for in-place upgrade over `v2.5.0`:
+
+```powershell
+apksigner sign --ks "$env:LOCALAPPDATA\MarketPlus\marketplus-release.jks" --out MarketPlus-v2.6.0-android-arm64.apk MarketPlus-v2.6.0-android-arm64-unsigned.apk
+```
 
 ## Honest limitations and blockers
 
-- **Analysis only**: Order execution, paper trading bots, and brokerage custody are disabled (`labs.paperTrading = OFF`).
-- **Windows code signing**: Commercial Authenticode EV/OV certificate is absent on the build host, so `MarketPlus-v2.5.0-windows-x64-setup.exe` is unsigned.
-- **Commercial data feeds**: Live IDX Broker Summary API (`docs/adr/ADR-007-idx-broker-summary-source.md`) and paid FX Economic Calendar remain `BLOCKED` without licensed user credentials. Yahoo RSS returns `0` headlines for unindexed `.JK` equities (`BBCA.JK`) and abstains honestly.
+- **Analysis only**: Order placement, brokerage custody, and live execution remain disabled (`labs.paperTrading = OFF`).
+- **Windows & Android signing**: Commercial Authenticode cert is absent on the build host (NSIS installer unsigned), and Android keystore passphrase was omitted from session env (unsigned release APK published alongside verified Gradle unit tests, `:lintDebug`, `:lintVitalRelease`, and `arm64-v8a` / `x86_64` `.so` cross-compilation).
+- **Commercial data feeds**: Live IDX Broker Summary API (`ADR-007`) and paid FX Economic Calendar remain `BLOCKED` without licensed keys.
