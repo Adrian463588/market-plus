@@ -6,11 +6,16 @@ import {
   createSeriesMarkers,
   HistogramSeries,
   IChartApi,
+  IPriceLine,
   ISeriesApi,
+  ISeriesMarkersPluginApi,
   LineSeries,
   LineStyle,
+  Logical,
+  LogicalRange,
   PriceScaleMode,
   SeriesMarker,
+  SeriesType,
   Time,
   UTCTimestamp,
 } from 'lightweight-charts';
@@ -41,6 +46,7 @@ export interface ChartWorkspaceProps {
   instrument: Instrument;
   interval: string;
   rangeCode: string;
+  rangeTrigger?: number;
   bars: Bar[];
   quote: LiveQuote | null;
   indicators: Record<string, Array<number | null>>;
@@ -103,10 +109,68 @@ function toHeikinAshi(bars: Bar[]) {
   return out;
 }
 
+const RANGE_SECONDS: Record<string, number> = {
+  '1D': 86_400,
+  '5D': 5 * 86_400,
+  '1M': 30 * 86_400,
+  '3M': 90 * 86_400,
+  '6M': 180 * 86_400,
+  '1Y': 365 * 86_400,
+};
+
+function alignSeriesPoints(
+  visibleBars: Bar[],
+  totalBarsLen: number,
+  values: Array<number | null> | undefined
+): Array<{ time: UTCTimestamp; value: number }> {
+  if (!values || values.length === 0 || visibleBars.length === 0) return [];
+  const shift = values.length - totalBarsLen;
+  const pts: Array<{ time: UTCTimestamp; value: number }> = [];
+  for (let i = 0; i < visibleBars.length; i++) {
+    const val = values[i + shift];
+    if (val !== null && val !== undefined && Number.isFinite(val)) {
+      pts.push({
+        time: Math.floor(visibleBars[i].open_ts / 1000) as UTCTimestamp,
+        value: val,
+      });
+    }
+  }
+  return pts;
+}
+
+function applyRangeWindow(chart: IChartApi, visibleBars: Bar[], rangeCode: string) {
+  const ts = chart.timeScale();
+  if (rangeCode === 'All' || visibleBars.length < 2) {
+    ts.fitContent();
+    return;
+  }
+  const spanSec = RANGE_SECONDS[rangeCode];
+  if (!spanSec) {
+    ts.fitContent();
+    return;
+  }
+  const firstSec = Math.floor(visibleBars[0].open_ts / 1000);
+  const lastSec = Math.floor(visibleBars[visibleBars.length - 1].open_ts / 1000);
+  const targetFrom = lastSec - spanSec;
+  if (targetFrom <= firstSec) {
+    ts.fitContent();
+    return;
+  }
+  try {
+    ts.setVisibleRange({
+      from: targetFrom as Time,
+      to: lastSec as Time,
+    });
+  } catch {
+    ts.fitContent();
+  }
+}
+
 export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
   instrument,
   interval,
   rangeCode,
+  rangeTrigger = 0,
   bars,
   quote,
   indicators,
@@ -161,9 +225,29 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
   const [customExpr, setCustomExpr] = useState('close - sma(close, 20)');
   const [customSeries, setCustomSeries] = useState<Array<number | null> | null>(null);
   const [crosshairBar, setCrosshairBar] = useState<Bar | null>(null);
+  const [isViewingHistory, setIsViewingHistory] = useState(false);
 
   const instrumentKey = canonicalKey(instrument.id);
   const reqKeyRef = useRef<string>('');
+  const visibleBarsRef = useRef<Bar[]>([]);
+  const mainSeriesRef = useRef<ISeriesApi<'Candlestick'> | ISeriesApi<'Bar'> | ISeriesApi<'Line'> | null>(null);
+  const volSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const overlaySeriesRefs = useRef<Array<ISeriesApi<SeriesType>>>([]);
+  const markerPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const priceLineRefs = useRef<IPriceLine[]>([]);
+  const savedLogicalRangeRef = useRef<LogicalRange | null>(null);
+  const programmaticRangeRef = useRef(false);
+  const ignoreRangeUntilRef = useRef<number>(0);
+  const lastCameraScopeRef = useRef<string>('');
+  const lastRangeTriggerRef = useRef<number>(rangeTrigger);
+  const lastMainMetaRef = useRef<{
+    scope: string;
+    style: ChartStyle;
+    replayCount: number | null;
+    firstTs: number;
+    secondTs: number | null;
+    count: number;
+  } | null>(null);
 
   const visibleBars = useMemo(() => {
     if (replayCount !== null && replayCount > 0 && replayCount <= bars.length) {
@@ -171,6 +255,8 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
     }
     return bars;
   }, [bars, replayCount]);
+  visibleBarsRef.current = visibleBars;
+  const hasBars = visibleBars.length > 0;
 
   useEffect(() => {
     setReplayCount(null);
@@ -354,12 +440,19 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fullscreen, handleDeleteDrawing, handleRedo, handleUndo, selectedDrawingId, tool]);
 
-  // Main Lightweight Charts lifecycle — decoupled from drawing edits to eliminate flicker
+  // 1. Chart instance lifecycle — created once per theme/scale/fullscreen/presence, never destroyed by ticks or indicator changes
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || visibleBars.length === 0) {
+    if (!el || !hasBars) {
+      chartRef.current = null;
       setChartObj(null);
       setSeriesObj(null);
+      mainSeriesRef.current = null;
+      volSeriesRef.current = null;
+      overlaySeriesRefs.current = [];
+      markerPluginRef.current = null;
+      priceLineRefs.current = [];
+      lastMainMetaRef.current = null;
       return;
     }
 
@@ -393,9 +486,182 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
     });
     chartRef.current = chart;
     setChartObj(chart);
+    mainSeriesRef.current = null;
+    volSeriesRef.current = null;
+    overlaySeriesRefs.current = [];
+    markerPluginRef.current = null;
+    priceLineRefs.current = [];
+    lastMainMetaRef.current = null;
 
+    chart.subscribeCrosshairMove((param) => {
+      if (!param.time) {
+        setCrosshairBar(null);
+        return;
+      }
+      const tsMs = Number(param.time) * 1000;
+      const found = visibleBarsRef.current.find((b) => Math.abs(b.open_ts - tsMs) < 1000);
+      if (found) setCrosshairBar(found);
+    });
+
+    const handleLogicalRangeChange = (lr: LogicalRange | null) => {
+      if (programmaticRangeRef.current || Date.now() < ignoreRangeUntilRef.current || !lr) return;
+      savedLogicalRangeRef.current = lr;
+      const len = visibleBarsRef.current.length;
+      setIsViewingHistory(len > 5 && lr.to < len - 2.5);
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleLogicalRangeChange);
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = entry.contentRect.width;
+        if (w > 100) {
+          chart.applyOptions({ width: w });
+        }
+      }
+    });
+    ro.observe(el);
+
+    return () => {
+      ro.disconnect();
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleLogicalRangeChange);
+      try {
+        markerPluginRef.current?.detach();
+      } catch {
+        // chart removal cleans plugins
+      }
+      chart.remove();
+      chartRef.current = null;
+      mainSeriesRef.current = null;
+      volSeriesRef.current = null;
+      overlaySeriesRefs.current = [];
+      markerPluginRef.current = null;
+      priceLineRefs.current = [];
+      lastMainMetaRef.current = null;
+      setChartObj(null);
+      setSeriesObj(null);
+    };
+  }, [theme, logScale, fullscreen, hasBars]);
+
+  // 2. Main price & volume series lifecycle — uses incremental update() on live ticks and preserves historical pan viewport
+  useEffect(() => {
+    const chart = chartObj;
+    if (!chart || visibleBars.length === 0) return;
+
+    const isDark = theme === 'dark';
     const upColor = isDark ? '#34C38F' : '#16734D';
     const downColor = isDark ? '#F06A78' : '#B13A48';
+    const cameraScope = `${instrumentKey}:${interval}`;
+    const prevMeta = lastMainMetaRef.current;
+
+    const sameBase =
+      prevMeta !== null &&
+      prevMeta.scope === cameraScope &&
+      prevMeta.style === style &&
+      prevMeta.replayCount === replayCount &&
+      mainSeriesRef.current !== null &&
+      volSeriesRef.current !== null;
+
+    const isTickUpdateSameWindow =
+      sameBase &&
+      visibleBars[0].open_ts === prevMeta.firstTs &&
+      visibleBars.length >= prevMeta.count &&
+      visibleBars.length <= prevMeta.count + 2;
+
+    const isRingRoll =
+      sameBase &&
+      prevMeta.secondTs !== null &&
+      visibleBars[0].open_ts === prevMeta.secondTs &&
+      visibleBars.length === prevMeta.count;
+
+    if ((isTickUpdateSameWindow || isRingRoll) && mainSeriesRef.current && volSeriesRef.current) {
+      const ha = style === 'heikin_ashi' ? toHeikinAshi(visibleBars) : null;
+      const startUpdate = Math.max(0, prevMeta.count - 1);
+      for (let i = startUpdate; i < visibleBars.length; i++) {
+        const b = visibleBars[i];
+        const t = Math.floor(b.open_ts / 1000) as UTCTimestamp;
+        if (style === 'line') {
+          (mainSeriesRef.current as ISeriesApi<'Line'>).update({ time: t, value: Number(b.close) });
+        } else if (style === 'heikin_ashi' && ha) {
+          (mainSeriesRef.current as ISeriesApi<'Candlestick'>).update(ha[i]);
+        } else {
+          (mainSeriesRef.current as ISeriesApi<'Candlestick' | 'Bar'>).update({
+            time: t,
+            open: Number(b.open),
+            high: Number(b.high),
+            low: Number(b.low),
+            close: Number(b.close),
+          });
+        }
+        volSeriesRef.current.update({
+          time: t,
+          value: Number(b.volume),
+          color: Number(b.close) >= Number(b.open) ? `${upColor}55` : `${downColor}55`,
+        });
+      }
+      if (isRingRoll && savedLogicalRangeRef.current) {
+        savedLogicalRangeRef.current = {
+          from: ((savedLogicalRangeRef.current.from as number) - 1) as Logical,
+          to: ((savedLogicalRangeRef.current.to as number) - 1) as Logical,
+        };
+      }
+      lastMainMetaRef.current = {
+        scope: cameraScope,
+        style,
+        replayCount,
+        firstTs: visibleBars[0].open_ts,
+        secondTs: visibleBars[1]?.open_ts ?? null,
+        count: visibleBars.length,
+      };
+      if (lastRangeTriggerRef.current !== rangeTrigger) {
+        lastRangeTriggerRef.current = rangeTrigger;
+        programmaticRangeRef.current = true;
+        savedLogicalRangeRef.current = null;
+        setIsViewingHistory(false);
+        applyRangeWindow(chart, visibleBars, rangeCode);
+        programmaticRangeRef.current = false;
+      }
+      return;
+    }
+
+    // Remove previous main + volume + overlay plugins before recreating main series
+    try {
+      markerPluginRef.current?.detach();
+    } catch {
+      // ignore
+    }
+    markerPluginRef.current = null;
+    for (const pl of priceLineRefs.current) {
+      try {
+        mainSeriesRef.current?.removePriceLine(pl);
+      } catch {
+        // ignore
+      }
+    }
+    priceLineRefs.current = [];
+    for (const s of overlaySeriesRefs.current) {
+      try {
+        chart.removeSeries(s);
+      } catch {
+        // ignore
+      }
+    }
+    overlaySeriesRefs.current = [];
+    if (mainSeriesRef.current) {
+      try {
+        chart.removeSeries(mainSeriesRef.current);
+      } catch {
+        // ignore
+      }
+      mainSeriesRef.current = null;
+    }
+    if (volSeriesRef.current) {
+      try {
+        chart.removeSeries(volSeriesRef.current);
+      } catch {
+        // ignore
+      }
+      volSeriesRef.current = null;
+    }
 
     let mainSeries: ISeriesApi<'Candlestick'> | ISeriesApi<'Bar'> | ISeriesApi<'Line'>;
     if (style === 'line') {
@@ -453,6 +719,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
       s.setData(data);
       mainSeries = s;
     }
+    mainSeriesRef.current = mainSeries;
     setSeriesObj(mainSeries);
 
     const vol = chart.addSeries(HistogramSeries, {
@@ -468,20 +735,73 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
         color: Number(b.close) >= Number(b.open) ? `${upColor}55` : `${downColor}55`,
       }))
     );
+    volSeriesRef.current = vol;
 
+    lastMainMetaRef.current = {
+      scope: cameraScope,
+      style,
+      replayCount,
+      firstTs: visibleBars[0].open_ts,
+      secondTs: visibleBars[1]?.open_ts ?? null,
+      count: visibleBars.length,
+    };
+
+    const scopeChanged = lastCameraScopeRef.current !== cameraScope;
+    const rangeClicked = lastRangeTriggerRef.current !== rangeTrigger;
+    lastCameraScopeRef.current = cameraScope;
+    lastRangeTriggerRef.current = rangeTrigger;
+
+    programmaticRangeRef.current = true;
+    if (scopeChanged || rangeClicked || !savedLogicalRangeRef.current) {
+      savedLogicalRangeRef.current = null;
+      setIsViewingHistory(false);
+      applyRangeWindow(chart, visibleBars, rangeCode);
+    } else {
+      try {
+        chart.timeScale().setVisibleLogicalRange(savedLogicalRangeRef.current);
+      } catch {
+        applyRangeWindow(chart, visibleBars, rangeCode);
+      }
+    }
+    programmaticRangeRef.current = false;
+  }, [chartObj, visibleBars, theme, style, instrumentKey, interval, replayCount, rangeCode, rangeTrigger]);
+
+  // 3. Indicators, oscillator sub-panes, price lines & BUY/SELL markers — decoupled from camera resets & aligned from tail
+  useEffect(() => {
+    const chart = chartObj;
+    const mainSeries = mainSeriesRef.current;
+    if (!chart || !mainSeries || seriesObj !== mainSeries || visibleBars.length === 0) return;
+
+    try {
+      markerPluginRef.current?.detach();
+    } catch {
+      // ignore
+    }
+    markerPluginRef.current = null;
+    for (const pl of priceLineRefs.current) {
+      try {
+        mainSeries.removePriceLine(pl);
+      } catch {
+        // ignore
+      }
+    }
+    priceLineRefs.current = [];
+    for (const s of overlaySeriesRefs.current) {
+      try {
+        chart.removeSeries(s);
+      } catch {
+        // ignore
+      }
+    }
+    overlaySeriesRefs.current = [];
+
+    const totalLen = bars.length;
     const addOverlay = (key: string, color: string) => {
-      const arr = indicators[key];
-      if (!arr || arr.length === 0) return;
+      const pts = alignSeriesPoints(visibleBars, totalLen, indicators[key]);
+      if (pts.length === 0) return;
       const line = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false });
-      const pts = visibleBars
-        .map((b, i) => {
-          const val = arr[i];
-          return val !== null && val !== undefined
-            ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
-            : null;
-        })
-        .filter((x): x is { time: UTCTimestamp; value: number } => x !== null);
       line.setData(pts);
+      overlaySeriesRefs.current.push(line);
     };
 
     if (showSma7) addOverlay('sma7', '#0D9488');
@@ -504,14 +824,16 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
       ];
       levels.forEach(([title, price, color]) => {
         if (typeof price === 'number' && Number.isFinite(price)) {
-          mainSeries.createPriceLine({
-            price,
-            color,
-            lineWidth: 1,
-            lineStyle: LineStyle.Dashed,
-            axisLabelVisible: true,
-            title,
-          });
+          priceLineRefs.current.push(
+            mainSeries.createPriceLine({
+              price,
+              color,
+              lineWidth: 1,
+              lineStyle: LineStyle.Dashed,
+              axisLabelVisible: true,
+              title,
+            })
+          );
         }
       });
     }
@@ -525,24 +847,32 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
         ['Fib 78.6%', fibLevels.level_786, '#94A3B8'],
       ];
       ratios.forEach(([title, price, color]) => {
-        mainSeries.createPriceLine({
-          price,
-          color,
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true,
-          title,
-        });
+        priceLineRefs.current.push(
+          mainSeries.createPriceLine({
+            price,
+            color,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title,
+          })
+        );
       });
     }
 
-    let markerPlugin: ReturnType<typeof createSeriesMarkers<Time>> | null = null;
     if (showWaveSignals) {
-      const offset = bars.length - visibleBars.length;
+      const refLen = Math.max(
+        bars.length,
+        indicators.rsi14?.length ?? 0,
+        indicators.sma20?.length ?? 0,
+        indicators.macd_line?.length ?? 0,
+        indicators.macd?.length ?? 0
+      );
+      const shift = refLen - bars.length;
       const wolfeMarkers: Array<SeriesMarker<Time>> = patterns
         .filter((p) => p.signal_marker === 'BUY' || p.signal_marker === 'SELL')
         .map((p): SeriesMarker<Time> | null => {
-          const barIdx = (p.marker_index ?? p.detected_at_index) - offset;
+          const barIdx = (p.marker_index ?? p.detected_at_index) - shift;
           const b = visibleBars[barIdx];
           if (!b) return null;
           const isBuy = p.signal_marker === 'BUY';
@@ -557,7 +887,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
         .filter((m): m is SeriesMarker<Time> => m !== null)
         .sort((a, b) => Number(a.time) - Number(b.time));
       if (wolfeMarkers.length > 0) {
-        markerPlugin = createSeriesMarkers(mainSeries, wolfeMarkers);
+        markerPluginRef.current = createSeriesMarkers(mainSeries, wolfeMarkers);
       }
       const wolfeWithChannels = [...patterns]
         .reverse()
@@ -565,7 +895,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
       if (wolfeWithChannels?.channel_points) {
         const pts = wolfeWithChannels.channel_points;
         const mapPt = ([barIdx, price]: [number, number]) => {
-          const b = visibleBars[barIdx - offset];
+          const b = visibleBars[barIdx - shift];
           return b ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: price } : null;
         };
         const line135 = [pts[0], pts[2], pts[4]]
@@ -583,6 +913,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
             priceLineVisible: false,
           });
           ch135.setData(line135);
+          overlaySeriesRefs.current.push(ch135);
         }
         if (line24.length >= 2) {
           const ch24 = chart.addSeries(LineSeries, {
@@ -592,133 +923,82 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
             priceLineVisible: false,
           });
           ch24.setData(line24);
+          overlaySeriesRefs.current.push(ch24);
         }
       }
     }
 
     if (showRsiPane && indicators.rsi14) {
-      const rsiLine = chart.addSeries(
-        LineSeries,
-        { color: '#7C5AC2', lineWidth: 1, priceLineVisible: false },
-        1
-      );
-      const pts = visibleBars
-        .map((b, i) => {
-          const val = indicators.rsi14[i];
-          return val !== null && val !== undefined
-            ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
-            : null;
-        })
-        .filter((x): x is { time: UTCTimestamp; value: number } => x !== null);
-      rsiLine.setData(pts);
+      const pts = alignSeriesPoints(visibleBars, totalLen, indicators.rsi14);
+      if (pts.length > 0) {
+        const rsiLine = chart.addSeries(
+          LineSeries,
+          { color: '#7C5AC2', lineWidth: 1, priceLineVisible: false },
+          1
+        );
+        rsiLine.setData(pts);
+        overlaySeriesRefs.current.push(rsiLine);
+      }
     }
 
     const macdArr = indicators.macd_line ?? indicators.macd;
     if (showMacdPane && macdArr) {
-      const paneIdx = showRsiPane ? 2 : 1;
-      const macdLine = chart.addSeries(
-        LineSeries,
-        { color: '#38BDF8', lineWidth: 1, priceLineVisible: false },
-        paneIdx
-      );
-      macdLine.setData(
-        visibleBars
-          .map((b, i) => {
-            const val = macdArr[i];
-            return val !== null && val !== undefined
-              ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
-              : null;
-          })
-          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
-      );
+      const pts = alignSeriesPoints(visibleBars, totalLen, macdArr);
+      if (pts.length > 0) {
+        const paneIdx = showRsiPane ? 2 : 1;
+        const macdLine = chart.addSeries(
+          LineSeries,
+          { color: '#38BDF8', lineWidth: 1, priceLineVisible: false },
+          paneIdx
+        );
+        macdLine.setData(pts);
+        overlaySeriesRefs.current.push(macdLine);
+      }
     }
 
     if (showStochPane && indicators.stoch_k) {
+      const kPts = alignSeriesPoints(visibleBars, totalLen, indicators.stoch_k);
       const paneIdx = 1 + (showRsiPane ? 1 : 0) + (showMacdPane ? 1 : 0);
-      const stochK = chart.addSeries(
-        LineSeries,
-        { color: '#38BDF8', lineWidth: 1, priceLineVisible: false },
-        paneIdx
-      );
-      stochK.setData(
-        visibleBars
-          .map((b, i) => {
-            const val = indicators.stoch_k[i];
-            return val !== null && val !== undefined
-              ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
-              : null;
-          })
-          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
-      );
-      if (indicators.stoch_d) {
-        const stochD = chart.addSeries(
+      if (kPts.length > 0) {
+        const stochK = chart.addSeries(
           LineSeries,
-          { color: '#F59E0B', lineWidth: 1, priceLineVisible: false },
+          { color: '#38BDF8', lineWidth: 1, priceLineVisible: false },
           paneIdx
         );
-        stochD.setData(
-          visibleBars
-            .map((b, i) => {
-              const val = indicators.stoch_d[i];
-              return val !== null && val !== undefined
-                ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
-                : null;
-            })
-            .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
-        );
+        stochK.setData(kPts);
+        overlaySeriesRefs.current.push(stochK);
+      }
+      if (indicators.stoch_d) {
+        const dPts = alignSeriesPoints(visibleBars, totalLen, indicators.stoch_d);
+        if (dPts.length > 0) {
+          const stochD = chart.addSeries(
+            LineSeries,
+            { color: '#F59E0B', lineWidth: 1, priceLineVisible: false },
+            paneIdx
+          );
+          stochD.setData(dPts);
+          overlaySeriesRefs.current.push(stochD);
+        }
       }
     }
 
     if (customSeries) {
-      const cLine = chart.addSeries(LineSeries, { color: '#D97706', lineWidth: 1, priceLineVisible: false }, 1);
-      cLine.setData(
-        visibleBars
-          .map((b, i) => {
-            const val = customSeries[i];
-            return val !== null && val !== undefined
-              ? { time: Math.floor(b.open_ts / 1000) as UTCTimestamp, value: val }
-              : null;
-          })
-          .filter((x): x is { time: UTCTimestamp; value: number } => x !== null)
-      );
+      const pts = alignSeriesPoints(visibleBars, totalLen, customSeries);
+      if (pts.length > 0) {
+        const cLine = chart.addSeries(LineSeries, { color: '#D97706', lineWidth: 1, priceLineVisible: false }, 1);
+        cLine.setData(pts);
+        overlaySeriesRefs.current.push(cLine);
+      }
     }
-
-    chart.subscribeCrosshairMove((param) => {
-      if (!param.time) {
-        setCrosshairBar(null);
-        return;
-      }
-      const tsMs = Number(param.time) * 1000;
-      const found = visibleBars.find((b) => Math.abs(b.open_ts - tsMs) < 1000);
-      if (found) setCrosshairBar(found);
-    });
-
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = entry.contentRect.width;
-        if (w > 100) {
-          chart.applyOptions({ width: w });
-        }
-      }
-    });
-    ro.observe(el);
-    chart.timeScale().fitContent();
-
-    return () => {
-      ro.disconnect();
-      markerPlugin?.detach();
-      chart.remove();
-      chartRef.current = null;
-      setChartObj(null);
-      setSeriesObj(null);
-    };
   }, [
+    chartObj,
+    seriesObj,
     visibleBars,
     bars.length,
-    theme,
-    style,
-    logScale,
-    fullscreen,
+    indicators,
+    patterns,
+    fibLevels,
+    planLines,
     showSma7,
     showSma20,
     showSma30,
@@ -731,15 +1011,29 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
     showMacdPane,
     showStochPane,
     showPlanLines,
-    planLines,
-    fibLevels,
-    patterns,
-    indicators,
     customSeries,
   ]);
 
   const handleFitChart = () => {
+    savedLogicalRangeRef.current = null;
+    setIsViewingHistory(false);
+    programmaticRangeRef.current = true;
+    ignoreRangeUntilRef.current = Date.now() + 250;
     chartRef.current?.timeScale().fitContent();
+    programmaticRangeRef.current = false;
+  };
+
+  const handleJumpToLatest = () => {
+    savedLogicalRangeRef.current = null;
+    setIsViewingHistory(false);
+    programmaticRangeRef.current = true;
+    ignoreRangeUntilRef.current = Date.now() + 500;
+    const ts = chartRef.current?.timeScale();
+    ts?.scrollToRealTime();
+    if (ts && typeof ts.scrollToPosition === 'function') {
+      ts.scrollToPosition(0, false);
+    }
+    programmaticRangeRef.current = false;
   };
 
   const handleExportPng = () => {
@@ -813,13 +1107,13 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
           </div>
 
           {livePrice !== null && (
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontVariantNumeric: 'tabular-nums' }}>
               <span style={{ fontSize: '20px', fontWeight: 700 }}>
                 {livePrice >= 1000 ? livePrice.toLocaleString(undefined, { maximumFractionDigits: 2 }) : livePrice}
               </span>
               {pctChange !== null && (
                 <span className={`mp-badge ${pctChange >= 0 ? 'mp-badge-up' : 'mp-badge-down'}`}>
-                  {pctChange >= 0 ? '+' : ''}
+                  {pctChange >= 0 ? '▲ +' : '▼ '}
                   {pctChange.toFixed(2)}%
                 </span>
               )}
@@ -927,6 +1221,16 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
           >
             Fit
           </button>
+
+          {isViewingHistory && (
+            <button
+              className="mp-btn mp-btn-primary"
+              style={{ minHeight: '30px', padding: '2px 8px', fontSize: '12px', whiteSpace: 'nowrap' }}
+              onClick={handleJumpToLatest}
+            >
+              Jump to Latest →
+            </button>
+          )}
 
           <button
             className="mp-btn"
@@ -1078,7 +1382,7 @@ export const ChartWorkspace: React.FC<ChartWorkspaceProps> = ({
             gap: '8px',
           }}
         >
-          <div style={{ fontSize: '12px' }}>
+          <div style={{ fontSize: '12px', fontVariantNumeric: 'tabular-nums' }}>
             {activeBar ? (
               <span>
                 O <strong>{activeBar.open}</strong> · H <strong>{activeBar.high}</strong> · L{' '}

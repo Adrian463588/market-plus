@@ -6,12 +6,14 @@ interface AiAnalystsPanelProps {
   instrumentKey: string;
   symbol: string;
   ollamaHealth: OllamaHealth | null;
+  embedded?: boolean;
 }
 
 export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
   instrumentKey,
   symbol,
   ollamaHealth,
+  embedded = false,
 }) => {
   const localModels = (ollamaHealth?.available_models ?? []).filter((m) => !m.includes(':cloud'));
   const [selectedModel, setSelectedModel] = useState<string>(() => localModels[0] ?? 'gemma4:e2b');
@@ -75,14 +77,20 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
   };
 
   return (
-    <div className="mp-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <div className={embedded ? undefined : 'mp-card'} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div>
-          <strong>Local Multi-Role AI Analysts ({symbol})</strong>
-          <div className="mp-muted" style={{ fontSize: '12px' }}>
-            Loopback Ollama only · Technical, News/Sentiment &amp; Risk briefs validated for 100% numeric faithfulness
+        {!embedded && (
+          <div>
+            <strong>AI Research Consensus ({symbol})</strong>
+            <div
+              className="mp-muted"
+              style={{ fontSize: '12px' }}
+              title="Runs locally via loopback Ollama (127.0.0.1) with strict numeric faithfulness checks and read-only evidence access"
+            >
+              Summarizes verified local data across Technical, News, and Risk views
+            </div>
           </div>
-        </div>
+        )}
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
           <label htmlFor="mp-local-model-select" className="mp-sr-only">
             Local Ollama model
@@ -126,11 +134,14 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
       {consensus && (
         <>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span className={consensus.offline_fallback ? 'mp-badge mp-badge-amber' : 'mp-badge mp-badge-up'}>
-              {consensus.offline_fallback ? 'Deterministic FactBundle Summary' : `Verified Local Model: ${consensus.model_used}`}
+            <span
+              className={consensus.offline_fallback ? 'mp-badge mp-badge-amber' : 'mp-badge mp-badge-up'}
+              title={`Model: ${consensus.model_used} | Citations: ${consensus.cited_fact_ids.join(', ') || 'None'}`}
+            >
+              {consensus.offline_fallback ? 'Rule-Based Summary (Ollama Offline)' : `Local Model: ${consensus.model_used}`}
             </span>
             <span className="mp-muted" style={{ fontSize: '12px' }}>
-              Facts cited: {consensus.cited_fact_ids.join(', ') || 'None'}
+              {consensus.cited_fact_ids.length} verified facts cited
             </span>
           </div>
 
@@ -183,7 +194,7 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
             type="search"
             value={corpusQuery}
             onChange={(e) => setCorpusQuery(e.target.value)}
-            placeholder={`Search local FTS5 filings & evidence for ${symbol}…`}
+            placeholder={`Search local filings, news, and notes for ${symbol}…`}
             style={{
               flex: '1 1 240px',
               minHeight: '36px',
@@ -213,7 +224,7 @@ export const AiAnalystsPanel: React.FC<AiAnalystsPanelProps> = ({
         )}
       </div>
 
-      <DisclaimerNote context="ai" compact />
+      {!embedded && <DisclaimerNote context="ai" compact />}
     </div>
   );
 };

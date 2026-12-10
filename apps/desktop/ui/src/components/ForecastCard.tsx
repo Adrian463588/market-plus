@@ -8,6 +8,7 @@ interface ForecastCardProps {
   forecast: ForecastReport | null;
   ledger: ForecastWithEvaluation[];
   busy: boolean;
+  embedded?: boolean;
   onHorizonChange: (h: 7 | 20) => void;
   onRunForecast: () => void;
   onScoreLedger: () => void;
@@ -19,6 +20,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
   forecast,
   ledger,
   busy,
+  embedded = false,
   onHorizonChange,
   onRunForecast,
   onScoreLedger,
@@ -26,16 +28,18 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
   const dirIcon = (r: number) => (r >= 0 ? '▲ +' : '▼ ');
 
   return (
-    <div className="mp-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <div className={embedded ? undefined : 'mp-card'} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div>
-          <strong>
-            Quantile Forecast Band ({symbol} · {horizonDays}D)
-          </strong>
-          <div className="mp-muted" style={{ fontSize: '12px' }}>
-            Walk-forward log-return bands (q10 / q50 / q90) gated against M0 &amp; M1 baselines
+        {!embedded && (
+          <div>
+            <strong>
+              Quantile Forecast ({symbol} · {horizonDays}D)
+            </strong>
+            <div className="mp-muted" style={{ fontSize: '12px' }}>
+              Projected {horizonDays}-day price bounds (10th, 50th, and 90th percentile) from historical volatility
+            </div>
           </div>
-        </div>
+        )}
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -53,8 +57,8 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
           >
             20D
           </button>
-          <button type="button" className="mp-btn" onClick={onScoreLedger}>
-            Score Matured
+          <button type="button" className="mp-btn" onClick={onScoreLedger} title="Evaluate matured historical forecasts against realized prices">
+            Check Past Results
           </button>
           <button
             type="button"
@@ -70,7 +74,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
 
       {!forecast ? (
         <div className="mp-empty">
-          Run a {horizonDays}D forecast to inspect out-of-sample pinball loss, 80% coverage, and Promotion Gate status.
+          Run a {horizonDays}-day forecast to inspect projected price bounds, empirical coverage, and baseline checks.
         </div>
       ) : (
         <>
@@ -222,7 +226,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
         </div>
       )}
 
-      <DisclaimerNote context="forecast" compact />
+      {!embedded && <DisclaimerNote context="forecast" compact />}
     </div>
   );
 };

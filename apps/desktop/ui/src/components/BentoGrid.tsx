@@ -4,6 +4,7 @@ import { api } from '../ipc';
 export interface BentoTileItem {
   id: string;
   title: string;
+  subtitle?: string;
   spanCols: 4 | 6 | 8 | 12;
   accentToken: string;
   content: React.ReactNode;
@@ -106,14 +107,21 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ layoutId, tiles }) => {
             gap: '8px',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-            <strong style={{ fontSize: '13px' }}>{tile.title}</strong>
-            <div style={{ display: 'flex', gap: '4px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+            <div>
+              <strong style={{ fontSize: '14px', letterSpacing: '-0.01em' }}>{tile.title}</strong>
+              {tile.subtitle && (
+                <div className="mp-muted" style={{ fontSize: '12px', marginTop: '2px' }}>
+                  {tile.subtitle}
+                </div>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
               <button
                 type="button"
                 aria-label={`Move ${tile.title} earlier`}
-                className="mp-btn"
-                style={{ padding: '2px 8px', minHeight: '28px', fontSize: '11px' }}
+                className="mp-btn-ghost mp-bento-order-btn"
+                style={{ padding: '2px 7px', minHeight: '26px', fontSize: '11px' }}
                 disabled={idx === 0}
                 onClick={() => moveTile(idx, -1)}
               >
@@ -122,8 +130,8 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ layoutId, tiles }) => {
               <button
                 type="button"
                 aria-label={`Move ${tile.title} later`}
-                className="mp-btn"
-                style={{ padding: '2px 8px', minHeight: '28px', fontSize: '11px' }}
+                className="mp-btn-ghost mp-bento-order-btn"
+                style={{ padding: '2px 7px', minHeight: '26px', fontSize: '11px' }}
                 disabled={idx === orderedTiles.length - 1}
                 onClick={() => moveTile(idx, 1)}
               >

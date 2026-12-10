@@ -121,6 +121,9 @@ export function App() {
   const [searchLimit, setSearchLimit] = useState(40);
   const [interval, setInterval] = useState('1d');
   const [rangeCode, setRangeCode] = useState('6M');
+  const [rangeTrigger, setRangeTrigger] = useState(0);
+  const rangeCodeRef = useRef(rangeCode);
+  rangeCodeRef.current = rangeCode;
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [inspectorWidth, setInspectorWidth] = useState(320);
@@ -314,17 +317,22 @@ export function App() {
       try {
         let b = await api.getBars(targetKey, targetIv, 500);
         if (activeReqSeqRef.current !== reqSeq) return;
-        if (b.length === 0) {
-          // Auto-fetch live history for newly discovered or uncached symbols
-          b = await api
-            .refreshBarsRange(targetKey, targetIv, rangeCode, 250)
+        const needBackfill = b.length === 0 || ((targetIv === '1w' || targetIv === '1M') && b.length < 60);
+        if (needBackfill) {
+          const fetchRange = targetIv === '1M' || targetIv === '1w' ? 'All' : rangeCodeRef.current;
+          const fetched = await api
+            .refreshBarsRange(targetKey, targetIv, fetchRange, 500)
             .catch((error) => {
-              if (activeReqSeqRef.current === reqSeq) setErrorMsg(String(error));
+              if (activeReqSeqRef.current === reqSeq && b.length === 0) setErrorMsg(String(error));
               return [];
             });
           if (activeReqSeqRef.current !== reqSeq) return;
-          if (b.length > 0) {
+          if (fetched.length > 0) {
             freshSessionKeysRef.current[`${targetKey}:${targetIv}`] = true;
+            const canonicalBars = await api.getBars(targetKey, targetIv, 500).catch(() => fetched);
+            if (activeReqSeqRef.current !== reqSeq) return;
+            if (canonicalBars.length >= fetched.length) b = canonicalBars;
+            else b = fetched;
           }
         }
         setBars(b);
@@ -397,7 +405,7 @@ export function App() {
         if (activeReqSeqRef.current === reqSeq) setLoading(false);
       }
     },
-    [selectedKey, interval, selectedInstrument, rangeCode]
+    [selectedKey, interval, selectedInstrument]
   );
 
   useEffect(() => {
@@ -562,7 +570,8 @@ export function App() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const fetched = await api.refreshBarsRange(targetKey, targetIv, rangeCode, 300);
+      const fetchRange = rangeCode === 'All' || rangeCode === '1Y' ? rangeCode : '1Y';
+      const fetched = await api.refreshBarsRange(targetKey, targetIv, fetchRange, 500);
       if (activeReqSeqRef.current !== reqSeq) return;
       setBars(fetched);
       freshSessionKeysRef.current[`${targetKey}:${targetIv}`] = true;
@@ -591,6 +600,7 @@ export function App() {
   const handleRangeChange = useCallback(
     async (nextRange: string) => {
       setRangeCode(nextRange);
+      setRangeTrigger((n) => n + 1);
       if (!isTauriRuntime()) return;
       const reqSeq = ++activeReqSeqRef.current;
       const targetKey = selectedKey;
@@ -598,12 +608,16 @@ export function App() {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const fetched = await api.refreshBarsRange(targetKey, targetIv, nextRange, 500);
+        // Fetch at least 1Y (or full range when requested) so indicators/patterns stay warm when zooming to 1M/5D/1D
+        const fetchRange = nextRange === 'All' || nextRange === '1Y' ? nextRange : '1Y';
+        await api.refreshBarsRange(targetKey, targetIv, fetchRange, 500).catch(() => []);
         if (activeReqSeqRef.current !== reqSeq) return;
-        setBars(fetched);
+        const canonicalBars = await api.getBars(targetKey, targetIv, 500);
+        if (activeReqSeqRef.current !== reqSeq) return;
+        setBars(canonicalBars);
         freshSessionKeysRef.current[`${targetKey}:${targetIv}`] = true;
         setCachedStaleMsg(null);
-        if (fetched.length > 0) {
+        if (canonicalBars.length > 0) {
           const [ind, patRes, sig] = await Promise.all([
             api.calculateIndicators(targetKey, targetIv),
             api.detectPatterns(targetKey, targetIv),
@@ -915,29 +929,49 @@ export function App() {
 
   const dataStateChip = useMemo(() => {
     if (!isTauriRuntime()) {
-      return { label: 'OFFLINE', badgeClass: 'mp-badge-amber', title: 'Preview mode — launch desktop app for live feeds' };
+      return {
+        label: 'Offline preview',
+        dotColor: 'var(--mp-warning)',
+        title: `${selectedInstrument.id.symbol} · ${selectedInstrument.timezone} — Preview mode; launch the desktop app for live feeds`,
+      };
     }
     if (cachedStaleMsg) {
-      return { label: 'CACHED', badgeClass: 'mp-badge-amber', title: cachedStaleMsg };
+      return {
+        label: 'Cached',
+        dotColor: 'var(--mp-warning)',
+        title: `${selectedInstrument.id.symbol} · ${selectedInstrument.timezone} — ${cachedStaleMsg}`,
+      };
     }
     if (
       selectedInstrument.id.asset_class === 'equity' &&
       idxStatus?.session_state?.toLowerCase().includes('closed')
     ) {
       return {
-        label: 'CLOSED',
-        badgeClass: 'mp-badge-blue',
-        title: `IDX ${idxStatus.wib_date} ${idxStatus.wib_time}`,
+        label: 'Market Closed',
+        dotColor: 'var(--mp-accent)',
+        title: `${selectedInstrument.id.symbol} · IDX ${idxStatus.wib_date} ${idxStatus.wib_time}`,
       };
     }
     if (liveQuote) {
-      return { label: 'LIVE', badgeClass: 'mp-badge-up', title: `Live feed (${liveQuote.provider_id})` };
+      return {
+        label: 'Live',
+        dotColor: 'var(--mp-up)',
+        title: `${selectedInstrument.id.symbol} · ${selectedInstrument.timezone} · Provider: ${liveQuote.provider_id}`,
+      };
     }
     if (bars.length > 0) {
-      return { label: 'DELAYED', badgeClass: 'mp-badge-blue', title: `Authorized feed (${bars[bars.length - 1]?.provider_id ?? 'cached'})` };
+      return {
+        label: 'Delayed',
+        dotColor: 'var(--mp-accent)',
+        title: `${selectedInstrument.id.symbol} · ${selectedInstrument.timezone} · Source: ${bars[bars.length - 1]?.provider_id ?? 'cached'}`,
+      };
     }
-    return { label: 'READY', badgeClass: 'mp-badge-blue', title: 'Click Refresh Prices to load authorized bars' };
-  }, [bars, cachedStaleMsg, idxStatus, liveQuote, selectedInstrument.id.asset_class]);
+    return {
+      label: 'Ready',
+      dotColor: 'var(--mp-accent)',
+      title: `${selectedInstrument.id.symbol} · ${selectedInstrument.timezone} — Click Refresh Prices to load market data`,
+    };
+  }, [bars, cachedStaleMsg, idxStatus, liveQuote, selectedInstrument.id.asset_class, selectedInstrument.id.symbol, selectedInstrument.timezone]);
 
   const activePlan = useMemo<PlanOverlay | null>(() => {
     const activeSym = selectedInstrument.id.symbol.toUpperCase();
@@ -1042,21 +1076,21 @@ export function App() {
         <button className="mp-btn-ghost" onClick={() => setCompact((v) => !v)} aria-label="Toggle compact sidebar">
           ☰
         </button>
-        <strong>{t.appName}</strong>
+        <span className="mp-brand">{t.appName}</span>
         <CommandBar instruments={instruments} onExecute={(p, m) => void handleTerminalCommand(p, m)} />
-        <div style={{ position: 'relative' }}>
+        <div style={{ position: 'relative', flexShrink: 0 }}>
           <input
             id="mp-symbol-search"
             aria-label="Search any symbol"
             className="mp-input"
-            placeholder="Search symbol (Ctrl+K or /)"
+            placeholder="Search symbol (/)"
             value={search}
             onFocus={() => setSearchOpen(true)}
             onChange={(e) => {
               setSearch(e.target.value);
               setSearchOpen(true);
             }}
-            style={{ width: '250px' }}
+            style={{ width: '175px' }}
           />
           {searchOpen && (
             <div className="mp-search-popover" role="listbox" aria-label="Symbol search results">
@@ -1122,6 +1156,7 @@ export function App() {
           className="mp-input"
           value={interval}
           onChange={(e) => setInterval(e.target.value)}
+          style={{ width: 'auto', flexShrink: 0 }}
         >
           {['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'].map((iv) => (
             <option key={iv} value={iv}>
@@ -1129,31 +1164,40 @@ export function App() {
             </option>
           ))}
         </select>
-        <span className="mp-badge mp-badge-blue">
-          {selectedInstrument.id.symbol} · {selectedInstrument.timezone}
-        </span>
-        <span className={`mp-badge ${dataStateChip.badgeClass}`} title={dataStateChip.title}>
-          {dataStateChip.label}
-        </span>
-        <span className="mp-badge mp-badge-blue" style={{ marginLeft: 'auto' }}>
-          {t.analysisBadge}
-        </span>
-        <button
-          className="mp-btn-ghost"
-          onClick={() => setInspectorOpen((v) => !v)}
-          aria-pressed={inspectorOpen}
-        >
-          {inspectorOpen ? 'Hide Inspector' : 'Inspector'}
-        </button>
-        <button className="mp-btn-ghost" onClick={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}>
-          {locale.toUpperCase()}
-        </button>
-        <button className="mp-btn-ghost" onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}>
-          {theme === 'light' ? 'Dark' : 'Light'}
-        </button>
-        <button className="mp-btn-ghost" onClick={() => setShowShortcuts(true)}>
-          {t.shortcuts}
-        </button>
+        <div className="mp-status-group" title={dataStateChip.title}>
+          <span className="mp-status-dot" style={{ background: dataStateChip.dotColor }} aria-hidden="true" />
+          <span>{selectedInstrument.id.symbol}</span>
+          <span className="mp-muted">·</span>
+          <span>{dataStateChip.label}</span>
+          <span className="mp-muted">·</span>
+          <span style={{ color: 'var(--mp-accent)' }}>{t.analysisBadge}</span>
+        </div>
+        <div className="mp-topbar-utils" role="group" aria-label="Workspace controls">
+          <button
+            className="mp-btn-ghost"
+            onClick={() => setInspectorOpen((v) => !v)}
+            aria-pressed={inspectorOpen}
+          >
+            {inspectorOpen ? 'Hide Inspector' : 'Inspector'}
+          </button>
+          <button
+            className="mp-btn-ghost"
+            title="Switch language (EN / ID)"
+            onClick={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}
+          >
+            {locale.toUpperCase()}
+          </button>
+          <button
+            className="mp-btn-ghost"
+            title="Toggle Light / Dark theme"
+            onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
+          >
+            {theme === 'light' ? 'Dark' : 'Light'}
+          </button>
+          <button className="mp-btn-ghost" onClick={() => setShowShortcuts(true)}>
+            {t.shortcuts}
+          </button>
+        </div>
       </header>
 
       <div
@@ -1218,7 +1262,9 @@ export function App() {
               <hr style={{ width: '100%', border: 'none', borderTop: '1px solid var(--mp-border)', margin: '10px 0' }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 8px' }}>
                 <span style={{ fontSize: '12px', fontWeight: 600 }} className="mp-muted">
-                  {t.watchlist} ({watchlistKeys.length})
+                  {watchlistKeys.length > 0
+                    ? `${t.watchlist} (${watchlistKeys.length})`
+                    : `Tracked (${filteredInstruments.length})`}
                 </span>
                 {isTauriRuntime() && (
                   <button
@@ -1326,59 +1372,70 @@ export function App() {
           )}
 
           {tab === 'terminal' && (
-            <BentoGrid
-              layoutId="sprint2-default"
-              tiles={[
-                {
-                  id: 'forecast',
-                  title: `Quantile Forecast (${selectedInstrument.id.symbol})`,
-                  spanCols: 8,
-                  accentToken: 'var(--mp-pastel-lavender)',
-                  content: (
-                    <ForecastCard
-                      symbol={selectedInstrument.id.symbol}
-                      horizonDays={forecastHorizon}
-                      forecast={forecast}
-                      ledger={forecastLedger}
-                      busy={forecastBusy}
-                      onHorizonChange={(h) => setForecastHorizon(h)}
-                      onRunForecast={() => void handleRunForecast()}
-                      onScoreLedger={() => void handleScoreForecastLedger()}
-                    />
-                  ),
-                },
-                {
-                  id: 'stats',
-                  title: 'Session & Provenance',
-                  spanCols: 4,
-                  accentToken: 'var(--mp-pastel-blue)',
-                  content: (
-                    <div style={{ fontSize: '12px', display: 'grid', gap: '6px' }}>
-                      <div><strong>Instrument:</strong> {selectedKey}</div>
-                      <div><strong>Last Close:</strong> {lastBar ? lastBar.close : 'Not loaded'}</div>
-                      <div><strong>Bars Cached:</strong> {bars.length}</div>
-                      <div><strong>Feed State:</strong> {dataStateChip.label}</div>
-                      <button type="button" className="mp-btn mp-btn-primary" onClick={() => setTab('chart')}>
-                        Open Interactive Chart (GP)
-                      </button>
-                    </div>
-                  ),
-                },
-                {
-                  id: 'analysts',
-                  title: 'Local AI Research Consensus',
-                  spanCols: 12,
-                  accentToken: 'var(--mp-pastel-mint)',
-                  content: (
-                    <AiAnalystsPanel
-                      instrumentKey={selectedKey}
-                      symbol={selectedInstrument.id.symbol}
-                      ollamaHealth={ollamaHealth}
-                    />
-                  ),
-                },
-              ]}
-            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <BentoGrid
+                layoutId="sprint2-default"
+                tiles={[
+                  {
+                    id: 'forecast',
+                    title: `Quantile Forecast (${selectedInstrument.id.symbol})`,
+                    subtitle: `Projected ${forecastHorizon}-day price bounds (10th, 50th, and 90th percentile)`,
+                    spanCols: 8,
+                    accentToken: 'var(--mp-pastel-lavender)',
+                    content: (
+                      <ForecastCard
+                        symbol={selectedInstrument.id.symbol}
+                        horizonDays={forecastHorizon}
+                        forecast={forecast}
+                        ledger={forecastLedger}
+                        busy={forecastBusy}
+                        embedded
+                        onHorizonChange={(h) => setForecastHorizon(h)}
+                        onRunForecast={() => void handleRunForecast()}
+                        onScoreLedger={() => void handleScoreForecastLedger()}
+                      />
+                    ),
+                  },
+                  {
+                    id: 'stats',
+                    title: 'Session Overview',
+                    subtitle: `${selectedInstrument.name} · ${selectedInstrument.id.venue}`,
+                    spanCols: 4,
+                    accentToken: 'var(--mp-pastel-blue)',
+                    content: (
+                      <div style={{ fontSize: '13px', display: 'grid', gap: '8px', fontVariantNumeric: 'tabular-nums' }}>
+                        <div><strong>Last Price:</strong> {lastBar ? `${Number(lastBar.close).toLocaleString()} ${selectedInstrument.id.quote_currency}` : 'Not loaded'}</div>
+                        <div><strong>Price History:</strong> {bars.length > 0 ? `${bars.length} bars loaded` : 'Not loaded'}</div>
+                        <div><strong>Feed Status:</strong> {dataStateChip.label}</div>
+                        <details style={{ fontSize: '12px' }}>
+                          <summary className="mp-muted" style={{ cursor: 'pointer' }}>{t.technicalDetails}</summary>
+                          <div style={{ marginTop: '4px' }}><code>{selectedKey}</code></div>
+                        </details>
+                        <button type="button" className="mp-btn mp-btn-primary" onClick={() => setTab('chart')}>
+                          Open Chart ({selectedInstrument.id.symbol})
+                        </button>
+                      </div>
+                    ),
+                  },
+                  {
+                    id: 'analysts',
+                    title: `AI Research Consensus (${selectedInstrument.id.symbol})`,
+                    subtitle: 'Synthesizes verified local price, news, and risk metrics without external data sharing',
+                    spanCols: 12,
+                    accentToken: 'var(--mp-pastel-mint)',
+                    content: (
+                      <AiAnalystsPanel
+                        instrumentKey={selectedKey}
+                        symbol={selectedInstrument.id.symbol}
+                        ollamaHealth={ollamaHealth}
+                        embedded
+                      />
+                    ),
+                  },
+                ]}
+              />
+              <DisclaimerNote context="forecast" compact />
+            </div>
           )}
 
           {tab === 'markets' && (
@@ -1593,6 +1650,7 @@ export function App() {
               instrument={selectedInstrument}
               interval={interval}
               rangeCode={rangeCode}
+              rangeTrigger={rangeTrigger}
               bars={bars}
               quote={liveQuote}
               indicators={indicators}
@@ -2286,12 +2344,7 @@ export function App() {
             />
             <aside className="mp-inspector" aria-label={t.inspectorTitle}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <strong>{t.inspectorTitle}</strong>
-                  <ConceptHelpButton conceptKey="rsi" locale={locale} />
-                  <ConceptHelpButton conceptKey="macd" locale={locale} />
-                  <ConceptHelpButton conceptKey="vwap" locale={locale} />
-                </div>
+                <strong>{t.inspectorTitle}</strong>
                 <span className="mp-badge mp-badge-blue" style={{ fontSize: '11px' }}>
                   {selectedInstrument.id.symbol}
                 </span>
@@ -2357,7 +2410,7 @@ export function App() {
                   ) : signal ? (
                     <>
                       <div>
-                        <div className="mp-label" style={{ marginBottom: '4px' }}>1. Verdict</div>
+                        <div className="mp-label" style={{ marginBottom: '4px' }}>1. Market Bias</div>
                         <span
                           className={`mp-badge ${
                             signal.direction === 'buy'
@@ -2367,15 +2420,21 @@ export function App() {
                               : 'mp-badge-amber'
                           }`}
                         >
-                          {signal.direction.toUpperCase()} ({signal.score >= 0 ? '+' : ''}{signal.score}) · {signal.strategy_version}
+                          {signal.direction === 'buy'
+                            ? '▲ Bullish'
+                            : signal.direction === 'sell'
+                            ? '▼ Bearish'
+                            : '◆ Neutral'}{' '}
+                          ({signal.score >= 0 ? '+' : ''}
+                          {signal.score}/100)
                         </span>
                       </div>
                       <div style={{ padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '13px', display: 'grid', gap: '4px' }}>
-                        <div className="mp-label">2. {signal.direction === 'hold' || signal.direction === 'abstain' ? 'Watch Levels' : 'Plan'}</div>
-                        <div><strong>Summary:</strong> {signal.reason}</div>
+                        <div className="mp-label">2. {signal.direction === 'hold' || signal.direction === 'abstain' ? 'Key Levels to Watch' : 'Setup Summary'}</div>
+                        <div>{signal.reason}</div>
                         {signal.invalidation_price && (
                           <div className="mp-down">
-                            Invalidation:{' '}
+                            Invalidation Level:{' '}
                             {Number.isFinite(Number(signal.invalidation_price))
                               ? Number(signal.invalidation_price).toLocaleString(undefined, { maximumFractionDigits: 4 })
                               : signal.invalidation_price}
@@ -2383,15 +2442,22 @@ export function App() {
                         )}
                       </div>
                       <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
-                        <div className="mp-label">3. Evidence &amp; Drivers</div>
+                        <div className="mp-label">3. Supporting Evidence</div>
                         {signal.evidence.map((ev) => (
-                          <div key={ev.evidence_id}>
-                            <code>{ev.evidence_id}</code>: {ev.explanation}
-                          </div>
+                          <div key={ev.evidence_id}>• {ev.explanation}</div>
                         ))}
+                        <details style={{ marginTop: '4px', fontSize: '11px' }}>
+                          <summary className="mp-muted" style={{ cursor: 'pointer' }}>{t.technicalDetails}</summary>
+                          <div style={{ marginTop: '4px', display: 'grid', gap: '2px' }}>
+                            <div>Rule: <code>{signal.strategy_version}</code></div>
+                            {signal.evidence.map((ev) => (
+                              <div key={ev.evidence_id}><code>{ev.evidence_id}</code></div>
+                            ))}
+                          </div>
+                        </details>
                       </div>
                       {bars.length > 0 && (
-                        <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                        <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                           <div><strong>RSI(14):</strong> {indicators.rsi14?.[bars.length - 1]?.toFixed(1) ?? '—'} · <strong>MACD:</strong> {(indicators.macd_line?.[bars.length - 1] ?? indicators.macd?.[bars.length - 1])?.toFixed(3) ?? '—'}</div>
                           <div><strong>SMA 20/30/45:</strong> {indicators.sma20?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma30?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma45?.[bars.length - 1]?.toFixed(2) ?? '—'}</div>
                           <div><strong>S/R Levels:</strong> {clusters.slice(0, 2).map((c) => `${c.kind} ${c.level.toFixed(2)}`).join(' · ') || '—'}</div>
@@ -2409,7 +2475,7 @@ export function App() {
                         Load price history or run live research to inspect signal direction, invalidation level, and key drivers.
                       </div>
                       {bars.length > 0 && (
-                        <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px' }}>
+                        <div style={{ padding: '10px 12px', background: 'var(--mp-surface-alt)', borderRadius: '8px', fontSize: '12px', display: 'grid', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                           <div><strong>RSI(14):</strong> {indicators.rsi14?.[bars.length - 1]?.toFixed(1) ?? '—'}</div>
                           <div><strong>MACD:</strong> {(indicators.macd_line?.[bars.length - 1] ?? indicators.macd?.[bars.length - 1])?.toFixed(3) ?? '—'}</div>
                           <div><strong>SMA 20/30/45:</strong> {indicators.sma20?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma30?.[bars.length - 1]?.toFixed(2) ?? '—'} / {indicators.sma45?.[bars.length - 1]?.toFixed(2) ?? '—'}</div>
@@ -2418,6 +2484,12 @@ export function App() {
                       )}
                     </>
                   )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px' }}>
+                    <span className="mp-muted">Glossary:</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>RSI <ConceptHelpButton conceptKey="rsi" locale={locale} /></span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>MACD <ConceptHelpButton conceptKey="macd" locale={locale} /></span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>VWAP <ConceptHelpButton conceptKey="vwap" locale={locale} /></span>
+                  </div>
                 </>
               )}
 

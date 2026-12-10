@@ -131,10 +131,72 @@ a:focus-visible {
 .mp-topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 16px;
+  gap: 10px;
+  padding: 0 14px;
   background: var(--mp-surface);
   border-bottom: 1px solid var(--mp-border);
+  overflow: hidden;
+}
+
+.mp-brand {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--mp-ink);
+}
+
+.mp-status-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--mp-border);
+  background: var(--mp-surface-alt);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--mp-ink);
+}
+
+.mp-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.mp-topbar-utils {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  background: var(--mp-surface-alt);
+  border: 1px solid var(--mp-border);
+  border-radius: var(--mp-radius-sm);
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.mp-topbar-utils > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 2px 9px;
+  font-size: 12px;
+}
+
+.mp-bento-order-btn {
+  opacity: 0.55;
+  transition: opacity var(--mp-motion-fast) ease, background var(--mp-motion-fast) ease;
+}
+
+.mp-bento-tile:hover .mp-bento-order-btn,
+.mp-bento-order-btn:focus-visible {
+  opacity: 1;
 }
 
 .mp-body {
@@ -278,11 +340,23 @@ a:focus-visible {
   cursor: pointer;
   font-weight: 600;
   font-size: var(--mp-text-sm);
-  transition: border-color var(--mp-motion-fast) ease, background var(--mp-motion-fast) ease, color var(--mp-motion-fast) ease;
+  white-space: nowrap;
+  transition: border-color var(--mp-motion-fast) ease, background var(--mp-motion-fast) ease, color var(--mp-motion-fast) ease, transform var(--mp-motion-fast) ease;
 }
 
-.mp-btn:hover {
+.mp-btn:hover:not(:disabled) {
   background: var(--mp-surface-alt);
+}
+
+.mp-btn:active:not(:disabled),
+.mp-btn-ghost:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.mp-btn:disabled,
+.mp-btn-ghost:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
 }
 
 .mp-btn-ghost {
@@ -295,7 +369,8 @@ a:focus-visible {
   cursor: pointer;
   font-weight: 600;
   font-size: var(--mp-text-sm);
-  transition: background var(--mp-motion-fast) ease, color var(--mp-motion-fast) ease;
+  white-space: nowrap;
+  transition: background var(--mp-motion-fast) ease, color var(--mp-motion-fast) ease, transform var(--mp-motion-fast) ease;
 }
 
 .mp-btn-ghost:hover {
@@ -384,6 +459,7 @@ a:focus-visible {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .mp-table th,

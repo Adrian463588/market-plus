@@ -76,7 +76,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({ instruments, onExecute }
   };
 
   return (
-    <div style={{ position: 'relative', minWidth: '280px', flex: '1 1 340px', maxWidth: '520px' }}>
+    <div style={{ position: 'relative', minWidth: '170px', flex: '1 1 210px', maxWidth: '340px' }}>
       <label htmlFor="mp-command-bar" className="mp-sr-only">
         Terminal Command Bar (Ctrl+K)
       </label>
@@ -116,7 +116,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({ instruments, onExecute }
             }
           }
         }}
-        placeholder="Command: BBCA.JK GP | BTCUSDT FC 20 | USDIDR=X BT sma-cross (Ctrl+K)"
+        placeholder="Symbol or command (Ctrl+K)"
         style={{
           width: '100%',
           minHeight: '36px',
