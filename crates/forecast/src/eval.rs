@@ -6,6 +6,7 @@ use crate::models::{
     fit_quantile_stump_gbdt, predict_m0_naive, predict_m1_ewma_student_t, predict_m2_damped_ets,
     QuantilePrediction,
 };
+use market_plus_domain::idx_calendar::add_market_sessions;
 use market_plus_domain::{sha256_hex, Bar, MarketError};
 use market_plus_storage::{ForecastEvaluationRecord, ForecastLedgerEntry};
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,18 @@ pub struct ForecastReport {
     pub ci90_improvement_high: f64,
     pub pit_bins: [usize; 4], // [<q10, q10..q50, q50..q90, >q90]
     pub disclaimer: String,
+    #[serde(default)]
+    pub calendar_id: String,
+    #[serde(default)]
+    pub mae: f64,
+    #[serde(default)]
+    pub rmse: f64,
+    #[serde(default)]
+    pub directional_accuracy: f64,
+    #[serde(default)]
+    pub sample_count: usize,
+    #[serde(default)]
+    pub regime_label: String,
 }
 
 pub fn pinball_loss(y: f64, q_hat: f64, tau: f64) -> f64 {
@@ -82,8 +95,15 @@ pub fn run_horizon_forecast(
     }
 
     let min_train = (labeled.len() / 2).max(16);
-    let avail = labeled.len() - min_train;
-    let step = (avail / 8).max(1);
+    if labeled.len() <= min_train + horizon_days {
+        return Err(MarketError::InvalidInput(format!(
+            "Insufficient completed bars after {horizon_days}-session embargo (labeled={}, need > {}).",
+            labeled.len(),
+            min_train + horizon_days
+        )));
+    }
+    let avail_after_embargo = labeled.len() - min_train - horizon_days;
+    let step = (avail_after_embargo / 8).max(1);
 
     let mut m0_losses = Vec::new();
     let mut m1_losses = Vec::new();
@@ -92,85 +112,83 @@ pub fn run_horizon_forecast(
     let mut m1_covered = 0usize;
     let mut m2_covered = 0usize;
     let mut m3_covered = 0usize;
-    let mut m2_abs_err = Vec::new();
     let mut m0_abs_err = Vec::new();
+    let mut m1_abs_err = Vec::new();
+    let mut m2_abs_err = Vec::new();
+    let mut m3_abs_err = Vec::new();
+    let mut m1_sq_err = Vec::new();
+    let mut m2_sq_err = Vec::new();
+    let mut m3_sq_err = Vec::new();
+    let mut m1_dir_hits = 0usize;
+    let mut m2_dir_hits = 0usize;
+    let mut m3_dir_hits = 0usize;
     let mut m1_pit = [0usize; 4];
     let mut m3_pit = [0usize; 4];
     let mut folds = 0usize;
 
     let mut split = min_train;
     while split < labeled.len() && folds < 16 {
+        // Strict non-overlapping embargo gap >= horizon_days after train split
+        let test_start = split + horizon_days;
+        if test_start >= labeled.len() {
+            break;
+        }
         let train_slice = &labeled[..split];
         let train_feats: Vec<[f64; 10]> = train_slice.iter().map(|(r, _)| r.features).collect();
         let train_y: Vec<f64> = train_slice.iter().map(|(_, y)| *y).collect();
         let m3_model = fit_quantile_stump_gbdt(&train_feats, &train_y, horizon_days, 8, 0.25);
 
-        let eval_end = (split + step).min(labeled.len());
-        // Enforce embargo >= horizon_days after train split when possible
-        let test_start = (split + horizon_days).min(labeled.len().saturating_sub(1));
-        if test_start >= eval_end {
-            // Single point fold without overlap if data window tight
-            let (row, y) = labeled[split];
+        let eval_end = (test_start + step).min(labeled.len());
+        let mut l0 = 0.0;
+        let mut l1 = 0.0;
+        let mut l2 = 0.0;
+        let mut l3 = 0.0;
+        let mut cnt = 0.0;
+        for &(row, y) in &labeled[test_start..eval_end] {
             let p0 = predict_m0_naive(&train_y);
             let p1 = predict_m1_ewma_student_t(row.features[6], horizon_days);
             let p2 = predict_m2_damped_ets(row.features[3], row.features[6], horizon_days);
             let p3 = m3_model.predict(&row.features);
-            record_fold_point(
-                y,
-                p0,
-                p1,
-                p2,
-                p3,
-                &mut m0_losses,
-                &mut m1_losses,
-                &mut m2_losses,
-                &mut m3_losses,
-                &mut m0_abs_err,
-                &mut m2_abs_err,
-                &mut m1_covered,
-                &mut m2_covered,
-                &mut m3_covered,
-                &mut m1_pit,
-                &mut m3_pit,
-            );
-        } else {
-            let mut l0 = 0.0;
-            let mut l1 = 0.0;
-            let mut l2 = 0.0;
-            let mut l3 = 0.0;
-            let mut cnt = 0.0;
-            for &(row, y) in &labeled[test_start..eval_end] {
-                let p0 = predict_m0_naive(&train_y);
-                let p1 = predict_m1_ewma_student_t(row.features[6], horizon_days);
-                let p2 = predict_m2_damped_ets(row.features[3], row.features[6], horizon_days);
-                let p3 = m3_model.predict(&row.features);
-                l0 += mean_pinball(y, p0);
-                l1 += mean_pinball(y, p1);
-                l2 += mean_pinball(y, p2);
-                l3 += mean_pinball(y, p3);
-                m0_abs_err.push((y - p0.q50).abs());
-                m2_abs_err.push((y - p2.q50).abs());
-                if y >= p1.q10 && y <= p1.q90 {
-                    m1_covered += 1;
-                }
-                if y >= p2.q10 && y <= p2.q90 {
-                    m2_covered += 1;
-                }
-                if y >= p3.q10 && y <= p3.q90 {
-                    m3_covered += 1;
-                }
-                bin_pit(y, p1, &mut m1_pit);
-                bin_pit(y, p3, &mut m3_pit);
-                cnt += 1.0;
+            l0 += mean_pinball(y, p0);
+            l1 += mean_pinball(y, p1);
+            l2 += mean_pinball(y, p2);
+            l3 += mean_pinball(y, p3);
+            m0_abs_err.push((y - p0.q50).abs());
+            m1_abs_err.push((y - p1.q50).abs());
+            m2_abs_err.push((y - p2.q50).abs());
+            m3_abs_err.push((y - p3.q50).abs());
+            m1_sq_err.push((y - p1.q50).powi(2));
+            m2_sq_err.push((y - p2.q50).powi(2));
+            m3_sq_err.push((y - p3.q50).powi(2));
+            if (y >= 0.0) == (p1.q50 >= 0.0) {
+                m1_dir_hits += 1;
             }
-            if cnt > 0.0 {
-                m0_losses.push(l0 / cnt);
-                m1_losses.push(l1 / cnt);
-                m2_losses.push(l2 / cnt);
-                m3_losses.push(l3 / cnt);
+            if (y >= 0.0) == (p2.q50 >= 0.0) {
+                m2_dir_hits += 1;
             }
+            if (y >= 0.0) == (p3.q50 >= 0.0) {
+                m3_dir_hits += 1;
+            }
+            if y >= p1.q10 && y <= p1.q90 {
+                m1_covered += 1;
+            }
+            if y >= p2.q10 && y <= p2.q90 {
+                m2_covered += 1;
+            }
+            if y >= p3.q10 && y <= p3.q90 {
+                m3_covered += 1;
+            }
+            bin_pit(y, p1, &mut m1_pit);
+            bin_pit(y, p3, &mut m3_pit);
+            cnt += 1.0;
         }
-        folds += 1;
+        if cnt > 0.0 {
+            m0_losses.push(l0 / cnt);
+            m1_losses.push(l1 / cnt);
+            m2_losses.push(l2 / cnt);
+            m3_losses.push(l3 / cnt);
+            folds += 1;
+        }
         split += step;
     }
 
@@ -180,7 +198,8 @@ pub fn run_horizon_forecast(
     let avg_m2 = m2_losses.iter().sum::<f64>() / fold_n;
     let avg_m3 = m3_losses.iter().sum::<f64>() / fold_n;
 
-    let total_eval = m1_pit.iter().sum::<usize>().max(1) as f64;
+    let sample_count = m1_abs_err.len();
+    let total_eval = sample_count.max(1) as f64;
     let cov_m1 = m1_covered as f64 / total_eval;
     let cov_m2 = m2_covered as f64 / total_eval;
     let cov_m3 = m3_covered as f64 / total_eval;
@@ -228,11 +247,35 @@ pub fn run_horizon_forecast(
     .monotonic();
 
     let spot = last_row.spot_price;
-    let m0_mae = (m0_abs_err.iter().sum::<f64>() / m0_abs_err.len().max(1) as f64).max(1e-9);
-    let cand_mae = m2_abs_err.iter().sum::<f64>() / m2_abs_err.len().max(1) as f64;
-    let step_ms = bars[0].interval.duration_ms().max(86_400_000);
+    let m0_mae = (m0_abs_err.iter().sum::<f64>() / total_eval).max(1e-9);
+    let (active_abs, active_sq, active_dir) = if promoted {
+        if use_m3 {
+            (&m3_abs_err, &m3_sq_err, m3_dir_hits)
+        } else {
+            (&m2_abs_err, &m2_sq_err, m2_dir_hits)
+        }
+    } else {
+        (&m1_abs_err, &m1_sq_err, m1_dir_hits)
+    };
+    let mae = active_abs.iter().sum::<f64>() / total_eval;
+    let rmse = (active_sq.iter().sum::<f64>() / total_eval).sqrt();
+    let directional_accuracy = active_dir as f64 / total_eval;
+    let ewma_vol = last_row.features[6];
+    let regime_label = if ewma_vol < 0.01 {
+        "low_vol"
+    } else if ewma_vol > 0.025 {
+        "high_vol"
+    } else {
+        "normal_vol"
+    };
+
     let as_of_ts = bars.last().unwrap().close_ts;
-    let maturity_ts = as_of_ts + (horizon_days as i64) * step_ms;
+    let (maturity_ts, calendar_id) = add_market_sessions(
+        bars[0].instrument_id.asset_class,
+        &bars[0].instrument_id.venue,
+        as_of_ts,
+        horizon_days,
+    );
 
     Ok(ForecastReport {
         instrument_key: bars[0].instrument_id.canonical_key(),
@@ -261,51 +304,19 @@ pub fn run_horizon_forecast(
         pinball_loss_oos: if promoted { cand_pinball } else { avg_m1 },
         baseline_m0_pinball: avg_m0,
         baseline_m1_pinball: avg_m1,
-        mase: cand_mae / m0_mae,
+        mase: mae / m0_mae,
         coverage_80_oos: if promoted { cand_cov } else { cov_m1 },
         ci90_improvement_low: ci_lo,
         ci90_improvement_high: ci_hi,
         pit_bins: if promoted { m3_pit } else { m1_pit },
         disclaimer: FORECAST_DISCLAIMER.into(),
+        calendar_id: calendar_id.into(),
+        mae,
+        rmse,
+        directional_accuracy,
+        sample_count,
+        regime_label: regime_label.into(),
     })
-}
-
-#[allow(clippy::too_many_arguments)]
-fn record_fold_point(
-    y: f64,
-    p0: QuantilePrediction,
-    p1: QuantilePrediction,
-    p2: QuantilePrediction,
-    p3: QuantilePrediction,
-    m0_losses: &mut Vec<f64>,
-    m1_losses: &mut Vec<f64>,
-    m2_losses: &mut Vec<f64>,
-    m3_losses: &mut Vec<f64>,
-    m0_abs_err: &mut Vec<f64>,
-    m2_abs_err: &mut Vec<f64>,
-    m1_cov: &mut usize,
-    m2_cov: &mut usize,
-    m3_cov: &mut usize,
-    m1_pit: &mut [usize; 4],
-    m3_pit: &mut [usize; 4],
-) {
-    m0_losses.push(mean_pinball(y, p0));
-    m1_losses.push(mean_pinball(y, p1));
-    m2_losses.push(mean_pinball(y, p2));
-    m3_losses.push(mean_pinball(y, p3));
-    m0_abs_err.push((y - p0.q50).abs());
-    m2_abs_err.push((y - p2.q50).abs());
-    if y >= p1.q10 && y <= p1.q90 {
-        *m1_cov += 1;
-    }
-    if y >= p2.q10 && y <= p2.q90 {
-        *m2_cov += 1;
-    }
-    if y >= p3.q10 && y <= p3.q90 {
-        *m3_cov += 1;
-    }
-    bin_pit(y, p1, m1_pit);
-    bin_pit(y, p3, m3_pit);
 }
 
 fn bin_pit(y: f64, pred: QuantilePrediction, bins: &mut [usize; 4]) {
@@ -399,4 +410,24 @@ pub fn score_matured_entry(
         pinball_q90: pinball_loss(realized_log_ret, entry.q90_ret, 0.90),
         scored_at_ts,
     }
+}
+
+/// Evaluates a forecast ledger entry only once `scored_at_ts >= entry.maturity_ts`.
+pub fn score_matured_entry_checked(
+    entry: &ForecastLedgerEntry,
+    realized_price: f64,
+    scored_at_ts: i64,
+) -> Result<ForecastEvaluationRecord, MarketError> {
+    if scored_at_ts < entry.maturity_ts {
+        return Err(MarketError::InvalidInput(format!(
+            "Forecast {} has not matured yet (scored_at={} < maturity={})",
+            entry.id, scored_at_ts, entry.maturity_ts
+        )));
+    }
+    if !realized_price.is_finite() || realized_price <= 0.0 {
+        return Err(MarketError::InvalidInput(
+            "Realized price must be finite and positive".into(),
+        ));
+    }
+    Ok(score_matured_entry(entry, realized_price, scored_at_ts))
 }

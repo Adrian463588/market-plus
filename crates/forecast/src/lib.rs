@@ -6,7 +6,7 @@ pub mod models;
 
 pub use eval::{
     block_bootstrap_ci90, mean_pinball, pinball_loss, run_horizon_forecast, score_matured_entry,
-    to_ledger_entry, ForecastReport, FORECAST_DISCLAIMER,
+    score_matured_entry_checked, to_ledger_entry, ForecastReport, FORECAST_DISCLAIMER,
 };
 pub use features::{build_forecast_dataset, FeatureRow, FEATURE_NAMES};
 pub use models::{
@@ -67,9 +67,31 @@ mod tests {
     fn maturity_scorer_evaluates_realized_outcome() {
         let bars = random_walk_bars(160);
         let rep = run_horizon_forecast(&bars, 20).unwrap();
+        assert_eq!(rep.calendar_id, "IDX_BEI_WIB_2026_V1");
+        assert!(rep.sample_count > 0);
+        assert!(rep.directional_accuracy >= 0.0 && rep.directional_accuracy <= 1.0);
+        assert!(rep.mae >= 0.0 && rep.rmse >= rep.mae);
+
         let entry = to_ledger_entry(&rep, 1_796_500_000_000);
-        let eval = score_matured_entry(&entry, entry.q50_price, 1_798_000_000_000);
+        assert!(score_matured_entry_checked(&entry, entry.q50_price, entry.maturity_ts - 1).is_err());
+        let eval = score_matured_entry_checked(&entry, entry.q50_price, entry.maturity_ts).unwrap();
         assert!(eval.in_80_band);
         assert!(eval.pinball_q50 >= 0.0);
+    }
+
+    #[test]
+    fn crypto_calendar_h7_uses_exact_24x7_horizon() {
+        let id = InstrumentId::new("BINANCE", "BTCUSDT", AssetClass::Crypto, "USDT").unwrap();
+        let bars: Vec<Bar> = random_walk_bars(140)
+            .into_iter()
+            .map(|mut b| {
+                b.instrument_id = id.clone();
+                b
+            })
+            .collect();
+        let rep = run_horizon_forecast(&bars, 7).unwrap();
+        assert_eq!(rep.calendar_id, "CRYPTO_24X7_UTC_V1");
+        assert_eq!(rep.maturity_ts - rep.as_of_ts, 7 * 86_400_000);
+        assert!(rep.q10_ret <= rep.q50_ret && rep.q50_ret <= rep.q90_ret);
     }
 }
