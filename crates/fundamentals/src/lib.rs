@@ -6,7 +6,7 @@ use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const FORMULA_VERSION: &str = "2.7.0";
+pub const FORMULA_VERSION: &str = "2.8.0";
 
 const CORE_FUNDAMENTAL_CONCEPTS: &[&str] = &[
     "revenue",

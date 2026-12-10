@@ -27,6 +27,7 @@ Market Plus ships in verifiable increments. Each milestone requires passing buil
 | 13 | `v2.5.0` | Vitest 5 upgrade (`0` npm audit vulnerabilities), Rust/Desktop/Android modularization, dual-level inline concept help, documentation rewrite (`humanizer` v4.0.0), and S20 Ultra `RRCN3008VYE` verification |
 | 14 | `v2.6.0` | Sprint 2 Quant Terminal: `CommandBar` mnemonics, Bento grid, declarative backtester + Deflated Sharpe sweeps, 7D/20D quantile forecasts (`M0`/`M1` Promotion Gate), multi-role loopback Ollama analysts, migration `0005` |
 | 15 | `v2.7.0` | Sprint 2 cross-platform parity (`MobileCommandParser`, matured forecast scoring, `QuantBacktestSection`, `AiConsensusSection` on Android), Desktop chart indicator/pan persistence fixes, WCAG UI overhaul, updated `DATABASE.md` ERD & menu-by-menu `README.md` |
+| 16 | `v2.8.0` | Android Sprint 2 overhaul (`MA`/`RSI(14)`/`Vol` sub-panes + `"Latest →"` pan persistence, `IdxIntelligenceCard`, `QuantBacktestSection` Equity Curve + Trade Log, `News & Sentiment` distribution bar + RSS links, `PullToRefreshBox`), anti-AI-slop copy cleanup, and live emulator `v2.8.0` verification |
 
 ## Remaining external milestones
 

@@ -62,6 +62,16 @@ impl MarketPlusEngine {
         strategy_id_or_toml: &str,
         cfg: &QuantBacktestConfig,
     ) -> Result<QuantBacktestReport, MarketError> {
+        self.run_quant_backtest_preset_with_limit(instrument_id, strategy_id_or_toml, cfg, 1000)
+    }
+
+    pub fn run_quant_backtest_preset_with_limit(
+        &self,
+        instrument_id: &InstrumentId,
+        strategy_id_or_toml: &str,
+        cfg: &QuantBacktestConfig,
+        lookback_bars: usize,
+    ) -> Result<QuantBacktestReport, MarketError> {
         let spec = if strategy_id_or_toml.trim().contains('=')
             || strategy_id_or_toml.trim().starts_with('{')
         {
@@ -69,11 +79,17 @@ impl MarketPlusEngine {
         } else {
             builtin_strategy(strategy_id_or_toml)?
         };
-        let bars = self
-            .store
-            .query_bars(instrument_id, Interval::D1, None, 1000)?;
+        let bars = self.store.query_bars(
+            instrument_id,
+            Interval::D1,
+            None,
+            lookback_bars.clamp(30, 5000),
+        )?;
         let ihsg = InstrumentId::new("IDX", "IHSG", market_plus_domain::AssetClass::Index, "IDR")?;
-        let bench = self.store.query_bars(&ihsg, Interval::D1, None, 1000).ok();
+        let bench = self
+            .store
+            .query_bars(&ihsg, Interval::D1, None, lookback_bars.clamp(30, 5000))
+            .ok();
         let report = run_quant_backtest(&spec, &bars, bench.as_deref(), cfg)?;
         let now_ms = chrono::Utc::now().timestamp_millis();
         let run_record = StoredBacktestRun {

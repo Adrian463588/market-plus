@@ -83,8 +83,8 @@ internal fun VerdictBadge(
     sentiment: String,
     darkTheme: Boolean,
 ) {
-    val isUp = sentiment.equals("Buy", true) || sentiment.contains("Long", true)
-    val isDown = sentiment.equals("Sell", true) || sentiment.contains("Short", true)
+    val isUp = sentiment.contains("Buy", true) || sentiment.contains("Long", true) || sentiment.contains("Bull", true)
+    val isDown = sentiment.contains("Sell", true) || sentiment.contains("Short", true) || sentiment.contains("Bear", true)
     val fg = when {
         isUp -> MarketPlusTokens.upColor(darkTheme)
         isDown -> MarketPlusTokens.downColor(darkTheme)

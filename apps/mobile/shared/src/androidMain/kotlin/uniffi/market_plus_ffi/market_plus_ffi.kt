@@ -810,6 +810,14 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -873,7 +881,13 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_get_bars(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_get_broker_flow_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_get_fundamentals_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_idx_market_status_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_import_authorized_file_json(`ptr`: Pointer,`kind`: RustBuffer.ByValue,`instrumentKey`: RustBuffer.ByValue,`filePath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_import_encrypted_bundle_json(`ptr`: Pointer,`envelopeJson`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -906,6 +920,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_fn_method_mobileengine_run_ai_analysts_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`modelTag`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_run_forecast_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`horizonDays`: Int,`persist`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_run_quant_backtest_configured_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`strategyId`: RustBuffer.ByValue,`feeBps`: RustBuffer.ByValue,`slippageBps`: RustBuffer.ByValue,`lookbackBars`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_run_quant_backtest_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`strategyId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1077,7 +1093,13 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_get_bars(
     ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_get_broker_flow_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_get_fundamentals_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_idx_market_status_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_import_authorized_file_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_import_encrypted_bundle_json(
     ): Short
@@ -1110,6 +1132,8 @@ internal interface UniffiLib : Library {
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_run_ai_analysts_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_run_forecast_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_run_quant_backtest_configured_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_run_quant_backtest_json(
     ): Short
@@ -1207,7 +1231,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_get_bars() != 18775.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_get_broker_flow_json() != 26306.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_get_fundamentals_json() != 34307.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_idx_market_status_json() != 36288.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_import_authorized_file_json() != 38147.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_import_encrypted_bundle_json() != 32536.toShort()) {
@@ -1256,6 +1289,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_run_forecast_json() != 31932.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_run_quant_backtest_configured_json() != 47647.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_run_quant_backtest_json() != 2766.toShort()) {
@@ -1712,7 +1748,13 @@ public interface MobileEngineInterface {
     
     fun `getBars`(`instrumentKey`: kotlin.String, `interval`: kotlin.String, `limit`: kotlin.UInt): List<FfiBar>
     
+    fun `getBrokerFlowJson`(`instrumentKey`: kotlin.String): kotlin.String
+    
+    fun `getFundamentalsJson`(`instrumentKey`: kotlin.String): kotlin.String
+    
     fun `idxMarketStatusJson`(): kotlin.String
+    
+    fun `importAuthorizedFileJson`(`kind`: kotlin.String, `instrumentKey`: kotlin.String, `filePath`: kotlin.String): kotlin.String
     
     fun `importEncryptedBundleJson`(`envelopeJson`: kotlin.String, `passphrase`: kotlin.String): kotlin.UInt
     
@@ -1745,6 +1787,8 @@ public interface MobileEngineInterface {
     fun `runAiAnalystsJson`(`instrumentKey`: kotlin.String, `modelTag`: kotlin.String?): kotlin.String
     
     fun `runForecastJson`(`instrumentKey`: kotlin.String, `horizonDays`: kotlin.UInt, `persist`: kotlin.Boolean): kotlin.String
+    
+    fun `runQuantBacktestConfiguredJson`(`instrumentKey`: kotlin.String, `strategyId`: kotlin.String, `feeBps`: kotlin.Double?, `slippageBps`: kotlin.Double?, `lookbackBars`: kotlin.UInt?): kotlin.String
     
     fun `runQuantBacktestJson`(`instrumentKey`: kotlin.String, `strategyId`: kotlin.String): kotlin.String
     
@@ -2098,12 +2142,51 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     
 
     
+    @Throws(FfiMarketException::class)override fun `getBrokerFlowJson`(`instrumentKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_get_broker_flow_json(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `getFundamentalsJson`(`instrumentKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_get_fundamentals_json(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiMarketException::class)override fun `idxMarketStatusJson`(): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
     uniffiRustCallWithError(FfiMarketException) { _status ->
     UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_idx_market_status_json(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `importAuthorizedFileJson`(`kind`: kotlin.String, `instrumentKey`: kotlin.String, `filePath`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_import_authorized_file_json(
+        it, FfiConverterString.lower(`kind`),FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`filePath`),_status)
 }
     }
     )
@@ -2312,6 +2395,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     uniffiRustCallWithError(FfiMarketException) { _status ->
     UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_run_forecast_json(
         it, FfiConverterString.lower(`instrumentKey`),FfiConverterUInt.lower(`horizonDays`),FfiConverterBoolean.lower(`persist`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `runQuantBacktestConfiguredJson`(`instrumentKey`: kotlin.String, `strategyId`: kotlin.String, `feeBps`: kotlin.Double?, `slippageBps`: kotlin.Double?, `lookbackBars`: kotlin.UInt?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_run_quant_backtest_configured_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`strategyId`),FfiConverterOptionalDouble.lower(`feeBps`),FfiConverterOptionalDouble.lower(`slippageBps`),FfiConverterOptionalUInt.lower(`lookbackBars`),_status)
 }
     }
     )
@@ -2900,6 +2996,38 @@ public object FfiConverterTypeFfiMarketError : FfiConverterRustBuffer<FfiMarketE
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
     override fun read(buf: ByteBuffer): kotlin.Long? {
         if (buf.get().toInt() == 0) {
@@ -2922,6 +3050,38 @@ public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
         } else {
             buf.put(1)
             FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
+    override fun read(buf: ByteBuffer): kotlin.Double? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterDouble.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Double?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterDouble.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Double?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterDouble.write(value, buf)
         }
     }
 }

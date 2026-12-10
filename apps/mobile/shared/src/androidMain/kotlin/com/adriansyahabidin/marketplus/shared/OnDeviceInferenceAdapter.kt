@@ -28,10 +28,10 @@ object OnDeviceInferenceAdapter {
         val modelFile = File(context.filesDir, "models/$MODEL_FILENAME")
         val present = modelFile.exists() && modelFile.length() > 1_000_000L
         val ramOk = totalGb >= 5.5
-        val status = when {
-            !ramOk -> "Offline summary mode active (%.1f GB device memory detected).".format(totalGb)
-            !present -> "Offline summary mode active. Download the local model in Settings for narrative notes."
-            else -> "On-device assistant ready (${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"})."
+        val status = if (present && ramOk) {
+            "On-device synthesis ready (${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"})."
+        } else {
+            ""
         }
         return DeviceInferenceCapability(
             totalRamGb = totalGb,

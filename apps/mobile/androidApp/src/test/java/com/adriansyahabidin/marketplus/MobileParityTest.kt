@@ -16,6 +16,6 @@ class MobileParityTest {
         assertEquals("Jurnal", MobileStrings.tabLabel(MobileNavTab.Journal, AppLocale.ID))
         assertTrue(MobileStrings.journalBanner(AppLocale.EN).contains("no order execution"))
         assertTrue(MobileStrings.journalBanner(AppLocale.ID).contains("tanpa eksekusi order"))
-        assertTrue(MobileStrings.aiModelUnavailable(AppLocale.EN).contains("unavailable"))
+        assertTrue(MobileStrings.signalBriefSubtitle(AppLocale.EN).contains("verified market"))
     }
 }

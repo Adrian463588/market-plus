@@ -3,6 +3,18 @@
 Canonical schedule: **Sprint 0–9** (`ROADMAP.md`, `REVIEW.md`).
 Author: Adrian Syah Abidin.
 
+## Sprint 16 — Android Sprint 2 Parity Overhaul, Anti-Slop Polish & `v2.8.0` release
+
+- **Branch**: `feat/sprint-02-quant-research`
+- **SemVer**: `v2.8.0` (Android `versionCode 280`, `versionName "2.8.0"`, synced across Cargo/Tauri/NPM/Gradle/Core engine & formula versions).
+- **Delivered**:
+  - Added configured on-device backtest parameters (`run_quant_backtest_preset_with_limit`) and UniFFI exports (`runQuantBacktestConfiguredJson`, `getFundamentalsJson`, `getBrokerFlowJson`, `importAuthorizedFileJson`) in Rust core/FFI (`cargo fmt --all -- --check` & `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` `85` passed, `0` failed, `5` ignored).
+  - Upgraded `InteractiveChartCanvas.kt` with `MA`, `RSI(14)` sub-pane (`70`/`30` bands + live pill), `Vol` toggles (`>= 48dp`), `(chartKey, interval, fitTrigger)` pan/zoom persistence across live ticks, and `"Latest →"` pill.
+  - Upgraded Android Research with `IdxIntelligenceCard` (`P/E`, `P/B`, `ROE`, banking metrics, Broker Flow HHI proxy & authorized CSV/JSON import), configured `QuantBacktestSection` (lookback/fee/slippage, 7 normalized metrics, native Equity Curve canvas, expandable comma-formatted Trade Log), clickable Yahoo RSS `News & Sentiment` (`Bullish`/`Neutral`/`Bearish` proportional bar + drivers), `PullToRefreshBox`, single `Personal Exposure Summary` in `Journal`, and humanized copy (`MobileStrings.humanizeStrategyReason`, `-0.00` PF normalization).
+  - Verified live on `codex_psikotes_api33` (`1080x2340`) across Markets (Crypto live + IDX delayed), Chart, BBCA & BTCUSDT Research, Fundamentals/Broker Flow, Backtest Equity/Trades, News & Sentiment, Journal, Settings, Dark mode, and `1.3x` font scaling (`0` FATAL/SIGABRT in `logcat`), refreshed 12 Android screenshots across `docs/assets/screenshots/android/`, `docs/screenshots/android/`, and `docs/ui-audit/after/`, and removed 3 obsolete PNGs.
+  - Re-ran Desktop Vitest/Lint/TSC/Contrast/Playwright E2E, Windows NSIS build (`Market Plus_2.8.0_x64-setup.exe` `4,818,360` B), Android APK/AAB build (`BUILD SUCCESSFUL in 3m 19s`), and zero-mock/allowlist/license/secret guards.
+- **External Blockers**: `MARKETPLUS_KEYSTORE_PATH` absent on host (keeps physical Galaxy S20 Ultra `RRCN3008VYE` untouched on release-signed `v2.5.0` without wiping app data); Windows Authenticode certificate; commercial IDX broker-summary HTTP API key.
+
 ## Sprint 13 — Documentation humanization, Vitest 5 remediation, modularization & `v2.5.0` release
 
 Baseline `af32c40` (`main` after PR #7 / `v2.4.0`). Executed on branch `feat/sprint-13-humanize-harden` using project-pinned `blader/humanizer` (`v4.0.0`, `a32f24407364c74c812b43c15926d638bee1e072`) and physical **Samsung Galaxy S20 Ultra (`RRCN3008VYE`, `SM_G988B`, `420` dpi)**.

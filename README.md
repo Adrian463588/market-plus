@@ -1,6 +1,6 @@
 ![Market Plus — quantitative market intelligence workstation for Windows and Android](assets/github-banner.png)
 
-# Market Plus (`v2.7.0`)
+# Market Plus (`v2.8.0`)
 
 **Local-first quantitative research workstation and Bloomberg Terminal-inspired analysis suite for Windows and Android.**
 
@@ -18,14 +18,14 @@ Market Plus targets Indonesian equities (IDX), public cryptocurrency pairs, and 
 
 | Capability Area | Windows Desktop (`Tauri 2 + React 19`) | Android (`KMP + Compose + UniFFI`) | Shared Rust Core Source |
 |---|---|---|---|
-| **Terminal Command Bar & Mnemonics** | `Ctrl/Cmd+K` ARIA `CommandBar` (`GP`, `DES`, `FC`, `BT`, `CMP`, `SCR`, `FA`, `N`, `AI`) | `MobileCommandBar` in `Research` (`MobileCommandParser`: `GP`, `FC`, `BT`, `AI`, `JRN`, `DES`) | `crates/application`, `crates/market-data` |
-| **Interactive Chart & 10 Drawings** | Lightweight Charts 5 + Canvas overlay (`Trendline`, `HLine`, `VLine`, `Ray`, `Channel`, `Rect`, `Fib`, `Brush`, `Note`, `Measure`), magnet snap, UTC persistence, live WS `.update()` without pan snap-back | `InteractiveChartCanvas` (`TouchCandlestickCanvas`) with pinch zoom, horizontal pan, right price/bottom time axes, Wolfe `BUY`/`SELL` triangles, `DrawToolsSheet` | `crates/indicators`, `crates/patterns`, `crates/storage` |
-| **Technical & Causal Patterns** | `20+` indicators (`SMA7/20/30/45/50`, `EMA`, `RSI`, `MACD`, `Stoch`, `BB`, `ATR`, `VWAP`) + causal Wolfe Wave & Signal Inspector | Same Rust indicator & causal pattern engine rendered on chart & Research cards | `crates/indicators`, `crates/patterns` |
-| **IDX Fundamentals & Broker Flow** | `Fundamentals` ratios (`P/E`, `P/B`, `ROE`, `NIM`, `NPL`, `CAR`, `LDR`, `CASA`), DCF sensitivity grid, & `IDX Flow` (`HHI`, top buyers/sellers) | `LiveEquityCard` valuation & ratings in `Research`, authorized CSV/JSON via engine | `crates/fundamentals` (`v2.7.0`), `crates/flow` |
+| **Terminal Command Bar & Mnemonics** | `Ctrl/Cmd+K` ARIA `CommandBar` (`GP`, `DES`, `FC`, `BT`, `CMP`, `SCR`, `FA`, `N`, `AI`) | `MobileCommandBar` in `Research` (`MobileCommandParser`: `GP`, `FC`, `BT`, `BRIEF`/`AI`, `JRN`, `DES`) | `crates/application`, `crates/market-data` |
+| **Interactive Chart & 10 Drawings** | Lightweight Charts 5 + Canvas overlay (`Trendline`, `HLine`, `VLine`, `Ray`, `Channel`, `Rect`, `Fib`, `Brush`, `Note`, `Measure`), magnet snap, UTC persistence, live WS `.update()` without pan snap-back | `InteractiveChartCanvas` with `MA`, `RSI(14)` sub-pane & `Vol` toggle chips, `"Latest →"` pan persistence across updates, pinch zoom, price/time axes, Wolfe `BUY`/`SELL` triangles, `DrawToolsSheet` | `crates/indicators`, `crates/patterns`, `crates/storage` |
+| **Technical & Causal Patterns** | `20+` indicators (`SMA7/20/30/45/50`, `EMA`, `RSI`, `MACD`, `Stoch`, `BB`, `ATR`, `VWAP`) + causal Wolfe Wave & Signal Inspector | Same Rust indicator & causal pattern engine (`SMA`, `RSI(14)`, Wolfe markers) rendered on chart & Research cards | `crates/indicators`, `crates/patterns` |
+| **IDX Fundamentals & Broker Flow** | `Fundamentals` ratios (`P/E`, `P/B`, `ROE`, `NIM`, `NPL`, `CAR`, `LDR`, `CASA`), DCF sensitivity grid, & `IDX Flow` (`HHI`, top buyers/sellers) | `IdxIntelligenceCard` (`P/E`, `P/B`, `ROE`, `Net Margin`, banking `NIM`/`NPL`/`CAR`/`LDR`/`CASA`, drivers, `HHI`, top buyers/sellers, foreign net & authorized CSV/JSON import) | `crates/fundamentals` (`v2.8.0`), `crates/flow` |
 | **Crypto Microstructure & FX M5** | `Crypto & FX` Spot CVD (`aggTrades`), sequence-checked L2 order book, Gate perpetual stats, FX M5 setup & replay | `LiveCryptoCard` (CVD, L2 imbalance, Gate OI/funding) & `LiveForexCard` M5 setup in `Research` | `crates/flow`, `crates/market-data` |
-| **Walk-Forward Quant Backtesting** | `Historical Test` (`BacktestPanel`) with IS/OOS splits, TOML/JSON presets, IDX `T+2`/ARA-ARB rules, `ExperimentManifest`, `CostBreakdown`, parameter sweep & Deflated Sharpe | `QuantBacktestSection` (`sma-cross`, `rsi-mean-reversion`, `donchian-breakout`, `buy-and-hold`), Net Return, Sharpe, Max DD, fees/slippage, manifest hash | `crates/strategy`, `crates/backtest` (`v2.7.0`) |
-| **7D / 20D Quantile Forecasting** | `ForecastCard` (`q10`/`q50`/`q90` cards + accessible `<table>`), M0/M1 Promotion Gate, market calendar/regime/OOS metrics, matured ledger scoring | `QuantForecastSection` (`7D`/`20D`, M0/M1 Promotion Gate, calendar/regime/DirAcc/MAE, `"Check Past Results"` matured scoring) | `crates/forecast`, `crates/domain/idx_calendar.rs` |
-| **Local Multi-Role AI & FTS5** | `AiAnalystsPanel` (Technical, NewsSentiment, Risk, Synthesizer via loopback Ollama `127.0.0.1`), 100% numeric traceability, FTS5 corpus search, Obsidian `.md` memo export | `AiConsensusSection` wired via `runAiAnalystsJson`, evidence-ID citations, honest `"Deterministic Fallback"` mode when offline | `crates/retrieval`, `crates/storage` |
+| **Walk-Forward Quant Backtesting** | `Historical Test` (`BacktestPanel`) with IS/OOS splits, TOML/JSON presets, IDX `T+2`/ARA-ARB rules, `ExperimentManifest`, `CostBreakdown`, parameter sweep & Deflated Sharpe | `QuantBacktestSection` (presets, `180D`/`1Y`/`All` lookback, Fee/Slippage bps inputs, Return/CAGR/Sharpe/Win/MaxDD/ProfitFactor, Equity Curve canvas, expandable `Trade Log`) | `crates/strategy`, `crates/backtest` (`v2.8.0`) |
+| **7D / 20D Quantile Forecasting** | `ForecastCard` (`q10`/`q50`/`q90` cards + accessible `<table>`), M0/M1 Promotion Gate, market calendar/regime/OOS metrics, matured ledger scoring | `QuantForecastSection` (`7D`/`20D`, M0/M1 Promotion Gate, calendar/regime/DirAcc/MAE, `"Past Results"` matured scoring) | `crates/forecast`, `crates/domain/idx_calendar.rs` |
+| **News Sentiment & Signal Briefs** | `AiAnalystsPanel` (Technical, NewsSentiment, Risk, Synthesizer via loopback Ollama `127.0.0.1`), 100% numeric traceability, FTS5 corpus search, Obsidian `.md` memo export | `News & Sentiment` distribution bar (`Bullish`/`Neutral`/`Bearish` + catalyst drivers + clickable RSS links) + `Signal Breakdown` & `MarketBriefSection` (deterministic fallback) | `crates/retrieval`, `crates/storage` |
 | **Recommendation Journal & Vault** | Immutable `recommendation_log` + conservative same-candle SL/TP evaluator, manual positions, Windows Credential Manager, AES-256-GCM export | Immutable `Journal` tab track record, manual position notes, Android Keystore AES-GCM vault, WorkManager 15m sync | `crates/storage`, `crates/market-data` |
 
 ---
@@ -36,11 +36,11 @@ All dependency versions below reflect the pinned manifests in [Cargo.toml](Cargo
 
 | Layer | Technologies & Libraries | Version / Standard | Role in System |
 |---|---|---|---|
-| **Core Quant & Domain Engine** | Rust (`rustc` / `cargo`, Edition `2021`), `rust_decimal` `1`, `proptest` `1` | `2.7.0` (`ENGINE_VERSION = "2.7.0"`) | Point-in-time market rules, indicators, causal patterns, walk-forward backtester, quantile forecasts |
+| **Core Quant & Domain Engine** | Rust (`rustc` / `cargo`, Edition `2021`), `rust_decimal` `1`, `proptest` `1` | `2.8.0` (`ENGINE_VERSION = "2.8.0"`) | Point-in-time market rules, indicators, causal patterns, walk-forward backtester, quantile forecasts |
 | **Local Persistence & Crypto** | `rusqlite` `0.41` (`bundled` SQLite + `WAL` + `FTS5` + `backup`), `aes-gcm` `0.10`, `pbkdf2` `0.12`, `hmac` `0.12`, `sha2` `0.10` | Migrations `0001`–`0005` | Immutable logs (`recommendation_log`, `forecast_ledger`), FTS5 search, AES-256-GCM bundle exports |
 | **Networking & Market Feeds** | `reqwest` `0.12` (`rustls-tls`), `tokio` `1`, `tokio-tungstenite` `0.26` | Outbound URL Allowlist | Binance Vision REST/WS (`data-api.binance.vision`), Gate.io fallback, Yahoo Finance, Frankfurter ECB, RSS |
-| **Desktop Host & Frontend** | Tauri `2` (`@tauri-apps/cli` `^2.13.0`, `@tauri-apps/api` `^2.9.0`), React `19`, TypeScript `^5.7.2`, Vite, TradingView `lightweight-charts` `^5.0.0`, custom WCAG 2.2 AA CSS (`tokens.css`) | `2.7.0` (`x64` NSIS installer) | Resizable multi-pane workstation, WebSocket chart streaming, Canvas drawing overlay, Bento terminal grid |
-| **Android Client & FFI Bridge** | Kotlin Multiplatform (`2.1.10`), Android Gradle Plugin (`8.13.2`), Jetpack Compose BOM (`2025.02.00`), Material 3, AndroidX WorkManager (`2.10.0`), UniFFI (`0.28` / JNA `5.14.0`) | `versionCode 270`, `versionName "2.7.0"` (`minSdk 29`, `targetSdk 35`) | Shared KMP state models (`commonMain`), `arm64-v8a` & `x86_64` `.so` bindings, touch charting, Keystore secrets |
+| **Desktop Host & Frontend** | Tauri `2` (`@tauri-apps/cli` `^2.13.0`, `@tauri-apps/api` `^2.9.0`), React `19`, TypeScript `^5.7.2`, Vite, TradingView `lightweight-charts` `^5.0.0`, custom WCAG 2.2 AA CSS (`tokens.css`) | `2.8.0` (`x64` NSIS installer) | Resizable multi-pane workstation, WebSocket chart streaming, Canvas drawing overlay, Bento terminal grid |
+| **Android Client & FFI Bridge** | Kotlin Multiplatform (`2.1.10`), Android Gradle Plugin (`8.13.2`), Jetpack Compose BOM (`2025.02.00`), Material 3, AndroidX WorkManager (`2.10.0`), UniFFI (`0.28` / JNA `5.14.0`) | `versionCode 280`, `versionName "2.8.0"` (`minSdk 29`, `targetSdk 35`) | Shared KMP state models (`commonMain`), `arm64-v8a` & `x86_64` `.so` bindings, touch charting, Keystore secrets |
 | **Local AI & Research Sidecar** | Loopback Ollama (`http://127.0.0.1:11434`, `gemma4:e2b`), `Android OnDeviceInferenceAdapter`, Python (`research/`) + LightGBM / Ruff parity scripts | Loopback-only (`:cloud` tags rejected) | Multi-role consensus synthesis constrained to ID-tagged `FactBundle` numbers; offline deterministic parity |
 | **Testing & Quality Tooling** | Cargo test & Clippy (`-D warnings`), Vitest `^5.1.2`, ESLint `^9.18.0`, Playwright Core `^1.65.2`, Gradle Lint & Unit Tests, SPDX 2.3 SBOM generator | Zero-mock CI guard | Automated parity, lookahead canaries, WCAG contrast check (`>= 4.5:1`), E2E browser responsiveness |
 
@@ -419,12 +419,19 @@ Desktop screenshots below were captured cleanly at `1280×800` from the `v2.7.0`
 
 ### Android Application (`Kotlin Multiplatform + Jetpack Compose`)
 
-Physical hardware verification captures below come from **Samsung Galaxy S20 Ultra** (`RRCN3008VYE`). Version `2.7.0` (`versionCode 270`, adding `MobileCommandBar`, `QuantBacktestSection`, matured forecast scoring, and `AiConsensusSection` in the `Research` tab) compiled and passed Gradle lint, unit tests, and debug/release APK packaging; physical device captures reflect the on-device `v2.5.0` release installation pending the external release signing keystore (`MARKETPLUS_KEYSTORE_PATH`).
+Android `v2.8.0` (`versionCode 280`) screenshots below were captured live on `codex_psikotes_api33` (`1080x2340`, `ADB_FATAL_COUNT=0`) against real Binance Spot & Yahoo Finance endpoints (physical Samsung Galaxy S20 Ultra `RRCN3008VYE` preserves its release-signed `v2.5.0` installation pending the external `MARKETPLUS_KEYSTORE_PATH` release certificate).
 
-| `Markets` | `Chart` (Touch + Axes) | `Research` (Bilingual & Quant) | `Journal` | `Settings` |
+| `Markets` | `Chart` (MA + RSI + Vol) | `Research` (`BBCA` Setup) | `Journal` | `Settings` |
 |---|---|---|---|---|
 | ![Android Markets](docs/assets/screenshots/android/01-markets.png) | ![Android Chart](docs/assets/screenshots/android/02-chart.png) | ![Android Research](docs/assets/screenshots/android/03-research.png) | ![Android Journal](docs/assets/screenshots/android/04-journal.png) | ![Android Settings](docs/assets/screenshots/android/05-settings.png) |
-| Live search, market sort, `>=48dp` filter chips | Pinch/pan canvas, axes, Wolfe `BUY`/`SELL` | Analyze, 7D/20D Forecast, Quant Backtest, AI Consensus | Track record, immutable log, manual notes | Dark/Light, EN/ID, Keystore, WorkManager |
+| Live crypto & IDX quotes, `PullToRefreshBox`, `>=48dp` chips | Candlesticks, MA20/30/45, Volume, `RSI(14)`, `"Latest →"` pan retention | Entry/SL/TP1/TP2/`R`, humanized drivers, zero nag banners | Track record, `Personal Exposure Summary`, immutable log | Dark/Light toggle, EN/ID, WorkManager, Android Keystore |
+
+#### Android Deep-Workflow Captures (`v2.8.0`)
+
+| `IDX Intelligence` | `On-Device Backtest` (Equity Curve) | `Expandable Trade Log` | `News & Sentiment` (`BTCUSDT`) |
+|---|---|---|---|
+| ![IDX Intelligence](docs/screenshots/android/android-idx-intelligence.png) | ![Android Backtest Equity Curve](docs/screenshots/android/android-backtest-equity.png) | ![Android Trade Log](docs/screenshots/android/android-backtest-trades.png) | ![Android News Sentiment](docs/screenshots/android/android-news-sentiment.png) |
+| `P/E`, `P/B`, `ROE`, banking metrics, & authorized broker import | Configurable lookback, fee/slippage bps, 7 metrics, native Equity Curve | Expandable `Trade Log` with comma-formatted PnL & fees | `Bullish`/`Neutral`/`Bearish` bar, catalysts & clickable RSS links |
 
 ---
 
@@ -482,7 +489,7 @@ cd apps/mobile
 ### Release Packaging (Windows & Android)
 
 ```powershell
-# Windows x64 NSIS Installer (target/release/bundle/nsis/Market Plus_2.7.0_x64-setup.exe)
+# Windows x64 NSIS Installer (target/release/bundle/nsis/Market Plus_2.8.0_x64-setup.exe)
 cd apps/desktop/src-tauri
 ..\ui\node_modules\.bin\tauri.cmd build --bundles nsis
 
@@ -504,6 +511,7 @@ node scripts/gen-release-meta.mjs dist/release
 |---|---|---|
 | **Sprint 1 (Foundation & Daily-Driver Recovery)** | `v2.0.0` – `v2.5.0` | Retired paper trading execution; forward-only SQLite schemas (`0001`–`0004`); Binance Vision WS + Gate fallback + Yahoo `.JK`/`=X` + ECB feeds; 10-tool Canvas & Compose drawings; dual-level bilingual concept help; Vitest 5 modularization; verified on Windows 11 & Samsung Galaxy S20 Ultra |
 | **Sprint 2 Core (Quant Terminal & Forecast Engine)** | `v2.6.0` | `Ctrl+K` ARIA `CommandBar` mnemonics; Bento workspace grid; declarative TOML/JSON strategies; IDX `T+2`/ARA-ARB backtester & Deflated Sharpe sweeps; 7D/20D probabilistic quantile forecasts with M0/M1 Promotion Gate; multi-role loopback Ollama analysts (`FactBundle`); migration `0005` |
-| **Sprint 2 Complete (Cross-Platform Parity & UX Polish)** | `v2.7.0` | Fixed Desktop timeframe/range indicator retention (`alignSeriesPoints`) & historical pan stability (`Jump to Latest →`); decluttered single-line topbar & Bento UI; full Android Sprint 2 parity (`MobileCommandParser`, matured forecast scoring, `QuantBacktestSection`, `AiConsensusSection`); menu-by-menu documentation & `DATABASE.md` ERD sync |
+| **Sprint 2 Complete (Desktop Parity & Chart Polish)** | `v2.7.0` | Fixed Desktop timeframe/range indicator retention (`alignSeriesPoints`) & historical pan stability (`Jump to Latest →`); decluttered single-line topbar & Bento UI; initial Android Sprint 2 bindings; menu-by-menu documentation & `DATABASE.md` ERD sync |
+| **Android Sprint 2 Overhaul & Live Verification** | `v2.8.0` | Full Android parity & UI polish: `InteractiveChartCanvas` `MA`/`RSI(14)`/`Vol` toggles + `"Latest →"` pan persistence, `IdxIntelligenceCard` (banking ratios + broker flow), `QuantBacktestSection` (lookback/fee/slippage, Equity Curve canvas, Trade Log), `News & Sentiment` distribution bar + clickable RSS links, `PullToRefreshBox`, deleted offline/model nag banners, and live emulator `v2.8.0` verification (`0` crashes) |
 
 See [CHANGELOG.md](CHANGELOG.md) for per-version notes and [ROADMAP.md](ROADMAP.md) for remaining external credential and code-signing items.

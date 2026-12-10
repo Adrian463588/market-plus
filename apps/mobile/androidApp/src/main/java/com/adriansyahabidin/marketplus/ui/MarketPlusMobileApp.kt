@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +88,13 @@ fun MarketPlusMobileApp(
     onSelectBacktestStrategy: (String) -> Unit = {},
     onRunQuantBacktest: (String) -> Unit = {},
     onRunAiConsensus: () -> Unit = {},
+    onToggleMa: () -> Unit = {},
+    onToggleRsi: () -> Unit = {},
+    onToggleVolume: () -> Unit = {},
+    onBacktestFeeBpsChange: (String) -> Unit = {},
+    onBacktestSlippageBpsChange: (String) -> Unit = {},
+    onBacktestLookbackChange: (Int) -> Unit = {},
+    onImportBrokerFlow: (String) -> Unit = {},
 ) {
     var showChartSheet by remember { mutableStateOf(false) }
     var showDrawToolsSheet by remember { mutableStateOf(false) }
@@ -261,11 +270,16 @@ fun MarketPlusMobileApp(
             when (state.tab) {
                 MobileNavTab.Markets -> {
                     val sourceList = state.catalogRows()
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    PullToRefreshBox(
+                        isRefreshing = state.loading,
+                        onRefresh = onRefreshFeed,
+                        modifier = Modifier.weight(1f)
                     ) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                         item(key = "market-controls") {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 OutlinedTextField(
@@ -362,12 +376,13 @@ fun MarketPlusMobileApp(
                                             Text(
                                                 cachedQuote?.let { q ->
                                                     val fmt = when {
+                                                        inst.quoteCurrency.equals("IDR", true) -> "%,.0f"
                                                         q.price >= 1000.0 -> "%,.2f"
                                                         q.price >= 1.0 -> "%.2f"
                                                         q.price >= 0.01 -> "%.4f"
                                                         else -> "%.5f"
                                                     }
-                                                    fmt.format(q.price)
+                                                    if (inst.quoteCurrency.equals("IDR", true)) "${fmt.format(q.price)} IDR" else fmt.format(q.price)
                                                 } ?: inst.assetClass.replaceFirstChar { it.uppercase() },
                                                 style = MarketPlusTokens.tabular(MaterialTheme.typography.labelMedium),
                                                 fontWeight = FontWeight.SemiBold,
@@ -404,6 +419,7 @@ fun MarketPlusMobileApp(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -444,16 +460,21 @@ fun MarketPlusMobileApp(
                                 )
                             }
                             if (lastPrice != null) {
+                                val isIdr = activeInst?.quoteCurrency.equals("IDR", true) || (activeSym.length == 4 && state.selectedKey.startsWith("IDX:"))
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
-                                        text = if (lastPrice >= 1000) "%,.2f".format(lastPrice) else "%.4f".format(lastPrice),
+                                        text = when {
+                                            isIdr -> "%,.0f IDR".format(lastPrice)
+                                            lastPrice >= 1000 -> "%,.2f".format(lastPrice)
+                                            else -> "%.4f".format(lastPrice)
+                                        },
                                         style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium),
                                         fontWeight = FontWeight.Bold
                                     )
                                     activeQuote?.changePct24h?.let { ch ->
                                         Text(
-                                            text = "%s%.2f%%".format(if (ch >= 0) "+" else "", ch),
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = "%s%.2f%%".format(if (ch >= 0) "▲ +" else "▼ ", ch),
+                                            style = MarketPlusTokens.tabular(MaterialTheme.typography.labelSmall),
                                             color = if (ch >= 0) MarketPlusTokens.upColor(state.darkTheme) else MarketPlusTokens.downColor(state.darkTheme)
                                         )
                                     }
@@ -613,11 +634,16 @@ fun MarketPlusMobileApp(
                             bars = state.bars,
                             interval = state.interval,
                             chartStyle = state.chartStyle,
+                            chartKey = state.selectedKey,
                             ma7 = state.ma7,
                             ma20 = state.ma20,
                             ma30 = state.ma30,
                             ma45 = state.ma45,
                             ma50 = state.ma50,
+                            rsi14 = state.rsi14,
+                            showMa = state.showMa,
+                            showRsi = state.showRsi,
+                            showVolume = state.showVolume,
                             planLevels = chartPlanLevels,
                             patterns = state.patterns,
                             drawings = activeDrawings,
@@ -706,6 +732,24 @@ fun MarketPlusMobileApp(
                         ) {
                             Text("Table")
                         }
+                        FilterChip(
+                            selected = state.showMa,
+                            onClick = onToggleMa,
+                            label = { Text("MA") },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
+                        FilterChip(
+                            selected = state.showRsi,
+                            onClick = onToggleRsi,
+                            label = { Text("RSI") },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
+                        FilterChip(
+                            selected = state.showVolume,
+                            onClick = onToggleVolume,
+                            label = { Text("Vol") },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
                         if (state.activeEquity() != null || state.activeCrypto() != null || state.activeForex() != null) {
                             FilterChip(
                                 selected = state.showPlanOnChart,
@@ -742,7 +786,8 @@ fun MarketPlusMobileApp(
                                 if (showChartResearchDrawer) {
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = activeSig?.reason ?: "Tap Research tab to run full quantitative & order-flow analysis for $activeSym.",
+                                        text = activeSig?.let { MobileStrings.humanizeStrategyReason(it.reason) }
+                                            ?: "Open Research to inspect quantitative signals and market flow for $activeSym.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -767,14 +812,19 @@ fun MarketPlusMobileApp(
                     var showDetails by remember(state.selectedKey) { mutableStateOf(false) }
                     val upCol = MarketPlusTokens.upColor(state.darkTheme)
                     val downCol = MarketPlusTokens.downColor(state.darkTheme)
+                    val uriHandler = LocalUriHandler.current
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .verticalScroll(scrollState),
-                        verticalArrangement = Arrangement.spacedBy(MarketPlusTokens.Space3)
+                    PullToRefreshBox(
+                        isRefreshing = state.liveBusy,
+                        onRefresh = { onRunLiveAnalysis(state.selectedKey) },
+                        modifier = Modifier.weight(1f)
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scrollState),
+                            verticalArrangement = Arrangement.spacedBy(MarketPlusTokens.Space3)
+                        ) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surface,
@@ -820,7 +870,7 @@ fun MarketPlusMobileApp(
                                         value = state.commandInput,
                                         onValueChange = onCommandInputChange,
                                         singleLine = true,
-                                        label = { Text("Command (e.g. $activeSym FC 20, BT, AI)") },
+                                        label = { Text("Command (e.g. $activeSym FC 20, BT, BRIEF)") },
                                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                         keyboardActions = KeyboardActions(onGo = { onExecuteCommand(state.commandInput) }),
                                         modifier = Modifier.weight(1f)
@@ -888,8 +938,8 @@ fun MarketPlusMobileApp(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("${activeEq.symbol} · ${formatWholeNumber(activeEq.latestClose)} IDR", style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
                                             Text(
-                                                "As of ${activeEq.asOfDate} · ${activeEq.priceSource.ifBlank { "Yahoo Finance" }} (${activeEq.barsCount} bars)" +
-                                                    (activeEq.idxSessionState?.let { " · IDX: $it" } ?: ""),
+                                                "As of ${activeEq.asOfDate} · ${activeEq.priceSource.ifBlank { "Yahoo Finance" }}" +
+                                                    (activeEq.idxSessionState?.let { " · $it" } ?: ""),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -912,7 +962,7 @@ fun MarketPlusMobileApp(
                                         MetricTile("Target 2 (TP2)", "${formatWholeNumber(activeEq.target2)} (%.2fR)".format(activeEq.rr2), Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
                                     }
                                     activeSig?.let {
-                                        Text("3. Why: ${it.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("3. Key Driver: ${MobileStrings.humanizeStrategyReason(it.reason)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)) {
@@ -991,7 +1041,7 @@ fun MarketPlusMobileApp(
                                         MetricTile("Reward Ratio", activeCr.rrSummary, Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
                                     }
                                     activeSig?.let {
-                                        Text("3. Why: ${it.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("3. Key Driver: ${MobileStrings.humanizeStrategyReason(it.reason)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     activeCr.warnings.forEach { w ->
                                         Surface(color = MarketPlusTokens.warningContainer(state.darkTheme), shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)) {
@@ -1053,12 +1103,12 @@ fun MarketPlusMobileApp(
                                         val spreadNote = activeFx.observedSpreadPips?.let { "Spread %.1f pips (obs)".format(it) } ?: "Spread N/A on public M5"
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("${activeFx.pair} M5 · $fmt".format(activeFx.lastClose), style = MarketPlusTokens.tabular(MaterialTheme.typography.titleMedium), fontWeight = FontWeight.Bold)
-                                            Text("${activeFx.source.ifBlank { "FX M5" }} · ${activeFx.barsCount} bars · $spreadNote", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${activeFx.source.ifBlank { "FX M5" }} · $spreadNote", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         VerdictBadge("${activeFx.direction} · %.0f%%".format(activeFx.confidence * 100.0), activeFx.direction, state.darkTheme)
                                     }
                                     activeSig?.let {
-                                        Text(it.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(MobileStrings.humanizeStrategyReason(it.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                                     val digits = if (activeFx.pair.contains("JPY")) 3 else 5
@@ -1103,12 +1153,26 @@ fun MarketPlusMobileApp(
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Technical Signal", fontWeight = FontWeight.Bold)
                                     VerdictBadge("${activeSig.direction.uppercase()} · Score ${activeSig.score}", activeSig.direction, state.darkTheme)
-                                    Text(activeSig.reason, style = MaterialTheme.typography.bodySmall)
+                                    Text(MobileStrings.humanizeStrategyReason(activeSig.reason), style = MaterialTheme.typography.bodySmall)
                                     activeSig.invalidationPrice?.let {
                                         Text("Invalidation: $it", color = downCol, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
+                        }
+
+                        if (!state.liveBusy && (state.selectedKey.contains(":equity:") || activeEq != null)) {
+                            IdxIntelligenceCard(
+                                symbol = activeSym,
+                                equity = activeEq,
+                                fundamentals = state.activeFundamentals().firstOrNull(),
+                                brokerFlow = state.brokerFlowByKey[state.selectedKey],
+                                upCol = upCol,
+                                downCol = downCol,
+                                darkTheme = state.darkTheme,
+                                cardBorder = cardBorder,
+                                onImportBrokerFlow = onImportBrokerFlow,
+                            )
                         }
 
                         Surface(
@@ -1118,13 +1182,9 @@ fun MarketPlusMobileApp(
                             border = cardBorder
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Research Assistant", fontWeight = FontWeight.Bold)
+                                Text("Signal Breakdown", fontWeight = FontWeight.Bold)
                                 Text(
-                                    if (state.liteRtReady) {
-                                        "On-device assistant ready (%.1f GB device memory)".format(state.deviceRamGb)
-                                    } else {
-                                        MobileStrings.aiModelUnavailable(state.locale)
-                                    },
+                                    MobileStrings.signalBriefSubtitle(state.locale),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1132,7 +1192,7 @@ fun MarketPlusMobileApp(
                                     onClick = onExplainAi,
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                                 ) {
-                                    Text("Explain Signal")
+                                    Text("Generate Signal Breakdown")
                                 }
                                 state.explanation?.let { exp ->
                                     if (exp.abstain) {
@@ -1145,20 +1205,61 @@ fun MarketPlusMobileApp(
                         }
 
                         val activeNews = state.activeNews()
+                        val sentimentSummary = remember(activeNews) { MobileSentimentCalculator.summarize(activeNews) }
+                        val overallSentLabel = when {
+                            sentimentSummary.avgScore == null -> "Neutral"
+                            sentimentSummary.avgScore!! > 0.10 -> "Bullish"
+                            sentimentSummary.avgScore!! < -0.10 -> "Bearish"
+                            else -> "Neutral"
+                        }
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
                             border = cardBorder
                         ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("News & Sentiment ($activeSym)", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    if (sentimentSummary.total > 0) {
+                                        VerdictBadge(overallSentLabel, overallSentLabel, state.darkTheme)
+                                    }
                                     ConceptHelpChipButton(MobileConceptKey.SENTIMENT) { activeConceptHelp = it }
+                                }
+                                if (sentimentSummary.total > 0) {
+                                    val totalI = sentimentSummary.total.coerceAtLeast(1)
+                                    val bullPct = (sentimentSummary.bullishCount * 100) / totalI
+                                    val neutPct = (sentimentSummary.neutralCount * 100) / totalI
+                                    val bearPct = (100 - bullPct - neutPct).coerceAtLeast(0)
+                                    val bullW = sentimentSummary.bullishCount.toFloat() / totalI.toFloat()
+                                    val neutW = sentimentSummary.neutralCount.toFloat() / totalI.toFloat()
+                                    val bearW = sentimentSummary.bearishCount.toFloat() / totalI.toFloat()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(8.dp)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(999.dp))
+                                    ) {
+                                        if (bullW > 0f) Box(Modifier.weight(bullW).fillMaxHeight().background(upCol))
+                                        if (neutW > 0f) Box(Modifier.weight(neutW).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+                                        if (bearW > 0f) Box(Modifier.weight(bearW).fillMaxHeight().background(downCol))
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        MetricTile("Bullish", "${sentimentSummary.bullishCount} ($bullPct%)", Modifier.weight(1f).fillMaxHeight(), valueColor = upCol)
+                                        MetricTile("Neutral", "${sentimentSummary.neutralCount} ($neutPct%)", Modifier.weight(1f).fillMaxHeight())
+                                        MetricTile("Bearish", "${sentimentSummary.bearishCount} ($bearPct%)", Modifier.weight(1f).fillMaxHeight(), valueColor = downCol)
+                                    }
+                                    if (sentimentSummary.drivers.isNotEmpty()) {
+                                        Text(
+                                            text = "Catalysts: ${sentimentSummary.drivers.joinToString(" · ")}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 OutlinedButton(
                                     onClick = onRefreshNewsSentiment,
@@ -1173,23 +1274,31 @@ fun MarketPlusMobileApp(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 } else {
-                                    activeNews.take(5).forEach { item ->
+                                    activeNews.take(6).forEach { item ->
+                                        val canOpen = item.sourceUrl.startsWith("https://") || item.sourceUrl.startsWith("http://")
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                                        Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                        val dateStr = runCatching { java.time.Instant.ofEpochMilli(item.publishedTs).toString().take(16).replace('T', ' ') }.getOrDefault("")
-                                        val scoreLabel = item.score?.let { "%+.2f".format(it) } ?: "N/A"
-                                        Text(
-                                            "${item.sourceName} · $dateStr UTC · Score $scoreLabel",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if ((item.score ?: 0.0) > 0) upCol else if ((item.score ?: 0.0) < 0) downCol else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        if (item.sourceUrl.isNotBlank()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (canOpen) {
+                                                        Modifier
+                                                            .defaultMinSize(minHeight = 48.dp)
+                                                            .clickable { runCatching { uriHandler.openUri(item.sourceUrl) } }
+                                                            .padding(vertical = 4.dp)
+                                                    } else {
+                                                        Modifier.padding(vertical = 4.dp)
+                                                    }
+                                                ),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                            val dateStr = runCatching { java.time.Instant.ofEpochMilli(item.publishedTs).toString().take(16).replace('T', ' ') }.getOrDefault("")
+                                            val scoreLabel = item.score?.let { "%+.2f".format(it) } ?: "N/A"
                                             Text(
-                                                item.sourceUrl,
+                                                "${item.sourceName} · $dateStr UTC · Score $scoreLabel" + if (canOpen) " · Open ↗" else "",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                color = if ((item.score ?: 0.0) > 0) upCol else if ((item.score ?: 0.0) < 0) downCol else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -1214,20 +1323,27 @@ fun MarketPlusMobileApp(
                         QuantBacktestSection(
                             symbol = activeSym,
                             strategyId = state.backtestStrategyId,
+                            feeBps = state.backtestFeeBps,
+                            slippageBps = state.backtestSlippageBps,
+                            lookbackDays = state.backtestLookbackDays,
                             busy = state.backtestBusy,
                             backtest = state.activeBacktest(),
                             darkTheme = state.darkTheme,
                             cardBorder = cardBorder,
                             onSelectStrategy = onSelectBacktestStrategy,
+                            onFeeBpsChange = onBacktestFeeBpsChange,
+                            onSlippageBpsChange = onBacktestSlippageBpsChange,
+                            onLookbackDaysChange = onBacktestLookbackChange,
                             onRunBacktest = onRunQuantBacktest,
                         )
 
-                        AiConsensusSection(
+                        MarketBriefSection(
                             symbol = activeSym,
+                            subtitle = MobileStrings.signalBriefSubtitle(state.locale),
                             busy = state.aiConsensusBusy,
-                            consensus = state.activeAiConsensus(),
+                            brief = state.activeAiConsensus(),
                             cardBorder = cardBorder,
-                            onRunConsensus = onRunAiConsensus,
+                            onGenerateBrief = onRunAiConsensus,
                         )
 
                         val activeMl = state.activeModelCard()
@@ -1238,12 +1354,12 @@ fun MarketPlusMobileApp(
                             border = cardBorder
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Rust ML Evaluation", fontWeight = FontWeight.Bold)
+                                Text("Quantitative Calibration", fontWeight = FontWeight.Bold)
                                 OutlinedButton(
                                     onClick = onEvaluateMlBaseline,
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                                 ) {
-                                    Text("Evaluate ML Baseline")
+                                    Text("Evaluate Calibration Baseline")
                                 }
                                 if (activeMl != null) {
                                     Text(
@@ -1264,7 +1380,7 @@ fun MarketPlusMobileApp(
                                     )
                                     Text(
                                         if (activeMl.modelBrier >= activeMl.baselineBrier)
-                                            "Naive baseline outperformed or tied this model — production signals remain deterministic."
+                                            "Naive baseline outperformed or tied this calibration — production signals remain deterministic."
                                         else
                                             "Advisory calibration only; deterministic strategy rules remain authoritative.",
                                         style = MaterialTheme.typography.labelSmall,
@@ -1272,6 +1388,7 @@ fun MarketPlusMobileApp(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1321,6 +1438,24 @@ fun MarketPlusMobileApp(
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                                 ) {
                                     Text("Evaluate Journal")
+                                }
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = cardBorder
+                        ) {
+                            val openNotes = state.manualPositions.filter { it.status == "open" }
+                            val closedNotes = state.manualPositions.count { it.status != "open" }
+                            val openExposure = openNotes.sumOf { it.entryPrice * it.qty }
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Personal Exposure Summary", fontWeight = FontWeight.Bold)
+                                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MetricTile("Open Notes", "${openNotes.size}", Modifier.weight(1f).fillMaxHeight())
+                                    MetricTile("Closed", "$closedNotes", Modifier.weight(1f).fillMaxHeight())
+                                    MetricTile("Basis Total", if (openExposure > 0) formatCompactNumber(openExposure) else "0", Modifier.weight(1f).fillMaxHeight())
                                 }
                             }
                         }
@@ -1756,6 +1891,136 @@ fun TouchCandlestickCanvas(
                         triPath.lineTo(x + triHalf, baseY)
                         triPath.close()
                         drawPath(triPath, color = Color(0xFFDC2626))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdxIntelligenceCard(
+    symbol: String,
+    equity: LiveEquityCard?,
+    fundamentals: MobileFundamentalDetail?,
+    brokerFlow: MobileBrokerFlowSummary?,
+    upCol: Color,
+    downCol: Color,
+    darkTheme: Boolean,
+    cardBorder: BorderStroke,
+    onImportBrokerFlow: (String) -> Unit,
+) {
+    var importPath by remember(symbol) { mutableStateOf("") }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+        border = cardBorder
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("IDX Fundamentals & Broker Flow ($symbol)", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                fundamentals?.rating?.let { r ->
+                    VerdictBadge(r, r, darkTheme)
+                }
+            }
+
+            val pe = fundamentals?.peRatio ?: equity?.peRatio
+            val pb = fundamentals?.pbRatio ?: equity?.pbRatio
+            val roe = fundamentals?.roePct ?: equity?.roePct
+            val nm = fundamentals?.netMarginPct ?: equity?.netMarginPct
+            if (pe != null || pb != null || roe != null || nm != null) {
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("P/E Ratio", pe?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                    MetricTile("P/B Ratio", pb?.let { "%.2fx".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                    MetricTile("ROE", roe?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                    MetricTile("Net Margin", nm?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                Text(
+                    "Fundamental ratios load automatically after live symbol sync.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (fundamentals != null && (fundamentals.nimPct != null || fundamentals.nplPct != null || fundamentals.carPct != null || fundamentals.ldrPct != null || fundamentals.casaPct != null)) {
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("NIM", fundamentals.nimPct?.let { "%.2f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                    MetricTile("NPL", fundamentals.nplPct?.let { "%.2f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                    MetricTile("CAR", fundamentals.carPct?.let { "%.1f%%".format(it) } ?: "N/A", Modifier.weight(1f).fillMaxHeight())
+                    MetricTile("CASA / LDR", "${fundamentals.casaPct?.let { "%.0f%%".format(it) } ?: "—"} / ${fundamentals.ldrPct?.let { "%.0f%%".format(it) } ?: "—"}", Modifier.weight(1.3f).fillMaxHeight())
+                }
+            }
+
+            fundamentals?.drivers?.take(3)?.forEach { drv ->
+                Text("• $drv", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Broker Flow Proxy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                brokerFlow?.let { bf ->
+                    VerdictBadge(bf.phaseLabel, bf.phaseLabel, darkTheme)
+                }
+            }
+            if (brokerFlow != null && brokerFlow.windowSessions > 0) {
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("Concentration (HHI)", "%.3f".format(brokerFlow.hhiConcentration), Modifier.weight(1f).fillMaxHeight())
+                    MetricTile("Foreign Net", formatCompactNumber(brokerFlow.foreignNetValue), Modifier.weight(1f).fillMaxHeight(), valueColor = if (brokerFlow.foreignNetValue >= 0) upCol else downCol)
+                }
+                if (brokerFlow.topBuyers.isNotEmpty()) {
+                    Text(
+                        "Top Buyers: " + brokerFlow.topBuyers.take(3).joinToString(" · ") { "${it.brokerCode} (${formatCompactNumber(it.netValue)})" },
+                        style = MarketPlusTokens.tabular(MaterialTheme.typography.labelSmall),
+                        color = upCol
+                    )
+                }
+                if (brokerFlow.topSellers.isNotEmpty()) {
+                    Text(
+                        "Top Sellers: " + brokerFlow.topSellers.take(3).joinToString(" · ") { "${it.brokerCode} (${formatCompactNumber(it.netValue)})" },
+                        style = MarketPlusTokens.tabular(MaterialTheme.typography.labelSmall),
+                        color = downCol
+                    )
+                }
+                Text(
+                    "Heuristic proxy across ${brokerFlow.windowSessions} session(s) (Skew Top-3: %.1f%%).".format(brokerFlow.skewTop3),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    "Broker Summary unavailable — import an authorized IDX broker CSV or JSON export to compute accumulation proxies.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = importPath,
+                        onValueChange = { importPath = it },
+                        singleLine = true,
+                        label = { Text("Authorized IDX File Path") },
+                        placeholder = { Text("/sdcard/Download/broker_summary.csv") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = { if (importPath.isNotBlank()) onImportBrokerFlow(importPath.trim()) },
+                        enabled = importPath.isNotBlank(),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Import")
                     }
                 }
             }

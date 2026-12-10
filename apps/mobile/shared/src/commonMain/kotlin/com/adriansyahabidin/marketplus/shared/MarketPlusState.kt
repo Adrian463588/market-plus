@@ -253,6 +253,21 @@ data class MobileMaturedScoreSummary(
     val avgPinballQ50: Double?,
 )
 
+data class MobileEquityPoint(
+    val ts: Long,
+    val equity: Double,
+    val drawdownPct: Double,
+)
+
+data class MobileBacktestTrade(
+    val side: String,
+    val timestamp: Long,
+    val qty: Double,
+    val price: Double,
+    val fees: Double,
+    val pnl: Double?,
+)
+
 data class MobileQuantBacktestCard(
     val strategyId: String,
     val totalReturnPct: Double,
@@ -265,7 +280,96 @@ data class MobileQuantBacktestCard(
     val configHash: String,
     val engineVersion: String,
     val disclaimer: String,
+    val cagrPct: Double = 0.0,
+    val profitFactor: Double = 0.0,
+    val equityCurve: List<MobileEquityPoint> = emptyList(),
+    val trades: List<MobileBacktestTrade> = emptyList(),
 )
+
+data class MobileBrokerRow(
+    val brokerCode: String,
+    val investorType: String,
+    val buyValue: Double,
+    val sellValue: Double,
+    val netValue: Double,
+)
+
+data class MobileBrokerFlowSummary(
+    val windowSessions: Int,
+    val phaseLabel: String,
+    val bandarmologyScore: Double,
+    val skewTop3: Double,
+    val hhiConcentration: Double,
+    val foreignNetValue: Double,
+    val topBuyers: List<MobileBrokerRow> = emptyList(),
+    val topSellers: List<MobileBrokerRow> = emptyList(),
+    val disclaimer: String = "",
+)
+
+data class MobileFundamentalDetail(
+    val periodEnd: String,
+    val rating: String,
+    val score: Double,
+    val peRatio: Double? = null,
+    val pbRatio: Double? = null,
+    val roePct: Double? = null,
+    val nimPct: Double? = null,
+    val nplPct: Double? = null,
+    val carPct: Double? = null,
+    val ldrPct: Double? = null,
+    val casaPct: Double? = null,
+    val netMarginPct: Double? = null,
+    val reconciled: Boolean = false,
+    val drivers: List<String> = emptyList(),
+    val sourceUrl: String = "",
+)
+
+data class MobileSentimentBreakdown(
+    val total: Int,
+    val bullishCount: Int,
+    val neutralCount: Int,
+    val bearishCount: Int,
+    val avgScore: Double?,
+    val drivers: List<String> = emptyList(),
+)
+
+object MobileSentimentCalculator {
+    fun summarize(news: List<MobileNewsSentiment>): MobileSentimentBreakdown {
+        if (news.isEmpty()) {
+            return MobileSentimentBreakdown(0, 0, 0, 0, null, emptyList())
+        }
+        var bull = 0
+        var neut = 0
+        var bear = 0
+        val scores = mutableListOf<Double>()
+        val drivers = LinkedHashSet<String>()
+        for (item in news) {
+            val s = item.score
+            if (s != null) {
+                scores.add(s)
+                when {
+                    s > 0.10 -> bull += 1
+                    s < -0.10 -> bear += 1
+                    else -> neut += 1
+                }
+            } else {
+                neut += 1
+            }
+            item.evidenceSpans.forEach { span ->
+                val cleaned = span.trim()
+                if (cleaned.isNotEmpty() && drivers.size < 5) drivers.add(cleaned)
+            }
+        }
+        return MobileSentimentBreakdown(
+            total = news.size,
+            bullishCount = bull,
+            neutralCount = neut,
+            bearishCount = bear,
+            avgScore = if (scores.isNotEmpty()) scores.average() else null,
+            drivers = drivers.toList(),
+        )
+    }
+}
 
 data class MobileAiRoleBrief(
     val role: String,
@@ -289,7 +393,7 @@ data class MobileParsedCommand(
 )
 
 object MobileCommandParser {
-    private val mnemonics = setOf("GP", "DES", "FC", "BT", "AI", "JRN", "FA", "N")
+    private val mnemonics = setOf("GP", "DES", "FC", "BT", "AI", "BRIEF", "JRN", "FA", "N")
 
     private fun cleanToken(tok: String): String =
         tok.trim().uppercase().removeSuffix(".JK").removeSuffix("=X").replace("/", "")
@@ -520,6 +624,10 @@ data class MobileUiState(
     val ma30: List<Double?> = emptyList(),
     val ma45: List<Double?> = emptyList(),
     val ma50: List<Double?> = emptyList(),
+    val rsi14: List<Double?> = emptyList(),
+    val showMa: Boolean = true,
+    val showRsi: Boolean = true,
+    val showVolume: Boolean = true,
     val showPlanOnChart: Boolean = false,
     val patterns: List<MobilePatternMarker> = emptyList(),
     val signal: MobileSignal? = null,
@@ -549,10 +657,15 @@ data class MobileUiState(
     val commandInput: String = "",
     val maturedScoresByKey: Map<String, MobileMaturedScoreSummary> = emptyMap(),
     val backtestStrategyId: String = "sma-cross",
+    val backtestFeeBps: String = "15",
+    val backtestSlippageBps: String = "5",
+    val backtestLookbackDays: Int = 365,
     val backtestBusy: Boolean = false,
     val backtestByKey: Map<String, MobileQuantBacktestCard> = emptyMap(),
     val aiConsensusBusy: Boolean = false,
     val aiConsensusByKey: Map<String, MobileAiConsensusCard> = emptyMap(),
+    val brokerFlowByKey: Map<String, MobileBrokerFlowSummary> = emptyMap(),
+    val fundamentalsByKey: Map<String, List<MobileFundamentalDetail>> = emptyMap(),
     val journalTrackRecord: JournalTrackRecordCard? = null,
     val journalEntries: List<JournalEntryCard> = emptyList(),
     val manualPositions: List<ManualPositionCard> = emptyList(),
@@ -578,6 +691,8 @@ data class MobileUiState(
     fun activeMaturedScores(): MobileMaturedScoreSummary? = maturedScoresByKey[selectedKey]
     fun activeBacktest(): MobileQuantBacktestCard? = backtestByKey[selectedKey]
     fun activeAiConsensus(): MobileAiConsensusCard? = aiConsensusByKey[selectedKey]
+    fun activeBrokerFlow(): MobileBrokerFlowSummary? = brokerFlowByKey[selectedKey]
+    fun activeFundamentals(): List<MobileFundamentalDetail> = fundamentalsByKey[selectedKey].orEmpty()
 
     fun catalogRows(): List<MobileInstrument> {
         val query = searchQuery.trim()
@@ -635,9 +750,19 @@ object MobileStrings {
         AppLocale.ID -> "Jurnal Rekomendasi — Catatan sinyal permanen & posisi manual; tanpa eksekusi order."
     }
 
-    fun aiModelUnavailable(locale: AppLocale): String = when (locale) {
-        AppLocale.EN -> "On-device AI model unavailable · Rules & numeric setups stay active; AI prose withheld."
-        AppLocale.ID -> "Model AI perangkat tidak tersedia · Aturan & angka tetap aktif; narasi AI ditahan."
+    fun signalBriefSubtitle(locale: AppLocale): String = when (locale) {
+        AppLocale.EN -> "Grounded signal breakdown synthesized strictly from verified market records."
+        AppLocale.ID -> "Ringkasan sinyal terstruktur berdasarkan data pasar terverifikasi."
+    }
+
+    fun humanizeStrategyReason(raw: String): String {
+        return raw
+            .replace(Regex("""ma_alignment_v\d+@[0-9.]+"""), "Moving Average Stack")
+            .replace(Regex("""\s*\(active weight \d+%\)|\s*across \d+% active weight""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""EV-[A-Z0-9-]+:\s*"""), "")
+            .replace("Bullish MA20/30/45 Alignment + RSI Filter", "Trend & Momentum Blend")
+            .replace(Regex("""\s{2,}"""), " ")
+            .trim()
     }
 
     fun researchHeading(locale: AppLocale): String = when (locale) {

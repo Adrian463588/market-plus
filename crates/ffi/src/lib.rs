@@ -704,12 +704,76 @@ impl MobileEngine {
         instrument_key: String,
         strategy_id: String,
     ) -> Result<String, FfiMarketError> {
+        self.run_quant_backtest_configured_json(instrument_key, strategy_id, None, None, None)
+    }
+
+    pub fn run_quant_backtest_configured_json(
+        &self,
+        instrument_key: String,
+        strategy_id: String,
+        fee_bps: Option<f64>,
+        slippage_bps: Option<f64>,
+        lookback_bars: Option<u32>,
+    ) -> Result<String, FfiMarketError> {
         let iid = InstrumentId::parse_canonical(&instrument_key)?;
-        let cfg = market_plus_application::QuantBacktestConfig::default();
-        let rep = self
-            .engine
-            .run_quant_backtest_preset(&iid, &strategy_id, &cfg)?;
+        let cfg = market_plus_application::QuantBacktestConfig {
+            override_fee_bps: fee_bps.filter(|v| v.is_finite() && *v >= 0.0),
+            override_slippage_bps: slippage_bps.filter(|v| v.is_finite() && *v >= 0.0),
+            ..Default::default()
+        };
+        let limit = lookback_bars.map(|v| v as usize).unwrap_or(1000);
+        let rep =
+            self.engine
+                .run_quant_backtest_preset_with_limit(&iid, &strategy_id, &cfg, limit)?;
         serde_json::to_string(&rep).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn get_fundamentals_json(&self, instrument_key: String) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let snaps = self.engine.get_fundamentals(&iid, None, None)?;
+        serde_json::to_string(&snaps).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn get_broker_flow_json(&self, instrument_key: String) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let summary = self.engine.get_broker_flow(&iid, None, 10)?;
+        serde_json::to_string(&summary).map_err(|e| FfiMarketError::Internal { msg: e.to_string() })
+    }
+
+    pub fn import_authorized_file_json(
+        &self,
+        kind: String,
+        instrument_key: String,
+        file_path: String,
+    ) -> Result<String, FfiMarketError> {
+        let iid = InstrumentId::parse_canonical(&instrument_key)?;
+        let path = std::path::PathBuf::from(file_path);
+        let msg = match kind.as_str() {
+            "ohlcv_csv" => {
+                let n = self.engine.import_idx_ohlcv_csv(&iid, &path)?;
+                format!("Imported {n} bars")
+            }
+            "broker_csv" => {
+                let n = self.engine.import_idx_broker_csv(&iid, &path)?;
+                format!("Imported {n} broker flow rows")
+            }
+            "filing_json" => {
+                let fid = self.engine.import_idx_filing_json(&iid, &path)?;
+                format!("Imported filing {fid}")
+            }
+            "constituents_csv" => {
+                let n = self
+                    .engine
+                    .import_idx_constituents_csv(&instrument_key, &path)?;
+                format!("Imported {n} constituent memberships")
+            }
+            other => {
+                return Err(
+                    MarketError::InvalidInput(format!("Unknown import kind '{other}'")).into(),
+                );
+            }
+        };
+        Ok(msg)
     }
 
     pub fn run_ai_analysts_json(

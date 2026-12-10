@@ -161,6 +161,35 @@ class MainActivity : ComponentActivity() {
         val o = JSONObject(raw)
         val m = o.getJSONObject("metrics")
         val cb = o.optJSONObject("cost_breakdown")
+        val eqArr = o.optJSONArray("equity_curve") ?: JSONArray()
+        val curve = buildList {
+            for (i in 0 until eqArr.length()) {
+                val p = eqArr.optJSONObject(i) ?: continue
+                add(
+                    MobileEquityPoint(
+                        ts = p.optLong("ts"),
+                        equity = p.optDouble("equity"),
+                        drawdownPct = p.optDouble("drawdown_pct"),
+                    )
+                )
+            }
+        }
+        val trArr = o.optJSONArray("trades") ?: JSONArray()
+        val trades = buildList {
+            for (i in 0 until trArr.length()) {
+                val t = trArr.optJSONObject(i) ?: continue
+                add(
+                    MobileBacktestTrade(
+                        side = t.optString("side"),
+                        timestamp = t.optLong("timestamp"),
+                        qty = t.optDouble("qty"),
+                        price = t.optDouble("price"),
+                        fees = t.optDouble("fees"),
+                        pnl = if (t.isNull("pnl")) null else t.optDouble("pnl"),
+                    )
+                )
+            }
+        }
         MobileQuantBacktestCard(
             strategyId = o.optString("strategy_id"),
             totalReturnPct = m.optDouble("total_return_pct"),
@@ -173,6 +202,10 @@ class MainActivity : ComponentActivity() {
             configHash = o.optString("config_hash"),
             engineVersion = o.optString("engine_version"),
             disclaimer = o.optString("disclaimer"),
+            cagrPct = m.optDouble("cagr_pct"),
+            profitFactor = m.optDouble("profit_factor"),
+            equityCurve = curve,
+            trades = trades,
         )
     }.getOrNull()
 
@@ -193,11 +226,73 @@ class MainActivity : ComponentActivity() {
         }
         val offline = o.optBoolean("offline_fallback", true)
         MobileAiConsensusCard(
-            verdict = "${roles.size} role briefs",
-            mode = if (offline) "Deterministic Fallback" else "Local Ollama",
+            verdict = "${roles.size} brief sections",
+            mode = if (offline) "Offline Deterministic Brief" else "On-Device Brief",
             modelName = o.optString("model_used"),
             summary = o.optString("synthesis"),
             roles = roles,
+            disclaimer = o.optString("disclaimer"),
+        )
+    }.getOrNull()
+
+    private fun parseFundamentalsJson(raw: String): List<MobileFundamentalDetail> = runCatching {
+        val arr = JSONArray(raw)
+        fun optD(obj: JSONObject, k: String): Double? = if (obj.isNull(k)) null else obj.optDouble(k)
+        buildList {
+            for (i in arr.length() - 1 downTo 0) {
+                val snap = arr.optJSONObject(i) ?: continue
+                val r = snap.optJSONObject("ratios") ?: continue
+                val rating = snap.optJSONObject("rating") ?: continue
+                add(
+                    MobileFundamentalDetail(
+                        periodEnd = r.optString("period_end"),
+                        rating = rating.optString("rating"),
+                        score = rating.optDouble("composite_score"),
+                        peRatio = optD(r, "pe_ratio"),
+                        pbRatio = optD(r, "pb_ratio"),
+                        roePct = optD(r, "roe_pct"),
+                        nimPct = optD(r, "nim_pct"),
+                        nplPct = optD(r, "npl_pct"),
+                        carPct = optD(r, "car_pct"),
+                        ldrPct = optD(r, "ldr_pct"),
+                        casaPct = optD(r, "casa_pct"),
+                        netMarginPct = optD(r, "net_margin_pct"),
+                        reconciled = r.optBoolean("balance_sheet_reconciled", false),
+                        drivers = parseStringList(rating.optJSONArray("drivers")),
+                        sourceUrl = snap.optString("source_url"),
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseBrokerFlowJson(raw: String): MobileBrokerFlowSummary? = runCatching {
+        val o = JSONObject(raw)
+        fun parseRows(arr: JSONArray?): List<MobileBrokerRow> = buildList {
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val b = arr.optJSONObject(i) ?: continue
+                    add(
+                        MobileBrokerRow(
+                            brokerCode = b.optString("broker_code"),
+                            investorType = b.optString("investor_type"),
+                            buyValue = b.optDouble("buy_value"),
+                            sellValue = b.optDouble("sell_value"),
+                            netValue = b.optDouble("net_value"),
+                        )
+                    )
+                }
+            }
+        }
+        MobileBrokerFlowSummary(
+            windowSessions = o.optInt("window_sessions"),
+            phaseLabel = o.optString("phase_label"),
+            bandarmologyScore = o.optDouble("bandarmology_score"),
+            skewTop3 = o.optDouble("skew_top3"),
+            hhiConcentration = o.optDouble("hhi_concentration"),
+            foreignNetValue = o.optDouble("foreign_net_value"),
+            topBuyers = parseRows(o.optJSONArray("top_buyers")),
+            topSellers = parseRows(o.optJSONArray("top_sellers")),
             disclaimer = o.optString("disclaimer"),
         )
     }.getOrNull()
@@ -405,6 +500,7 @@ class MainActivity : ComponentActivity() {
         val ma30: List<Double?>,
         val ma45: List<Double?>,
         val ma50: List<Double?>,
+        val rsi14: List<Double?>,
         val patterns: List<MobilePatternMarker>,
     )
 
@@ -415,6 +511,7 @@ class MainActivity : ComponentActivity() {
         val ma30 = indJson?.let { parseDoubleArray(it, "sma30") } ?: emptyList()
         val ma45 = indJson?.let { parseDoubleArray(it, "sma45") } ?: emptyList()
         val ma50 = indJson?.let { parseDoubleArray(it, "sma50") } ?: emptyList()
+        val rsi14 = indJson?.let { parseDoubleArray(it, "rsi14") } ?: emptyList()
 
         val patsArr = runCatching {
             org.json.JSONArray(eng.detectPatternsJson(key, interval)).optJSONArray(0)
@@ -448,7 +545,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        return ChartOverlayBundle(ma7, ma20, ma30, ma45, ma50, patterns)
+        return ChartOverlayBundle(ma7, ma20, ma30, ma45, ma50, rsi14, patterns)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -480,7 +577,7 @@ class MainActivity : ComponentActivity() {
                         workManagerEnabled = savedWorkEnabled,
                         deviceRamGb = cap.totalRamGb,
                         liteRtReady = cap.liteRtModelPresent,
-                        statusMessage = cap.statusText
+                        statusMessage = null
                     )
                 )
             }
@@ -561,6 +658,7 @@ class MainActivity : ComponentActivity() {
                                 ma30 = overlays.ma30,
                                 ma45 = overlays.ma45,
                                 ma50 = overlays.ma50,
+                                rsi14 = overlays.rsi14,
                                 patterns = overlays.patterns,
                                 drawingsByKey = state.drawingsByKey + (state.selectedKey to initialDrawings),
                                 journalTrackRecord = track,
@@ -641,7 +739,7 @@ class MainActivity : ComponentActivity() {
                             val mappedBars = rawBars.map {
                                 MobileBar(it.openTs, it.closeTs, it.open, it.high, it.low, it.close, it.volume, it.volumeKind, it.providerId)
                             }
-                            val overlays = if (mappedBars.isNotEmpty()) loadChartOverlays(eng, targetKey, targetIv) else ChartOverlayBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+                            val overlays = if (mappedBars.isNotEmpty()) loadChartOverlays(eng, targetKey, targetIv) else ChartOverlayBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
                             val sig = if (mappedBars.isNotEmpty()) runCatching { eng.evaluateSignal(targetKey, targetIv) }.getOrNull() else null
                             val mobSig = sig?.let {
                                 MobileSignal(it.instrumentKey, it.direction, it.score, it.strategyVersion, it.invalidationPrice, it.freshness, it.reason)
@@ -662,6 +760,12 @@ class MainActivity : ComponentActivity() {
                             if (forceRefresh || rawBars.isNotEmpty()) {
                                 freshSessionKeys.add(targetKey)
                             }
+                            val fundList = if (targetKey.contains(":equity:")) {
+                                runCatching { parseFundamentalsJson(eng.getFundamentalsJson(targetKey)) }.getOrDefault(emptyList())
+                            } else emptyList()
+                            val brokerFlow = if (targetKey.contains(":equity:")) {
+                                runCatching { parseBrokerFlowJson(eng.getBrokerFlowJson(targetKey)) }.getOrNull()
+                            } else null
                             val provs = parseProviderStatuses(eng)
                             val staleBanner = if (mappedBars.isNotEmpty() && !freshSessionKeys.contains(targetKey)) {
                                 mapOf(targetKey to "Cached (as of ${Instant.ofEpochMilli(mappedBars.last().closeTs)}) — Stale until refreshed")
@@ -677,16 +781,19 @@ class MainActivity : ComponentActivity() {
                                         ma30 = overlays.ma30,
                                         ma45 = overlays.ma45,
                                         ma50 = overlays.ma50,
+                                        rsi14 = overlays.rsi14,
                                         patterns = overlays.patterns,
                                         drawingsByKey = cur.drawingsByKey + (targetKey to drawings),
                                         newsByKey = cur.newsByKey + (targetKey to cachedNews),
                                         quoteByKey = cur.quoteByKey + batchQuotes + (if (quote != null) mapOf(targetKey to quote) else emptyMap()),
                                         signal = mobSig,
                                         signalByKey = if (mobSig != null) cur.signalByKey + (targetKey to mobSig) else cur.signalByKey,
+                                        fundamentalsByKey = if (fundList.isNotEmpty()) cur.fundamentalsByKey + (targetKey to fundList) else cur.fundamentalsByKey,
+                                        brokerFlowByKey = if (brokerFlow != null) cur.brokerFlowByKey + (targetKey to brokerFlow) else cur.brokerFlowByKey,
                                         providers = provs,
                                         cachedStaleByKey = (cur.cachedStaleByKey - targetKey) + staleBanner,
-                                        statusMessage = "Loaded ${mappedBars.size} bars for ${targetKey.split(":").getOrNull(1) ?: targetKey}",
-                                        statusByKey = cur.statusByKey + (targetKey to "Updated · ${mappedBars.size} bars"),
+                                        statusMessage = null,
+                                        statusByKey = cur.statusByKey + (targetKey to (quote?.marketState ?: "Updated")),
                                         errorByKey = cur.errorByKey - targetKey,
                                     )
                                 }
@@ -785,8 +892,10 @@ class MainActivity : ComponentActivity() {
                                         card.target1
                                     )
                                 )
-                                val freshnessText = "Updated ${card.asOfDate} · ${card.priceSource} (${card.barsCount} bars)"
+                                val freshnessText = "As of ${card.asOfDate} · ${card.priceSource}"
                                 freshSessionKeys.add(targetKey)
+                                val fundList = runCatching { parseFundamentalsJson(eng.getFundamentalsJson(targetKey)) }.getOrDefault(emptyList())
+                                val brokerFlow = runCatching { parseBrokerFlowJson(eng.getBrokerFlowJson(targetKey)) }.getOrNull()
                                 val track = parseJournalTrack(eng)
                                 val recs = parseJournalEntries(eng)
                                 withContext(Dispatchers.Main) {
@@ -797,13 +906,15 @@ class MainActivity : ComponentActivity() {
                                             signal = syncedSignal,
                                             equityByKey = cur.equityByKey + (targetKey to card),
                                             signalByKey = cur.signalByKey + (targetKey to syncedSignal),
+                                            fundamentalsByKey = if (fundList.isNotEmpty()) cur.fundamentalsByKey + (targetKey to fundList) else cur.fundamentalsByKey,
+                                            brokerFlowByKey = if (brokerFlow != null) cur.brokerFlowByKey + (targetKey to brokerFlow) else cur.brokerFlowByKey,
                                             statusByKey = cur.statusByKey + (targetKey to freshnessText),
                                             cachedStaleByKey = cur.cachedStaleByKey - targetKey,
                                             errorByKey = cur.errorByKey - targetKey,
                                             journalTrackRecord = track,
                                             journalEntries = recs,
                                             errorMessage = null,
-                                            statusMessage = freshnessText
+                                            statusMessage = null
                                         )
                                     }
                                 }
@@ -860,7 +971,7 @@ class MainActivity : ComponentActivity() {
                                         card.spreadBps
                                     )
                                 )
-                                val freshnessText = "Updated live · ${card.spotVenue} & ${card.derivativesStatus}"
+                                val freshnessText = "Live · ${card.spotVenue}"
                                 freshSessionKeys.add(targetKey)
                                 val track = parseJournalTrack(eng)
                                 val recs = parseJournalEntries(eng)
@@ -878,7 +989,7 @@ class MainActivity : ComponentActivity() {
                                             journalTrackRecord = track,
                                             journalEntries = recs,
                                             errorMessage = null,
-                                            statusMessage = freshnessText
+                                            statusMessage = null
                                         )
                                     }
                                 }
@@ -945,7 +1056,7 @@ class MainActivity : ComponentActivity() {
                                         card.tp1
                                     )
                                 )
-                                val freshnessText = "Updated live M5 · ${card.source} (${card.barsCount} bars)"
+                                val freshnessText = "Live M5 · ${card.source}"
                                 freshSessionKeys.add(targetKey)
                                 val track = parseJournalTrack(eng)
                                 val recs = parseJournalEntries(eng)
@@ -963,7 +1074,7 @@ class MainActivity : ComponentActivity() {
                                             journalTrackRecord = track,
                                             journalEntries = recs,
                                             errorMessage = null,
-                                            statusMessage = freshnessText
+                                            statusMessage = null
                                         )
                                     }
                                 }
@@ -1037,17 +1148,22 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun runBacktestFor(key: String, strategyId: String) {
+                    val feeVal = state.backtestFeeBps.toDoubleOrNull()
+                    val slipVal = state.backtestSlippageBps.toDoubleOrNull()
+                    val lookback = state.backtestLookbackDays.coerceAtLeast(30).toUInt()
                     updateState { it.copy(backtestStrategyId = strategyId, backtestBusy = true) }
                     lifecycleScope.launch(Dispatchers.IO) {
                         try {
                             val eng = rustEngine ?: error("Engine unavailable")
-                            val card = parseQuantBacktestJson(eng.runQuantBacktestJson(key, strategyId))
+                            val card = parseQuantBacktestJson(
+                                eng.runQuantBacktestConfiguredJson(key, strategyId, feeVal, slipVal, lookback)
+                            )
                             withContext(Dispatchers.Main) {
                                 updateState { cur ->
                                     cur.copy(
                                         backtestBusy = false,
                                         backtestByKey = if (card != null) cur.backtestByKey + (key to card) else cur.backtestByKey,
-                                        statusMessage = card?.let { "Historical Test ($strategyId): ${"%.2f".format(it.totalReturnPct)}%" }
+                                        statusMessage = null
                                     )
                                 }
                             }
@@ -1071,7 +1187,7 @@ class MainActivity : ComponentActivity() {
                                     cur.copy(
                                         aiConsensusBusy = false,
                                         aiConsensusByKey = if (card != null) cur.aiConsensusByKey + (key to card) else cur.aiConsensusByKey,
-                                        statusMessage = card?.let { "AI Consensus: ${it.mode}" }
+                                        statusMessage = null
                                     )
                                 }
                             }
@@ -1086,7 +1202,7 @@ class MainActivity : ComponentActivity() {
 
                 MarketPlusMobileApp(
                     state = state,
-                    onSelectTab = { nextTab -> updateState { it.copy(tab = nextTab, fullscreenChart = false) } },
+                    onSelectTab = { nextTab -> updateState { it.copy(tab = nextTab, fullscreenChart = false, statusMessage = null) } },
                     onSelectSymbol = { key -> loadSymbolWorkspace(key, state.interval, state.rangeCode, forceRefresh = false) },
                     onSearchQueryChange = { query -> searchCatalog(query, state.assetFilter) },
                     onAssetFilterChange = { filter -> searchCatalog(state.searchQuery, filter) },
@@ -1239,7 +1355,7 @@ class MainActivity : ComponentActivity() {
                                                 evidenceIds = exp.evidenceIds,
                                                 risks = exp.risks,
                                                 abstain = exp.abstain,
-                                                runtimeMode = if (it.liteRtReady) "On-device model" else "Model unavailable"
+                                                runtimeMode = if (it.liteRtReady) "On-device synthesis" else "Deterministic synthesis"
                                             )
                                         )
                                     }
@@ -1453,6 +1569,35 @@ class MainActivity : ComponentActivity() {
                     onSelectBacktestStrategy = { sid -> updateState { it.copy(backtestStrategyId = sid) } },
                     onRunQuantBacktest = { sid -> runBacktestFor(state.selectedKey, sid) },
                     onRunAiConsensus = { runAiConsensusFor(state.selectedKey) },
+                    onToggleMa = { updateState { it.copy(showMa = !it.showMa) } },
+                    onToggleRsi = { updateState { it.copy(showRsi = !it.showRsi) } },
+                    onToggleVolume = { updateState { it.copy(showVolume = !it.showVolume) } },
+                    onBacktestFeeBpsChange = { txt -> updateState { it.copy(backtestFeeBps = txt) } },
+                    onBacktestSlippageBpsChange = { txt -> updateState { it.copy(backtestSlippageBps = txt) } },
+                    onBacktestLookbackChange = { days -> updateState { it.copy(backtestLookbackDays = days) } },
+                    onImportBrokerFlow = { path ->
+                        val key = state.selectedKey
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val eng = rustEngine ?: error("Engine unavailable")
+                                eng.importAuthorizedFileJson("broker_flow", key, path)
+                                val flow = parseBrokerFlowJson(eng.getBrokerFlowJson(key))
+                                withContext(Dispatchers.Main) {
+                                    updateState { cur ->
+                                        cur.copy(
+                                            brokerFlowByKey = if (flow != null) cur.brokerFlowByKey + (key to flow) else cur.brokerFlowByKey,
+                                            statusMessage = "Imported IDX broker flow file."
+                                        )
+                                    }
+                                }
+                            } catch (t: Throwable) {
+                                val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                                withContext(Dispatchers.Main) {
+                                    updateState { it.copy(errorByKey = it.errorByKey + (key to mapped)) }
+                                }
+                            }
+                        }
+                    },
                     onExecuteCommand = { rawCmd ->
                         val parsed = MobileCommandParser.parse(rawCmd)
                         if (parsed != null) {
@@ -1494,7 +1639,7 @@ class MainActivity : ComponentActivity() {
                                             val sid = parsed.arg?.trim()?.ifBlank { null } ?: state.backtestStrategyId
                                             runBacktestFor(resolvedKey, sid)
                                         }
-                                        "AI" -> runAiConsensusFor(resolvedKey)
+                                        "AI", "BRIEF" -> runAiConsensusFor(resolvedKey)
                                         else -> triggerLiveAnalysis(resolvedKey)
                                     }
                                 }

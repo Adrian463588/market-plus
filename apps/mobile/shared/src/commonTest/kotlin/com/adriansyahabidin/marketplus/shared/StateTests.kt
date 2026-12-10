@@ -94,7 +94,25 @@ class StateTests {
         assertEquals("Journal", MobileStrings.tabLabel(MobileNavTab.Journal, AppLocale.EN))
         assertEquals("Jurnal", MobileStrings.tabLabel(MobileNavTab.Journal, AppLocale.ID))
         assertTrue(MobileStrings.analyzeAction("BBCA", false, AppLocale.ID).contains("BBCA"))
-        assertTrue(MobileStrings.aiModelUnavailable(AppLocale.EN).contains("unavailable"))
+        assertTrue(MobileStrings.signalBriefSubtitle(AppLocale.EN).contains("verified market"))
+        val cleaned = MobileStrings.humanizeStrategyReason("EV-TECH-12: Bullish MA20/30/45 Alignment + RSI Filter (active weight 40%)")
+        assertFalse(cleaned.contains("active weight"))
+        assertFalse(cleaned.contains("EV-TECH"))
+    }
+
+    @Test
+    fun sentimentCalculatorCountsDistributionAndDrivers() {
+        val sample = listOf(
+            MobileNewsSentiment("1", "BBCA credit growth stays resilient", "Yahoo RSS", "https://example.com/1", 1000L, 0.55, 0.2, listOf("credit growth")),
+            MobileNewsSentiment("2", "Central bank holds policy rate", "IDX News", "https://example.com/2", 2000L, 0.0, 0.3, listOf("policy hold")),
+            MobileNewsSentiment("3", "Margin compression flagged", "IDX News", "https://example.com/3", 3000L, -0.35, 0.25, listOf("nim pressure")),
+        )
+        val summary = MobileSentimentCalculator.summarize(sample)
+        assertEquals(3, summary.total)
+        assertEquals(1, summary.bullishCount)
+        assertEquals(1, summary.neutralCount)
+        assertEquals(1, summary.bearishCount)
+        assertEquals(listOf("credit growth", "policy hold", "nim pressure"), summary.drivers)
     }
 
     @Test
@@ -341,7 +359,7 @@ class StateTests {
             feesPaid = 125000.0,
             slippagePaid = 45000.0,
             configHash = "abc123",
-            engineVersion = "2.7.0",
+            engineVersion = "2.8.0",
             disclaimer = "Research test only",
         )
         val aiCard = MobileAiConsensusCard(
@@ -366,5 +384,29 @@ class StateTests {
         assertEquals("sma-cross", onBtc.activeBacktest()?.strategyId)
         assertEquals("Offline fallback", onBtc.activeAiConsensus()?.mode)
         assertEquals(2, onBtc.activeMaturedScores()?.inBandCount)
+    }
+
+    @Test
+    fun sentimentCalculatorAndHumanizerBehaveDeterministically() {
+        val news = listOf(
+            MobileNewsSentiment("1", "Earnings beat estimates", "Kontan", "https://kontan.co.id/1", 1000L, 0.45, 0.1, listOf("Net profit +14%")),
+            MobileNewsSentiment("2", "Margin guidance steady", "Bisnis", "https://bisnis.com/2", 2000L, 0.02, 0.2, listOf("NIM 5.6%")),
+            MobileNewsSentiment("3", "Sector rotation pressure", "Bloomberg", "https://bloomberg.com/3", 3000L, -0.35, 0.15, listOf("Foreign outflow")),
+        )
+        val summary = MobileSentimentCalculator.summarize(news)
+        assertEquals(3, summary.total)
+        assertEquals(1, summary.bullishCount)
+        assertEquals(1, summary.neutralCount)
+        assertEquals(1, summary.bearishCount)
+        assertEquals(3, summary.drivers.size)
+
+        val cleaned = MobileStrings.humanizeStrategyReason("EV-TECH-12: ma_alignment_v1@2.0.0 Bullish MA20/30/45 Alignment + RSI Filter (active weight 40%)")
+        assertTrue(!cleaned.contains("EV-TECH-12"))
+        assertTrue(!cleaned.contains("ma_alignment_v1@2.0.0"))
+        assertTrue(cleaned.contains("Trend & Momentum Blend"))
+
+        val briefCmd = MobileCommandParser.parse("BBCA brief")
+        assertEquals("BBCA", briefCmd?.symbolQuery)
+        assertEquals("BRIEF", briefCmd?.mnemonic)
     }
 }

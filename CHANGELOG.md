@@ -2,6 +2,26 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [2.8.0] - 2026-12-10 (Android Sprint 2 Parity Overhaul, Anti-Slop Polish & Live Verification)
+
+### Added
+- **Android Interactive Chart Indicators & Pan Persistence (`InteractiveChartCanvas.kt`, `MarketPlusMobileApp.kt`, `MainActivity.kt`)**:
+  - Extracted `rsi14` in `loadChartOverlays` and added a native Compose `RSI(14)` sub-pane (with dashed 70/30 reference bands and right-axis pill) alongside toggleable `MA`, `RSI`, and `Vol` chips (`>= 48dp`).
+  - Keyed chart zoom/pan state on `(chartKey, interval, fitTrigger)` so incoming bars never reset the viewport, and added a floating `"Latest →"` pill (`Jump to latest bar`) when panned to history.
+- **Android IDX Intelligence, Backtesting UI & News Distribution (`crates/ffi`, `QuantForecastSection.kt`, `MarketPlusMobileApp.kt`)**:
+  - Exposed `runQuantBacktestConfiguredJson`, `getFundamentalsJson`, `getBrokerFlowJson`, and `importAuthorizedFileJson` over UniFFI (`crates/ffi`).
+  - Added `IdxIntelligenceCard` (`P/E`, `P/B`, `ROE`, `Net Margin`, banking `NIM`/`NPL`/`CAR`/`LDR`/`CASA`, fundamental drivers, `Broker Flow Proxy` with `HHI`, top buyers/sellers, foreign net, and authorized file import).
+  - Upgraded `QuantBacktestSection` with lookback (`180D`, `1Y`, `All`) & Fee/Slippage bps controls, 7 metrics (`Total Return`, `CAGR`, `Sharpe`, `Win Rate`, `Max DD`, `Profit Factor`, `Trades`), native Compose `BacktestEquityCurveCard`, and expandable `Trade Log`.
+  - Upgraded `News & Sentiment` with `MobileSentimentCalculator` (`Bullish`/`Neutral`/`Bearish` proportional bar, catalyst drivers, and clickable URLs via `LocalUriHandler`) and wrapped `Markets` / `Research` in `PullToRefreshBox`.
+
+### Changed
+- **Anti-AI-Slop & Mobile UX Polish (`OnDeviceInferenceAdapter.kt`, `MarketPlusState.kt`, `MarketPlusMobileApp.kt`, `QuantForecastSection.kt`)**:
+  - Removed all `"Offline summary mode active..."` / `"Download the local model..."` banners and `"Loaded X bars..."` cross-tab telemetry pills; cleared `statusMessage` cleanly across tab navigation.
+  - Renamed `"AI Research Consensus"` / `"Research Assistant"` UI headers to `Market Brief` / `Signal Breakdown`, added `MobileStrings.humanizeStrategyReason` (`Trend & Momentum Blend`) + `"BRIEF"` command alias, added `Personal Exposure Summary` in `Journal`, and normalized `-0.00` Profit Factor display.
+- **Release Metadata & Live Verification (`Cargo.toml`, `apps/desktop`, `apps/mobile`, `docs/`)**:
+  - Bumped SemVer consistently to `2.8.0` (`versionCode 280`, `ENGINE_VERSION = "2.8.0"`, `FORMULA_VERSION = "2.8.0"`).
+  - Verified live Android `v2.8.0` flows (`Markets`, `BBCA` Chart + `RSI(14)`, `BBCA` Quantitative Setup + Fundamentals, `BBCA` Equity Curve + Trade Log, `BTCUSDT` Live + `News & Sentiment`, `Journal`, `Settings`, Dark Theme, `1.3x` font scale, `ADB_FATAL_COUNT=0`) and captured updated screenshots.
+
 ## [2.7.0] - 2026-12-10 (Sprint 2 Cross-Platform Parity, Charting Fixes & Documentation Overhaul)
 
 ### Added

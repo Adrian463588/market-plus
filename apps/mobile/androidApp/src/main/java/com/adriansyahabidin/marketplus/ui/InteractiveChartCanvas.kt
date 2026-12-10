@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -67,16 +68,64 @@ private fun pointToSegmentDist(p: Offset, a: Offset, b: Offset): Float {
     return hypot(p.x - projX, p.y - projY)
 }
 
+private data class ChartPaneLayout(
+    val priceH: Float,
+    val volTop: Float,
+    val volH: Float,
+    val rsiTop: Float,
+    val rsiH: Float,
+)
+
+private fun computePaneLayout(
+    totalPlotH: Float,
+    hasVol: Boolean,
+    hasRsi: Boolean,
+): ChartPaneLayout = when {
+    hasVol && hasRsi -> ChartPaneLayout(
+        priceH = totalPlotH * 0.62f,
+        volTop = totalPlotH * 0.65f,
+        volH = totalPlotH * 0.14f,
+        rsiTop = totalPlotH * 0.82f,
+        rsiH = (totalPlotH - totalPlotH * 0.82f).coerceAtLeast(14f),
+    )
+    !hasVol && hasRsi -> ChartPaneLayout(
+        priceH = totalPlotH * 0.74f,
+        volTop = 0f,
+        volH = 0f,
+        rsiTop = totalPlotH * 0.78f,
+        rsiH = (totalPlotH - totalPlotH * 0.78f).coerceAtLeast(16f),
+    )
+    hasVol && !hasRsi -> ChartPaneLayout(
+        priceH = totalPlotH * 0.80f,
+        volTop = totalPlotH * 0.84f,
+        volH = (totalPlotH - totalPlotH * 0.84f).coerceAtLeast(10f),
+        rsiTop = 0f,
+        rsiH = 0f,
+    )
+    else -> ChartPaneLayout(
+        priceH = totalPlotH * 0.98f,
+        volTop = 0f,
+        volH = 0f,
+        rsiTop = 0f,
+        rsiH = 0f,
+    )
+}
+
 @Composable
 fun InteractiveChartCanvas(
     bars: List<MobileBar>,
     interval: String,
     chartStyle: MobileChartStyle,
+    chartKey: String = "",
     ma7: List<Double?> = emptyList(),
     ma20: List<Double?> = emptyList(),
     ma30: List<Double?> = emptyList(),
     ma45: List<Double?> = emptyList(),
     ma50: List<Double?> = emptyList(),
+    rsi14: List<Double?> = emptyList(),
+    showMa: Boolean = true,
+    showRsi: Boolean = true,
+    showVolume: Boolean = true,
     planLevels: List<Triple<String, Double, Color>> = emptyList(),
     patterns: List<MobilePatternMarker> = emptyList(),
     drawings: List<MobileDrawing> = emptyList(),
@@ -90,9 +139,10 @@ fun InteractiveChartCanvas(
     onCommitNewDrawing: (MobileDrawingTool, List<MobileDrawingAnchor>, String?) -> Unit = { _, _, _ -> },
     onUpdateDrawing: (MobileDrawing, Boolean) -> Unit = { _, _ -> },
 ) {
-    var zoom by remember(bars.firstOrNull()?.openTs, bars.size, fitTrigger) { mutableFloatStateOf(1f) }
-    var panBars by remember(bars.firstOrNull()?.openTs, bars.size, fitTrigger) { mutableFloatStateOf(0f) }
-    var crosshairIdx by remember(bars.size, fitTrigger) { mutableStateOf<Int?>(null) }
+    val hasRsi = showRsi && rsi14.any { it != null }
+    var zoom by remember(chartKey, interval, fitTrigger) { mutableFloatStateOf(1f) }
+    var panBars by remember(chartKey, interval, fitTrigger) { mutableFloatStateOf(0f) }
+    var crosshairIdx by remember(chartKey, interval, fitTrigger) { mutableStateOf<Int?>(null) }
 
     var draftAnchors by remember(activeTool) { mutableStateOf<List<MobileDrawingAnchor>>(emptyList()) }
     var livePreviewAnchor by remember(activeTool) { mutableStateOf<MobileDrawingAnchor?>(null) }
@@ -136,18 +186,22 @@ fun InteractiveChartCanvas(
                         selectedDrawingId,
                         drawings,
                         bars,
+                        chartKey,
+                        interval,
                         startIdx,
                         endIdx,
                         yMin,
                         yMax,
-                        magnetSnap
+                        magnetSnap,
+                        showVolume,
+                        hasRsi
                     ) {
                         if (slice.isEmpty()) return@pointerInput
                         val rightAxisW = 68.dp.toPx()
                         val bottomAxisH = 22.dp.toPx()
                         val plotW = (size.width - rightAxisW).coerceAtLeast(40f)
                         val totalPlotH = (size.height - bottomAxisH).coerceAtLeast(40f)
-                        val priceH = totalPlotH * 0.80f
+                        val priceH = computePaneLayout(totalPlotH, showVolume, hasRsi).priceH
                         val stepX = plotW / slice.size.coerceAtLeast(1)
                         val handleHitRadius = 32.dp.toPx()
 
@@ -359,9 +413,12 @@ fun InteractiveChartCanvas(
                 val bottomAxisH = 22.dp.toPx()
                 val plotW = (size.width - rightAxisW).coerceAtLeast(40f)
                 val totalPlotH = (size.height - bottomAxisH).coerceAtLeast(40f)
-                val priceH = totalPlotH * 0.80f
-                val volTop = totalPlotH * 0.84f
-                val volH = (totalPlotH - volTop).coerceAtLeast(10f)
+                val panes = computePaneLayout(totalPlotH, showVolume, hasRsi)
+                val priceH = panes.priceH
+                val volTop = panes.volTop
+                val volH = panes.volH
+                val rsiTop = panes.rsiTop
+                val rsiH = panes.rsiH
                 val stepX = plotW / slice.size.coerceAtLeast(1)
 
                 val textPaint = Paint().apply {
@@ -391,17 +448,83 @@ fun InteractiveChartCanvas(
                 drawLine(gridColor, Offset(0f, totalPlotH), Offset(plotW, totalPlotH), strokeWidth = 1.5f)
 
                 // Volume Sub-Pane
-                val maxVol = slice.maxOfOrNull { it.volume }?.coerceAtLeast(1.0) ?: 1.0
-                slice.forEachIndexed { idx, b ->
-                    val x = idx * stepX + stepX / 2f
-                    val col = if (b.close >= b.open) upColor else downColor
-                    val vh = ((b.volume / maxVol) * volH).toFloat().coerceAtLeast(2f)
-                    val bw = max(2f, stepX * 0.62f)
-                    drawRect(
-                        color = col.copy(alpha = 0.38f),
-                        topLeft = Offset(x - bw / 2f, volTop + volH - vh),
-                        size = Size(bw, vh)
+                if (showVolume && volH > 2f) {
+                    val maxVol = slice.maxOfOrNull { it.volume }?.coerceAtLeast(1.0) ?: 1.0
+                    slice.forEachIndexed { idx, b ->
+                        val x = idx * stepX + stepX / 2f
+                        val col = if (b.close >= b.open) upColor else downColor
+                        val vh = ((b.volume / maxVol) * volH).toFloat().coerceAtLeast(2f)
+                        val bw = max(2f, stepX * 0.62f)
+                        drawRect(
+                            color = col.copy(alpha = 0.38f),
+                            topLeft = Offset(x - bw / 2f, volTop + volH - vh),
+                            size = Size(bw, vh)
+                        )
+                    }
+                }
+
+                // RSI(14) Sub-Pane
+                if (hasRsi && rsiH > 4f) {
+                    val rsiCol = if (darkTheme) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, rsiTop - 2.dp.toPx()),
+                        end = Offset(plotW, rsiTop - 2.dp.toPx()),
+                        strokeWidth = 1f
                     )
+                    listOf(70.0, 30.0).forEach { level ->
+                        val ry = rsiTop + ((100.0 - level) / 100.0 * rsiH).toFloat()
+                        drawLine(
+                            color = gridColor.copy(alpha = 0.85f),
+                            start = Offset(0f, ry),
+                            end = Offset(plotW, ry),
+                            strokeWidth = 1f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                        )
+                    }
+                    val rsiPath = Path()
+                    var rsiStarted = false
+                    var lastRsi: Double? = null
+                    for (idx in slice.indices) {
+                        val rv = rsi14.getOrNull(startIdx + idx)?.coerceIn(0.0, 100.0) ?: continue
+                        lastRsi = rv
+                        val x = idx * stepX + stepX / 2f
+                        val y = rsiTop + ((100.0 - rv) / 100.0 * rsiH).toFloat()
+                        if (!rsiStarted) {
+                            rsiPath.moveTo(x, y)
+                            rsiStarted = true
+                        } else {
+                            rsiPath.lineTo(x, y)
+                        }
+                    }
+                    if (rsiStarted) {
+                        drawPath(rsiPath, color = rsiCol, style = Stroke(width = 2.0f, cap = StrokeCap.Round))
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        "RSI 14",
+                        4.dp.toPx(),
+                        rsiTop + 10.dp.toPx(),
+                        textPaint
+                    )
+                    lastRsi?.let { rv ->
+                        val pillY = (rsiTop + ((100.0 - rv) / 100.0 * rsiH).toFloat())
+                            .coerceIn(rsiTop + 8.dp.toPx(), rsiTop + rsiH - 8.dp.toPx())
+                        drawRoundRect(
+                            color = rsiCol,
+                            topLeft = Offset(plotW + 2.dp.toPx(), pillY - 8.dp.toPx()),
+                            size = Size(rightAxisW - 4.dp.toPx(), 16.dp.toPx())
+                        )
+                        val rsiPillPaint = Paint(textPaint).apply {
+                            color = android.graphics.Color.WHITE
+                            isFakeBoldText = true
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(
+                            "%.1f".format(rv),
+                            plotW + 6.dp.toPx(),
+                            pillY + 3.dp.toPx(),
+                            rsiPillPaint
+                        )
+                    }
                 }
 
                 // Price Series: Candles / OHLC / Line
@@ -454,12 +577,14 @@ fun InteractiveChartCanvas(
                     }
                     if (started) drawPath(maPath, color = lineCol, style = Stroke(width = 2.2f))
                 }
-                drawMa(ma20, Color(0xFF6366F1))
-                drawMa(ma30, Color(0xFF3455A4))
-                drawMa(ma45, Color(0xFFF59E0B))
-                if (ma20.isEmpty() && ma45.isEmpty()) {
-                    drawMa(ma7, Color(0xFF0D9488))
-                    drawMa(ma50, Color(0xFFD97706))
+                if (showMa) {
+                    drawMa(ma20, Color(0xFF6366F1))
+                    drawMa(ma30, Color(0xFF3455A4))
+                    drawMa(ma45, Color(0xFFF59E0B))
+                    if (ma20.isEmpty() && ma45.isEmpty()) {
+                        drawMa(ma7, Color(0xFF0D9488))
+                        drawMa(ma50, Color(0xFFD97706))
+                    }
                 }
 
                 // Optional Plan overlay (dashed Entry/Stop/TP1/TP2 lines)
@@ -782,6 +907,35 @@ fun InteractiveChartCanvas(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                }
+            }
+            if (panBars > 2f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 74.dp, bottom = 26.dp)
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 48.dp)
+                        .semantics { contentDescription = "Jump to latest bar" }
+                        .clickable {
+                            panBars = 0f
+                            crosshairIdx = null
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = "Latest →",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
         }
