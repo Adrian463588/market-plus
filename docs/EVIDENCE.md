@@ -47,3 +47,16 @@ All commands below were executed on branch `feat/sprint-02-quant-research` after
 | Runtime No-Mock Guard | `bash scripts/no-mock-guard.sh` | `0` | `no-mock-guard: PASS` | Production paths clean |
 | Python Sidecar Lint | `ruff check research` | `0` | `All checks passed!` | Offline `research/` sidecar clean |
 | Android Gradle Lint & Unit Tests | `./gradlew.bat :shared:testDebugUnitTest :androidApp:lintDebug :androidApp:testDebugUnitTest --no-daemon` | `0` | `BUILD SUCCESSFUL in 1m 59s` (`78` actionable tasks) | Verified Android compatibility after Rust updates |
+
+---
+
+## Sprint 2 Parity & Release `v2.7.0` Verification (`feat/sprint-02-quant-research`, 2026-12-10)
+
+| Gate | Exact Command | Exit Code | Result | Notes |
+|---|---|---:|---|---|
+| Rust format, clippy & workspace tests | `cargo fmt --all -- --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace` | `0` | Clean (`0` diffs, `0` clippy warnings); all 15 Rust workspace crates passed | 4 live-network `#[ignore]` external provider tests skipped cleanly (`browse_full_provider_catalogs`, `provider_catalog_history_and_model_report_use_real_observations`, `provider_search_covers_reported_missing_instruments`, `live_crypto_cvd_and_depth_reconcile_against_raw_venue_payload`) |
+| Desktop lint, typecheck, unit tests, build & audit | `npm run lint; npm run typecheck; npm test; npm run build; npm audit` | `0` | `0` ESLint errors, clean `tsc --noEmit`, Vitest `4 files / 21 tests passed` (incl. `ChartWorkspace.test.tsx`), `vite build` `1.61s`, `0` npm vulnerabilities | Covers primary hover fix (`tokens.css`) and chart Bug #1/#2 unit assertions |
+| Desktop Playwright E2E & A11y | `node scripts/check-contrast.mjs; node tests/e2e/desktop-ui.mjs; node tests/e2e/capture-readme-screenshots.mjs` | `0` | WCAG `>= 4.5:1` PASS; `PASSED. Console errors: 0` (incl. `1d -> 1w -> 1M` & `15.5s` historical pan soak); 11 Desktop menu screenshots captured | Verified at `1440×900`, `1280×800`, `1024×768` |
+| Security, no-mock & README links | `bash scripts/no-mock-guard.sh; node scripts/check-allowlist-and-licenses.mjs; python scripts/secret_scan.py` + README image check | `0` | `no-mock-guard: PASS`; allowlist `0` violations; `license check: PASS` (`560` crates, `0` copyleft); `secret_scan: PASS`; `17/17` README images verified on disk | Runtime paths clean |
+| Windows Desktop NSIS Installer (`v2.7.0`) | `..\ui\node_modules\.bin\tauri.cmd build --bundles nsis` (in `apps/desktop/src-tauri`) | `0` | Built `Market Plus_2.7.0_x64-setup.exe` (`4,823,329` B) & `market-plus-desktop.exe` (`18,268,672` B) | Unsigned installer (Authenticode certificate absent on host) |
+| Android UniFFI, lint, unit tests & APKs (`v2.7.0`) | `.\scripts\build-android-ffi.ps1`; `./gradlew.bat :shared:testDebugUnitTest :androidApp:testDebugUnitTest :shared:lintDebug :androidApp:lintDebug :androidApp:assembleDebug :androidApp:assembleRelease --no-daemon` | `0` | `BUILD SUCCESSFUL in 2m 53s` (`versionCode 270`, `versionName "2.7.0"`, `androidApp-debug.apk` `42,116,317` B, `androidApp-release-unsigned.apk` `37,221,158` B) | Built `arm64-v8a` & `x86_64` `.so`; physical `RRCN3008VYE` stays on release-signed `v2.5.0` (`e30a28bda8...`) pending external `MARKETPLUS_KEYSTORE_PATH` |

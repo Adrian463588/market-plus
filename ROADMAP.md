@@ -25,6 +25,8 @@ Market Plus ships in verifiable increments. Each milestone requires passing buil
 | 11 | `v2.3.0` | Live Binance WebSocket kline streaming (`async fn start_crypto_stream`), RSS provenance, Rust ML `ModelCard` UI |
 | 12 | `v2.4.0` | Physical Samsung Galaxy S20 Ultra (`RRCN3008VYE`) verification, Android `Hide`/`Show` drawings, landscape chart, `2.0x` text reflow, live `BTCUSDT` CVD/depth reconciliation (`0.0` diff), desktop chunking & `/favicon.svg` |
 | 13 | `v2.5.0` | Vitest 5 upgrade (`0` npm audit vulnerabilities), Rust/Desktop/Android modularization, dual-level inline concept help, documentation rewrite (`humanizer` v4.0.0), and S20 Ultra `RRCN3008VYE` verification |
+| 14 | `v2.6.0` | Sprint 2 Quant Terminal: `CommandBar` mnemonics, Bento grid, declarative backtester + Deflated Sharpe sweeps, 7D/20D quantile forecasts (`M0`/`M1` Promotion Gate), multi-role loopback Ollama analysts, migration `0005` |
+| 15 | `v2.7.0` | Sprint 2 cross-platform parity (`MobileCommandParser`, matured forecast scoring, `QuantBacktestSection`, `AiConsensusSection` on Android), Desktop chart indicator/pan persistence fixes, WCAG UI overhaul, updated `DATABASE.md` ERD & menu-by-menu `README.md` |
 
 ## Remaining external milestones
 

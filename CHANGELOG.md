@@ -2,19 +2,33 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
-## [Unreleased] - `feat/sprint-02-quant-research` (Sprint 2 Hardening & BSA Traceability)
+## [2.7.0] - 2026-12-10 (Sprint 2 Cross-Platform Parity, Charting Fixes & Documentation Overhaul)
 
-### Added & Improved
-- **Market Calendars & Point-in-Time Fundamentals (`crates/domain`, `crates/fundamentals`, `crates/storage`)**:
-  - Added canonical H7/H20 session progression helpers (`IDX_BEI_WIB_2026_V1`, `CRYPTO_24X7_UTC_V1`, `FX_WEEKDAY_UTC_V1`) in `crates/domain/src/idx_calendar.rs`.
-  - Added `FORMULA_VERSION` (`2.7.0`), `available_ts`, `coverage_pct`, and `missing_concepts` to `FundamentalRatios` plus explicit point-in-time restatement and LQ45 constituent tests.
-- **Reproducible Backtest Manifest, Ledger Conservation & Forecast Embargo (`crates/backtest`, `crates/forecast`)**:
-  - Added `ExperimentManifest`, `CostBreakdown` (gross P&L, fees, slippage, spread, expectancy, cash+inventory conservation check), and `run_cost_sensitivity` (`[0.5x, 1.0x, 2.0x]`).
-  - Upgraded `crates/forecast` to compute calendar-aware `maturity_ts` + `calendar_id`, strictly purged/embargoed walk-forward folds (`test_start = split + horizon_days`), OOS `MAE`/`RMSE`/`directional_accuracy`/`sample_count`/`regime_label`, and checked maturity gating (`score_matured_entry_checked`).
-- **Read-Only AI Tool Allowlist, Audit Log, FTS5 Search & Desktop Accessibility (`crates/retrieval`, `crates/application`, `apps/desktop`)**:
-  - Added explicit `ReadOnlyAnalystTool` validation denying write/order/shell/SQL tools, expanded prompt-injection sanitization, AI consensus audit logging, `search_research_corpus` (FTS5), and Obsidian `.md` memo export IPC + UI (`AiAnalystsPanel`).
-  - Surfaced accessible semantic `<table scope="col">` quantile alternatives and calendar/OOS metrics in `ForecastCard`, and `ExperimentManifest` + `CostBreakdown` + copy action in `BacktestPanel`.
-  - Added `docs/REPO_AUDIT.md`, `docs/RISK_REGISTER.md`, `corpus/decisions/ADR-003-sprint2-quant-research-reconciliation.md`, and updated `docs/REQUIREMENTS_TRACEABILITY.md` (`FR-001..FR-083`, `AC-01..AC-17`).
+### Added
+- **Android Sprint 2 Parity (`apps/mobile`, `crates/ffi`)**:
+  - Added `MobileCommandParser` (`GP`, `DES`, `FC`, `BT`, `AI`, `JRN`, `FA`, `N`), `MobileMaturedScoreSummary`, `MobileQuantBacktestCard`, and `MobileAiConsensusCard` in `apps/mobile/shared/src/commonMain/.../MarketPlusState.kt` plus unit tests in `StateTests.kt`.
+  - Wired UniFFI bindings (`runForecastJson`, `scoreMaturedForecastsJson`, `runQuantBacktestJson`, `runAiAnalystsJson`) inside `MainActivity.kt`.
+  - Added `MobileCommandBar`, matured forecast `"Check Past Results"` evaluation, calendar/regime/OOS accuracy readouts in `QuantForecastSection.kt`, `QuantBacktestSection`, and `AiConsensusSection` inside `MarketPlusMobileApp.kt`.
+- **Documentation & Visual Assets (`README.md`, `DATABASE.md`, `docs/assets/screenshots/`)**:
+  - Updated `DATABASE.md` with migration `0005` tables and full Mermaid ERD.
+  - Overhauled root `README.md` with Executive Parity Matrix, pinned technology inventory, Mermaid architecture & ERD diagrams, 4 end-to-end user flows, and verified menu-by-menu screenshots (`docs/assets/screenshots/desktop/` and `android/`).
+
+### Changed
+- **Desktop Terminal & Bento UI Polish (`apps/desktop/ui`)**:
+  - Consolidated cluttered topbar badges into a single-line `.mp-status-group` pill and compact `CommandBar` across `1440px`, `1280px`, and `1024px`.
+  - Removed duplicated nested headers and per-card disclaimers via `embedded` mode (`BentoGrid`, `ForecastCard`, `AiAnalystsPanel`), fixed left sidebar count (`Tracked (N)`), moved `? ? ?` header popovers into a `Glossary:` row, and fixed `.mp-btn-primary:hover:not(:disabled)` WCAG contrast in `tokens.css`.
+- **Market Calendars, Backtest Manifest & AI Audit (`crates/domain`, `crates/fundamentals`, `crates/backtest`, `crates/forecast`, `crates/retrieval`)**:
+  - Added `IDX_BEI_WIB_2026_V1` / `CRYPTO_24X7_UTC_V1` / `FX_WEEKDAY_UTC_V1` calendar progression, `FORMULA_VERSION` `2.7.0`, `ExperimentManifest`, `CostBreakdown`, `run_cost_sensitivity`, purged embargo folds, `score_matured_entry_checked`, `ReadOnlyAnalystTool` allowlist, FTS5 corpus search, and Obsidian `.md` memo export.
+- **Release Metadata & Builds (`Cargo.toml`, `apps/desktop`, `apps/mobile`)**:
+  - Bumped SemVer consistently to `2.7.0` (`versionCode 270`, `ENGINE_VERSION = "2.7.0"`), rebuilt `libmarket_plus_ffi.so` (`arm64-v8a`, `x86_64`), Windows NSIS (`Market Plus_2.7.0_x64-setup.exe`), and Android `debug` / `release` APKs.
+
+### Fixed
+- **Desktop Chart Bug #1 (Indicators & Markers Across Timeframes)**: Fixed duplicate `loadSymbolData` cancellation via `rangeCodeRef`, ensured sparse `< 60` bar backfill on `1w`/`1M`, and tail-aligned indicators & Wolfe `BUY W5` / `SELL W5` markers (`alignSeriesPoints` and `refLen` offset) in `ChartWorkspace.tsx`.
+- **Desktop Chart Bug #2 (Historical Pan Snap-Back)**: Decoupled `chartLifecycle`, `mainAndVolumeSync` (`series.update()` + `savedLogicalRangeRef`), and `overlaysAndMarkersSync`; added `"Jump to Latest →"` guarded by `ignoreRangeUntilRef` against asynchronous `scrollToRealTime()` frames.
+
+### Platforms
+- Windows 10/11 `x64` (Rust + Tauri 2 + React 19 + Lightweight Charts 5)
+- Android 10+ `arm64-v8a` / `x86_64` (KMP + Jetpack Compose Material 3 + UniFFI 0.28)
 
 ## [2.6.0] - 2026-12-10 (Sprint 2 Quant Terminal, 7D/20D Forecast & Local AI Analysts)
 
