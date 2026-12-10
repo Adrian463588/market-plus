@@ -26,6 +26,14 @@ const MIGRATION_0001: &str = include_str!("../../../migrations/0001_initial_sche
 const MIGRATION_0002: &str = include_str!("../../../migrations/0002_fts5_evidence.sql");
 const MIGRATION_0003: &str = include_str!("../../../migrations/0003_immutable_signal_triggers.sql");
 const MIGRATION_0004: &str = include_str!("../../../migrations/0004_recommendation_journal.sql");
+const MIGRATION_0005: &str =
+    include_str!("../../../migrations/0005_quant_terminal_and_forecast.sql");
+
+pub mod quant_store;
+pub use quant_store::{
+    export_bars_csv, ForecastEvaluationRecord, ForecastLedgerEntry, ForecastWithEvaluation,
+    StoredBacktestRun, StoredBacktestTrial, WorkspaceLayoutRecord,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlertRule {
@@ -192,6 +200,7 @@ impl SqliteResearchStore {
             (2, "0002_fts5_evidence", MIGRATION_0002),
             (3, "0003_immutable_signal_triggers", MIGRATION_0003),
             (4, "0004_recommendation_journal", MIGRATION_0004),
+            (5, "0005_quant_terminal_and_forecast", MIGRATION_0005),
         ];
 
         for (ver, name, sql) in migrations {
@@ -2358,7 +2367,7 @@ mod tests {
     #[test]
     fn migration_and_as_of_revision_invariant() {
         let store = SqliteResearchStore::open_in_memory().unwrap();
-        assert_eq!(store.migration_version().unwrap(), 4);
+        assert_eq!(store.migration_version().unwrap(), 5);
 
         let inst = sample_instrument();
         store.upsert_instrument(&inst).unwrap();
@@ -2486,7 +2495,7 @@ mod tests {
 
         store.backup_to(&backup_path).unwrap();
         let restored = SqliteResearchStore::open_file(&backup_path).unwrap();
-        assert_eq!(restored.migration_version().unwrap(), 4);
+        assert_eq!(restored.migration_version().unwrap(), 5);
     }
 
     #[test]
@@ -2673,11 +2682,56 @@ mod tests {
             .unwrap();
         }
         let upgraded = SqliteResearchStore::open_file(&db_path).unwrap();
-        assert_eq!(upgraded.migration_version().unwrap(), 4);
+        assert_eq!(upgraded.migration_version().unwrap(), 5);
         let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
         let bars = upgraded.query_bars(&bbca, Interval::D1, None, 10).unwrap();
         assert_eq!(bars.len(), 1);
         assert_eq!(bars[0].close, Decimal::from(6100));
+    }
+
+    #[test]
+    fn forecast_ledger_is_append_only_and_layouts_persist() {
+        let store = SqliteResearchStore::open_in_memory().unwrap();
+        assert_eq!(store.migration_version().unwrap(), 5);
+        let entry = ForecastLedgerEntry {
+            id: "fc-1".into(),
+            instrument_key: "IDX:BBCA:equity:IDR".into(),
+            horizon_days: 7,
+            model_name: "M1-EWMA-StudentT".into(),
+            promoted: false,
+            status_label: "baseline, no edge detected".into(),
+            as_of_ts: 1_796_500_000_000,
+            maturity_ts: 1_797_104_800_000,
+            spot_price: 9500.0,
+            q10_ret: -0.04,
+            q50_ret: 0.0,
+            q90_ret: 0.04,
+            q10_price: 9127.0,
+            q50_price: 9500.0,
+            q90_price: 9888.0,
+            pinball_loss_oos: 0.012,
+            coverage_80_oos: 0.81,
+            created_at_ts: 1_796_500_000_000,
+        };
+        store.append_forecast_ledger(&entry).unwrap();
+        assert!(store.attempt_forecast_mutation_for_test("fc-1").is_err());
+
+        let layout = WorkspaceLayoutRecord {
+            layout_id: "default".into(),
+            name: "Default Terminal".into(),
+            tiles_json: "[\"chart\",\"stats\",\"forecast\",\"backtest\"]".into(),
+            updated_at_ts: 1_796_500_000_000,
+        };
+        store.save_workspace_layout(&layout).unwrap();
+        let layouts = store.list_workspace_layouts().unwrap();
+        assert_eq!(layouts.len(), 1);
+        assert_eq!(layouts[0].layout_id, "default");
+
+        let dir = tempfile::tempdir().unwrap();
+        let csv_path = dir.path().join("bars.csv");
+        let n = export_bars_csv(&[], &csv_path).unwrap();
+        assert_eq!(n, 0);
+        assert!(csv_path.exists());
     }
 
     #[test]

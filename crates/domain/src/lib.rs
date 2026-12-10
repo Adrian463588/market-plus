@@ -10,6 +10,7 @@ use std::fmt;
 use thiserror::Error;
 
 pub mod idx_calendar;
+pub mod market_rules;
 
 /// Asset class supported across desktop and mobile research workstations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
