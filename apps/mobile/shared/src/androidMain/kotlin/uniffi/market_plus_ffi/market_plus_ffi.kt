@@ -802,6 +802,14 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -895,10 +903,18 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_refresh_news_sentiment_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_run_ai_analysts_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`modelTag`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_run_forecast_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`horizonDays`: Int,`persist`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_run_quant_backtest_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,`strategyId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_save_drawing_json(`ptr`: Pointer,`drawingJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_market_plus_ffi_fn_method_mobileengine_save_trendline(`ptr`: Pointer,`id`: RustBuffer.ByValue,`instrumentKey`: RustBuffer.ByValue,`interval`: RustBuffer.ByValue,`ts1`: Long,`price1`: RustBuffer.ByValue,`ts2`: Long,`price2`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_market_plus_ffi_fn_method_mobileengine_score_matured_forecasts_json(`ptr`: Pointer,`instrumentKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_search_instruments_json(`ptr`: Pointer,`query`: RustBuffer.ByValue,`assetClass`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_market_plus_ffi_fn_method_mobileengine_seed_demo_instrument_check(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1091,9 +1107,17 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_refresh_news_sentiment_json(
     ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_run_ai_analysts_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_run_forecast_json(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_run_quant_backtest_json(
+    ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_save_drawing_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_save_trendline(
+    ): Short
+    fun uniffi_market_plus_ffi_checksum_method_mobileengine_score_matured_forecasts_json(
     ): Short
     fun uniffi_market_plus_ffi_checksum_method_mobileengine_search_instruments_json(
     ): Short
@@ -1228,10 +1252,22 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_refresh_news_sentiment_json() != 21330.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_run_ai_analysts_json() != 29959.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_run_forecast_json() != 31932.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_run_quant_backtest_json() != 2766.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_save_drawing_json() != 63410.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_save_trendline() != 8362.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_score_matured_forecasts_json() != 18741.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_market_plus_ffi_checksum_method_mobileengine_search_instruments_json() != 53563.toShort()) {
@@ -1706,9 +1742,17 @@ public interface MobileEngineInterface {
     
     fun `refreshNewsSentimentJson`(`instrumentKey`: kotlin.String): kotlin.String
     
+    fun `runAiAnalystsJson`(`instrumentKey`: kotlin.String, `modelTag`: kotlin.String?): kotlin.String
+    
+    fun `runForecastJson`(`instrumentKey`: kotlin.String, `horizonDays`: kotlin.UInt, `persist`: kotlin.Boolean): kotlin.String
+    
+    fun `runQuantBacktestJson`(`instrumentKey`: kotlin.String, `strategyId`: kotlin.String): kotlin.String
+    
     fun `saveDrawingJson`(`drawingJson`: kotlin.String)
     
     fun `saveTrendline`(`id`: kotlin.String, `instrumentKey`: kotlin.String, `interval`: kotlin.String, `ts1`: kotlin.Long, `price1`: kotlin.String, `ts2`: kotlin.Long, `price2`: kotlin.String)
+    
+    fun `scoreMaturedForecastsJson`(`instrumentKey`: kotlin.String): kotlin.String
     
     fun `searchInstrumentsJson`(`query`: kotlin.String, `assetClass`: kotlin.String?): kotlin.String
     
@@ -2249,6 +2293,45 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
     
 
     
+    @Throws(FfiMarketException::class)override fun `runAiAnalystsJson`(`instrumentKey`: kotlin.String, `modelTag`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_run_ai_analysts_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterOptionalString.lower(`modelTag`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `runForecastJson`(`instrumentKey`: kotlin.String, `horizonDays`: kotlin.UInt, `persist`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_run_forecast_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterUInt.lower(`horizonDays`),FfiConverterBoolean.lower(`persist`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `runQuantBacktestJson`(`instrumentKey`: kotlin.String, `strategyId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_run_quant_backtest_json(
+        it, FfiConverterString.lower(`instrumentKey`),FfiConverterString.lower(`strategyId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiMarketException::class)override fun `saveDrawingJson`(`drawingJson`: kotlin.String)
         = 
     callWithPointer {
@@ -2270,6 +2353,19 @@ open class MobileEngine: Disposable, AutoCloseable, MobileEngineInterface {
 }
     }
     
+    
+
+    
+    @Throws(FfiMarketException::class)override fun `scoreMaturedForecastsJson`(`instrumentKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiMarketException) { _status ->
+    UniffiLib.INSTANCE.uniffi_market_plus_ffi_fn_method_mobileengine_score_matured_forecasts_json(
+        it, FfiConverterString.lower(`instrumentKey`),_status)
+}
+    }
+    )
+    }
     
 
     

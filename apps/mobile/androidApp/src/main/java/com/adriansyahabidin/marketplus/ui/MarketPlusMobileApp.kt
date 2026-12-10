@@ -75,6 +75,8 @@ fun MarketPlusMobileApp(
     onTogglePlanOnChart: () -> Unit = {},
     onRefreshNewsSentiment: () -> Unit = {},
     onEvaluateMlBaseline: () -> Unit = {},
+    onSelectForecastHorizon: (Int) -> Unit = {},
+    onRunForecast: (Int) -> Unit = {},
 ) {
     var showChartSheet by remember { mutableStateOf(false) }
     var showDrawToolsSheet by remember { mutableStateOf(false) }
@@ -1163,6 +1165,18 @@ fun MarketPlusMobileApp(
                                 }
                             }
                         }
+
+                        QuantForecastSection(
+                            symbol = activeSym,
+                            horizonDays = state.forecastHorizon,
+                            busy = state.forecastBusy,
+                            forecast = state.activeForecast(),
+                            darkTheme = state.darkTheme,
+                            cardBorder = cardBorder,
+                            onHorizonChange = onSelectForecastHorizon,
+                            onRunForecast = onRunForecast,
+                            onQuickJump = onSelectTab,
+                        )
 
                         val activeMl = state.activeModelCard()
                         Surface(
