@@ -1,10 +1,11 @@
 //! Windows Tauri 2 IPC adapter delegating strictly to `MarketPlusEngine`.
 
 use market_plus_application::{
-    AlertTriggerEvent, AnalystConsensusReport, CompareReport, DataQualityReport, DiagnosticsSnapshot,
-    EquityResearchReport, ForecastReport, ForecastWithEvaluation, ForexM5Report,
-    FundamentalSnapshot, LiveKlinePush, MarketPlusEngine, OrderBookBundle, QuantBacktestConfig,
-    QuantBacktestReport, StoredNewsSentiment, SweepReport, WorkspaceLayoutRecord,
+    AlertTriggerEvent, AnalystConsensusReport, CompareReport, DataQualityReport,
+    DiagnosticsSnapshot, EquityResearchReport, ForecastReport, ForecastWithEvaluation,
+    ForexM5Report, FundamentalSnapshot, LiveKlinePush, MarketPlusEngine, OrderBookBundle,
+    QuantBacktestConfig, QuantBacktestReport, StoredNewsSentiment, SweepReport,
+    WorkspaceLayoutRecord,
 };
 use market_plus_backtest::{BacktestConfig, BacktestReport};
 use market_plus_domain::{
@@ -734,7 +735,9 @@ fn evaluate_data_quality(
 ) -> CmdResult<DataQualityReport> {
     let iid = InstrumentId::parse_canonical(&instrument_key)?;
     let iv = parse_interval(&interval)?;
-    engine.evaluate_instrument_quality(&iid, iv).map_err(Into::into)
+    engine
+        .evaluate_instrument_quality(&iid, iv)
+        .map_err(Into::into)
 }
 
 #[tauri::command]
