@@ -2,7 +2,7 @@
 
 # Market Plus
 
-Market Plus is a local-first market intelligence and research journal workstation for Windows and Android. Latest published release: [`v2.5.0`](https://github.com/Adrian463588/market-plus/releases/tag/v2.5.0) (`versionCode 250` on Android).
+Market Plus is a local-first market intelligence, quantitative research, and recommendation journal workstation for Windows and Android. Latest published release: [`v2.6.0`](https://github.com/Adrian463588/market-plus/releases/tag/v2.6.0) (`versionCode 260` on Android).
 
 ## 1. What Market Plus is
 
@@ -28,7 +28,9 @@ Market Plus never places orders, holds funds, or connects to brokerage execution
 - Over 20 technical indicators (SMA, EMA, WMA, ALMA, KAMA, LSMA, Wilder RSI, MACD, Stochastic `%K/%D`, Bollinger `%B`, Keltner Channel, Supertrend, ADX, Ichimoku, OBV, ATR, pivots, Fibonacci retracements, session VWAP, volume profile) plus causal zero-repainting patterns.
 - IDX financial filing import, ratio math (`P/E`, `P/B`, `ROE`, margins), peer comparisons, DCF valuation, and authorized broker-flow concentration (`HHI` and top-N skew).
 - Crypto spot market microstructure (`aggTrades` Cumulative Volume Delta, sequence-checked Level 2 depth, bid/ask imbalance) and optional Gate.io perpetual stats.
-- Causal walk-forward backtester, advisory L2 logistic calibration card, RSS/Fear & Greed sentiment storage in SQLite FTS5, and optional local Ollama explanations.
+- Causal walk-forward backtester (declarative TOML/JSON strategies + `sma-cross`, `rsi-mean-reversion`, `donchian-breakout`, `buy-and-hold`), IDX T+2 cash settlement, ARA/ARB & zero-volume fill rejection, Deflated Sharpe parameter sweeps, and Python reference parity (`<= 0.1%`).
+- Probabilistic 7D & 20D quantile forecasts (`q10` / `q50` / `q90`) in `crates/forecast`, gated against both `M0` naive empirical quantiles and `M1` EWMA Student-t baselines with 90% block-bootstrap CI checks, append-only SQLite `forecast_ledger`, and honest `"baseline, no edge detected"` fallback.
+- `Ctrl/Cmd+K` ARIA `CommandBar` accepting symbol + mnemonic commands (`GP`, `DES`, `FC`, `BT`, `CMP`, `SCR`, `FA`, `N`, `AI`), persisted Pastel Bento grid workspace with keyboard reorder, multi-instrument comparison (`<= 4` symbols), RSS/Fear & Greed SQLite FTS5 storage, and local-only multi-role Ollama (`127.0.0.1:11434`) analysts validated for 100% numeric faithfulness.
 - Bilingual inline `?` concept help panels across Desktop and Android giving both plain-language explanations and exact equations.
 
 For detailed equations, assumptions, and limitations of every metric, read [docs/CONCEPTS_AND_FORMULAS.md](docs/CONCEPTS_AND_FORMULAS.md).
@@ -66,9 +68,9 @@ Market Plus uses a modular monolith in Rust so desktop and Android share identic
 ```mermaid
 flowchart TD
   Feeds["Public Feeds & Authorized CSV/JSON (Binance, Gate.io, Yahoo, Frankfurter, IDX CSV)"] --> MD["crates/market-data (Submodules: crypto, fx, idx, yahoo, indodax, news, events, secrets)"]
-  MD --> Store["crates/storage (SQLite WAL, Migrations v1-v4, FTS5, AES-256-GCM Export)"]
+  MD --> Store["crates/storage (SQLite WAL, Migrations v1-v5, FTS5, AES-256-GCM Export)"]
   Store --> App["crates/application (MarketPlusEngine Facade)"]
-  Quant["crates/{indicators,patterns,fundamentals,flow,strategy,backtest,risk,ml}"] --> App
+  Quant["crates/{indicators,patterns,fundamentals,flow,strategy,backtest,risk,ml,forecast}"] --> App
   AI["crates/retrieval (FTS5 Search, Prompt Guard, Local Ollama / Abstain)"] --> App
   App --> IPC["apps/desktop/src-tauri (Tauri 2 Strict CSP IPC)"]
   App --> FFI["crates/ffi (UniFFI Kotlin Bindings)"]
@@ -89,14 +91,14 @@ flowchart TD
 
 ## 9. Installation
 
-Download verified release builds and checksums from [GitHub Releases](https://github.com/Adrian463588/market-plus/releases/tag/v2.5.0).
+Download verified release builds and checksums from [GitHub Releases](https://github.com/Adrian463588/market-plus/releases/tag/v2.6.0).
 
-| Artifact (`v2.5.0`) | Target | Size | Verification notes |
+| Artifact (`v2.6.0`) | Target | Size | Verification notes |
 |---|---|---:|---|
-| `MarketPlus-v2.5.0-windows-x64-setup.exe` | Windows 10 22H2 / 11 (x64, WebView2) | 4.49 MiB (`4,706,784` B) | Unsigned NSIS installer; SHA-256 `99d285f5bab784ec901bee937fe3cf750677ff7ed617d214263594d22d50b628` |
-| `MarketPlus-v2.5.0-android-arm64.apk` | Android 10+ (`arm64-v8a`, `versionCode 250`) | 34.89 MiB (`36,580,694` B) | APK Signature Scheme v2 verified (`1` signer); SHA-256 `5254d53149ca1f09f76cf9a29ac7ae30f87f8863696a28586259b58b33cf849a` |
-| `sbom.spdx.json` | SPDX 2.3 dependency manifest | `206,989` B (`966` packages) | SHA-256 `8a4f317ec6d8eddbd460dc121d45bddcb2c83c7054d7a397f4984b22ceea2c47` |
-| `SHA256SUMS.txt` | Digest manifest | `292` B | SHA-256 `bb1c476361266b68e58420220c8d1673d7d61057e33c8f3d355734b81c35066a` |
+| `MarketPlus-v2.6.0-windows-x64-setup.exe` | Windows 10 22H2 / 11 (x64, WebView2) | 4.59 MiB (`4,815,524` B) | Unsigned NSIS installer; SHA-256 `eefab885bdbc1c7987c9078c8f189cc281c6fdee9c5d7eae804e88ea51d9eb6c` |
+| `MarketPlus-v2.6.0-android-arm64-unsigned.apk` | Android 10+ (`arm64-v8a`, `versionCode 260`) | 35.61 MiB (`37,338,522` B) | Unsigned release APK (sign before sideloading); SHA-256 `27495a23521a21015e3699310749ca72c78515582964e0a990b15405120cccbc` |
+| `sbom.spdx.json` | SPDX 2.3 dependency manifest | `207,200` B (`967` packages) | SHA-256 `51c5c733dc60be0247ceebde28e79f22fbb542546bf0624587b3e7b20f9b2bbd` |
+| `SHA256SUMS.txt` | Digest manifest | `301` B | SHA-256 `7b10b82f434db8454efab488751ba28da12f763e3fc2eb021ec2db8b1090669f` |
 
 ## 10. Windows desktop setup
 
@@ -211,7 +213,7 @@ Common answers for SmartScreen unsigned binary warnings, Gate.io crypto fallback
 
 ## 23. Roadmap
 
-Foundation Sprints `0` through `13` are complete and published through `v2.5.0`. Sprint `13` delivered Vitest 5 dependency remediation (`0` audit vulnerabilities), modular source refactoring across Rust, TypeScript, and Kotlin, dual-level inline concept help, and documentation rewrites. Full sprint traceability lives in [ROADMAP.md](ROADMAP.md) and [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
+Foundation Sprints `0` through `13` (`v2.5.0`) and Sprint 2 Quant Terminal (`v2.6.0`) are complete and archived under `openspec/changes/archive/sprint-2-quant-terminal/`. Full sprint traceability lives in [ROADMAP.md](ROADMAP.md) and [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md).
 
 ## 24. Contributing
 
