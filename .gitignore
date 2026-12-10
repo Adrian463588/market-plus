@@ -46,3 +46,7 @@ apps/mobile/local.properties
 Thumbs.db
 scratch/
 design/scripts/*.tmp.*
+.venv/
+research/.venv/
+__pycache__/
+*.pyc
