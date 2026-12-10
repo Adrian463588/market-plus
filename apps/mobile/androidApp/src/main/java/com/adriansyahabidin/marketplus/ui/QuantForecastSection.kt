@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -23,8 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.adriansyahabidin.marketplus.shared.MobileAiConsensusCard
 import com.adriansyahabidin.marketplus.shared.MobileForecastCard
+import com.adriansyahabidin.marketplus.shared.MobileMaturedScoreSummary
 import com.adriansyahabidin.marketplus.shared.MobileNavTab
+import com.adriansyahabidin.marketplus.shared.MobileQuantBacktestCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -33,10 +37,12 @@ fun QuantForecastSection(
     horizonDays: Int,
     busy: Boolean,
     forecast: MobileForecastCard?,
+    maturedSummary: MobileMaturedScoreSummary? = null,
     darkTheme: Boolean,
     cardBorder: BorderStroke,
     onHorizonChange: (Int) -> Unit,
     onRunForecast: (Int) -> Unit,
+    onScoreMatured: () -> Unit = {},
     onQuickJump: (MobileNavTab) -> Unit,
 ) {
     val upCol = MarketPlusTokens.upColor(darkTheme)
@@ -90,6 +96,31 @@ fun QuantForecastSection(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text("Journal")
+                }
+                OutlinedButton(
+                    onClick = onScoreMatured,
+                    enabled = !busy,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Check Past Results")
+                }
+            }
+
+            maturedSummary?.let { ms ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)
+                ) {
+                    val avgQ50 = ms.avgPinballQ50?.let { " · Avg Q50 Pinball %.4f".format(it) } ?: ""
+                    Text(
+                        text = if (ms.count == 0) {
+                            "No matured prior forecasts ready for scoring yet."
+                        } else {
+                            "Past forecasts: ${ms.count} scored · ${ms.inBandCount}/${ms.count} in 80% band$avgQ50"
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
             }
 
@@ -155,6 +186,17 @@ fun QuantForecastSection(
                         Modifier.weight(1f).fillMaxHeight()
                     )
                 }
+                if (forecast.calendarId.isNotBlank() || forecast.maeOos != null) {
+                    val calPart = forecast.calendarId.ifBlank { "CALENDAR" }
+                    val regPart = forecast.regimeLabel.ifBlank { "N/A" }
+                    val dirPart = forecast.directionalAccuracy?.let { " · DirAcc %.1f%%".format(it * 100.0) } ?: ""
+                    val errPart = forecast.maeOos?.let { " · MAE %.4f".format(it) } ?: ""
+                    Text(
+                        text = "$calPart · Regime: $regPart$dirPart$errPart",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             Surface(
@@ -165,6 +207,189 @@ fun QuantForecastSection(
                     text = forecast?.disclaimer
                         ?: "Research forecast only. Past performance does not indicate future returns; not OJK-licensed advice.",
                     modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun QuantBacktestSection(
+    symbol: String,
+    strategyId: String,
+    busy: Boolean,
+    backtest: MobileQuantBacktestCard?,
+    darkTheme: Boolean,
+    cardBorder: BorderStroke,
+    onSelectStrategy: (String) -> Unit,
+    onRunBacktest: (String) -> Unit,
+) {
+    val upCol = MarketPlusTokens.upColor(darkTheme)
+    val downCol = MarketPlusTokens.downColor(darkTheme)
+    val presets = listOf(
+        "sma-cross" to "SMA Cross",
+        "rsi-mean-reversion" to "RSI Mean Rev",
+        "donchian-breakout" to "Donchian",
+        "buy-and-hold" to "Buy & Hold",
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+        border = cardBorder
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Walk-Forward Quant Backtest ($symbol)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Historical test with BEI T+2, ARA/ARB, fees, spread & slippage rules",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                presets.forEach { (id, label) ->
+                    FilterChip(
+                        selected = strategyId == id,
+                        onClick = { onSelectStrategy(id) },
+                        label = { Text(label) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    )
+                }
+            }
+
+            Button(
+                onClick = { onRunBacktest(strategyId) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(if (busy) "Running Historical Test..." else "Run Historical Test ($strategyId)")
+            }
+
+            if (backtest != null) {
+                val retPrefix = if (backtest.totalReturnPct >= 0) "▲ +" else "▼ "
+                val retColor = if (backtest.totalReturnPct >= 0) upCol else downCol
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricTile(
+                        "Net Return",
+                        "$retPrefix%.2f%%".format(backtest.totalReturnPct),
+                        Modifier.weight(1f).fillMaxHeight(),
+                        valueColor = retColor
+                    )
+                    MetricTile(
+                        "Sharpe / Win",
+                        "%.2f · %.1f%%".format(backtest.sharpeRatio, backtest.winRatePct),
+                        Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricTile(
+                        "Max Drawdown",
+                        "▼ %.2f%%".format(backtest.maxDrawdownPct),
+                        Modifier.weight(1f).fillMaxHeight(),
+                        valueColor = downCol
+                    )
+                    MetricTile(
+                        "Trades / Fees",
+                        "${backtest.tradeCount} · %.0f".format(backtest.feesPaid + backtest.slippagePaid),
+                        Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+                Text(
+                    text = "Manifest ${backtest.configHash.take(10)} · Engine v${backtest.engineVersion} · Historical test only",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AiConsensusSection(
+    symbol: String,
+    busy: Boolean,
+    consensus: MobileAiConsensusCard?,
+    cardBorder: BorderStroke,
+    onRunConsensus: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(MarketPlusTokens.RadiusMd),
+        border = cardBorder
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "AI Research Consensus ($symbol)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Synthesizes cached prices, news & risk metrics with deterministic fallback",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Button(
+                onClick = onRunConsensus,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(if (busy) "Synthesizing Local Brief..." else "Run AI Research Consensus")
+            }
+
+            if (consensus != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(MarketPlusTokens.RadiusSm)
+                ) {
+                    Text(
+                        text = "${consensus.mode} · ${consensus.modelName}",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(consensus.summary, style = MaterialTheme.typography.bodySmall)
+                consensus.roles.forEach { role ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(role.role, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+                        Text(role.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (role.citations.isNotEmpty()) {
+                            Text(
+                                "Evidence: ${role.citations.joinToString(", ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Text(
+                    consensus.disclaimer,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

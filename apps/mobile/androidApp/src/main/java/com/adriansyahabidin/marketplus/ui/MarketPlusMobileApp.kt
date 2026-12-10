@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +80,12 @@ fun MarketPlusMobileApp(
     onEvaluateMlBaseline: () -> Unit = {},
     onSelectForecastHorizon: (Int) -> Unit = {},
     onRunForecast: (Int) -> Unit = {},
+    onCommandInputChange: (String) -> Unit = {},
+    onExecuteCommand: (String) -> Unit = {},
+    onScoreMaturedForecasts: () -> Unit = {},
+    onSelectBacktestStrategy: (String) -> Unit = {},
+    onRunQuantBacktest: (String) -> Unit = {},
+    onRunAiConsensus: () -> Unit = {},
 ) {
     var showChartSheet by remember { mutableStateOf(false) }
     var showDrawToolsSheet by remember { mutableStateOf(false) }
@@ -802,6 +811,28 @@ fun MarketPlusMobileApp(
                                 ) {
                                     Text(MobileStrings.analyzeAction(activeSym, state.liveBusy, state.locale))
                                 }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = state.commandInput,
+                                        onValueChange = onCommandInputChange,
+                                        singleLine = true,
+                                        label = { Text("Command (e.g. $activeSym FC 20, BT, AI)") },
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                        keyboardActions = KeyboardActions(onGo = { onExecuteCommand(state.commandInput) }),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedButton(
+                                        onClick = { onExecuteCommand(state.commandInput) },
+                                        enabled = state.commandInput.isNotBlank() && !state.liveBusy,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text("Go")
+                                    }
+                                }
                             }
                         }
 
@@ -1171,11 +1202,32 @@ fun MarketPlusMobileApp(
                             horizonDays = state.forecastHorizon,
                             busy = state.forecastBusy,
                             forecast = state.activeForecast(),
+                            maturedSummary = state.activeMaturedScores(),
                             darkTheme = state.darkTheme,
                             cardBorder = cardBorder,
                             onHorizonChange = onSelectForecastHorizon,
                             onRunForecast = onRunForecast,
+                            onScoreMatured = onScoreMaturedForecasts,
                             onQuickJump = onSelectTab,
+                        )
+
+                        QuantBacktestSection(
+                            symbol = activeSym,
+                            strategyId = state.backtestStrategyId,
+                            busy = state.backtestBusy,
+                            backtest = state.activeBacktest(),
+                            darkTheme = state.darkTheme,
+                            cardBorder = cardBorder,
+                            onSelectStrategy = onSelectBacktestStrategy,
+                            onRunBacktest = onRunQuantBacktest,
+                        )
+
+                        AiConsensusSection(
+                            symbol = activeSym,
+                            busy = state.aiConsensusBusy,
+                            consensus = state.activeAiConsensus(),
+                            cardBorder = cardBorder,
+                            onRunConsensus = onRunAiConsensus,
                         )
 
                         val activeMl = state.activeModelCard()

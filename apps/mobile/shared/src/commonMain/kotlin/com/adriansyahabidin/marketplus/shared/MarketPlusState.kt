@@ -239,7 +239,89 @@ data class MobileForecastCard(
     val pinballM1: Double,
     val foldsEvaluated: Int,
     val disclaimer: String,
+    val calendarId: String = "",
+    val maeOos: Double? = null,
+    val rmseOos: Double? = null,
+    val directionalAccuracy: Double? = null,
+    val sampleCount: Int = 0,
+    val regimeLabel: String = "",
 )
+
+data class MobileMaturedScoreSummary(
+    val count: Int,
+    val inBandCount: Int,
+    val avgPinballQ50: Double?,
+)
+
+data class MobileQuantBacktestCard(
+    val strategyId: String,
+    val totalReturnPct: Double,
+    val sharpeRatio: Double,
+    val maxDrawdownPct: Double,
+    val winRatePct: Double,
+    val tradeCount: Int,
+    val feesPaid: Double,
+    val slippagePaid: Double,
+    val configHash: String,
+    val engineVersion: String,
+    val disclaimer: String,
+)
+
+data class MobileAiRoleBrief(
+    val role: String,
+    val summary: String,
+    val citations: List<String>,
+)
+
+data class MobileAiConsensusCard(
+    val verdict: String,
+    val mode: String,
+    val modelName: String,
+    val summary: String,
+    val roles: List<MobileAiRoleBrief>,
+    val disclaimer: String,
+)
+
+data class MobileParsedCommand(
+    val symbolQuery: String?,
+    val mnemonic: String,
+    val arg: String?,
+)
+
+object MobileCommandParser {
+    private val mnemonics = setOf("GP", "DES", "FC", "BT", "AI", "JRN", "FA", "N")
+
+    private fun cleanToken(tok: String): String =
+        tok.trim().uppercase().removeSuffix(".JK").removeSuffix("=X").replace("/", "")
+
+    fun parse(input: String): MobileParsedCommand? {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return null
+        val tokens = trimmed.split(Regex("\\s+"))
+        val first = tokens[0].uppercase()
+        if (first in mnemonics) {
+            return MobileParsedCommand(
+                symbolQuery = null,
+                mnemonic = first,
+                arg = tokens.drop(1).joinToString(" ").ifBlank { null },
+            )
+        }
+        val sym = cleanToken(tokens[0]).ifBlank { null }
+        if (tokens.size == 1) {
+            return MobileParsedCommand(symbolQuery = sym, mnemonic = "GP", arg = null)
+        }
+        val second = tokens[1].uppercase()
+        return if (second in mnemonics) {
+            MobileParsedCommand(
+                symbolQuery = sym,
+                mnemonic = second,
+                arg = tokens.drop(2).joinToString(" ").ifBlank { null },
+            )
+        } else {
+            MobileParsedCommand(symbolQuery = sym, mnemonic = "GP", arg = tokens.drop(1).joinToString(" ").ifBlank { null })
+        }
+    }
+}
 
 enum class UiErrorKind {
     Offline,
@@ -464,6 +546,13 @@ data class MobileUiState(
     val forecastHorizon: Int = 7,
     val forecastBusy: Boolean = false,
     val forecastByKey: Map<String, MobileForecastCard> = emptyMap(),
+    val commandInput: String = "",
+    val maturedScoresByKey: Map<String, MobileMaturedScoreSummary> = emptyMap(),
+    val backtestStrategyId: String = "sma-cross",
+    val backtestBusy: Boolean = false,
+    val backtestByKey: Map<String, MobileQuantBacktestCard> = emptyMap(),
+    val aiConsensusBusy: Boolean = false,
+    val aiConsensusByKey: Map<String, MobileAiConsensusCard> = emptyMap(),
     val journalTrackRecord: JournalTrackRecordCard? = null,
     val journalEntries: List<JournalEntryCard> = emptyList(),
     val manualPositions: List<ManualPositionCard> = emptyList(),
@@ -486,6 +575,9 @@ data class MobileUiState(
     fun activeNews(): List<MobileNewsSentiment> = newsByKey[selectedKey].orEmpty()
     fun activeModelCard(): MobileModelCard? = modelCardByKey[selectedKey]
     fun activeForecast(): MobileForecastCard? = forecastByKey[selectedKey]
+    fun activeMaturedScores(): MobileMaturedScoreSummary? = maturedScoresByKey[selectedKey]
+    fun activeBacktest(): MobileQuantBacktestCard? = backtestByKey[selectedKey]
+    fun activeAiConsensus(): MobileAiConsensusCard? = aiConsensusByKey[selectedKey]
 
     fun catalogRows(): List<MobileInstrument> {
         val query = searchQuery.trim()

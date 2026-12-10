@@ -312,4 +312,59 @@ class StateTests {
         assertEquals(anchors, hidden.anchors)
         assertEquals(2, hidden.revision)
     }
+
+    @Test
+    fun mobileCommandParserAndSprint2SymbolScopedState() {
+        val fc = MobileCommandParser.parse("BBCA.JK FC 20")
+        assertEquals("BBCA", fc?.symbolQuery)
+        assertEquals("FC", fc?.mnemonic)
+        assertEquals("20", fc?.arg)
+
+        val bt = MobileCommandParser.parse("bt rsi-mean-reversion")
+        assertNull(bt?.symbolQuery)
+        assertEquals("BT", bt?.mnemonic)
+        assertEquals("rsi-mean-reversion", bt?.arg)
+
+        val plain = MobileCommandParser.parse("SOL/USDT")
+        assertEquals("SOLUSDT", plain?.symbolQuery)
+        assertEquals("GP", plain?.mnemonic)
+
+        val btcKey = "BINANCE:BTCUSDT:crypto:USDT"
+        val bbcaKey = "IDX:BBCA:equity:IDR"
+        val btCard = MobileQuantBacktestCard(
+            strategyId = "sma-cross",
+            totalReturnPct = 14.2,
+            sharpeRatio = 1.45,
+            maxDrawdownPct = 6.1,
+            winRatePct = 55.0,
+            tradeCount = 12,
+            feesPaid = 125000.0,
+            slippagePaid = 45000.0,
+            configHash = "abc123",
+            engineVersion = "2.7.0",
+            disclaimer = "Research test only",
+        )
+        val aiCard = MobileAiConsensusCard(
+            verdict = "3 roles cited",
+            mode = "Offline fallback",
+            modelName = "deterministic",
+            summary = "Rules remain authoritative.",
+            roles = listOf(MobileAiRoleBrief("Technical", "Bullish MA", listOf("EV-1"))),
+            disclaimer = "Research only",
+        )
+        val st = MobileUiState(
+            selectedKey = bbcaKey,
+            backtestByKey = mapOf(btcKey to btCard),
+            aiConsensusByKey = mapOf(btcKey to aiCard),
+            maturedScoresByKey = mapOf(btcKey to MobileMaturedScoreSummary(3, 2, 0.012)),
+        )
+        assertNull(st.activeBacktest())
+        assertNull(st.activeAiConsensus())
+        assertNull(st.activeMaturedScores())
+
+        val onBtc = st.copy(selectedKey = btcKey)
+        assertEquals("sma-cross", onBtc.activeBacktest()?.strategyId)
+        assertEquals("Offline fallback", onBtc.activeAiConsensus()?.mode)
+        assertEquals(2, onBtc.activeMaturedScores()?.inBandCount)
+    }
 }

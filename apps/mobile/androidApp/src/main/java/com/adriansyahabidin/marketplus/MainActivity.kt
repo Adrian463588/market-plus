@@ -131,7 +131,74 @@ class MainActivity : ComponentActivity() {
             pinballM0 = o.optDouble("baseline_m0_pinball"),
             pinballM1 = o.optDouble("baseline_m1_pinball"),
             foldsEvaluated = o.optInt("folds_evaluated"),
-            disclaimer = o.optString("disclaimer")
+            disclaimer = o.optString("disclaimer"),
+            calendarId = o.optString("calendar_id", ""),
+            maeOos = if (o.isNull("mae")) null else o.optDouble("mae"),
+            rmseOos = if (o.isNull("rmse")) null else o.optDouble("rmse"),
+            directionalAccuracy = if (o.isNull("directional_accuracy")) null else o.optDouble("directional_accuracy"),
+            sampleCount = o.optInt("sample_count", 0),
+            regimeLabel = o.optString("regime_label", ""),
+        )
+    }.getOrNull()
+
+    private fun parseMaturedScoresJson(raw: String): MobileMaturedScoreSummary? = runCatching {
+        val arr = JSONArray(raw)
+        var inBand = 0
+        var sumQ50 = 0.0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optBoolean("in_80_band", false)) inBand += 1
+            sumQ50 += o.optDouble("pinball_q50", 0.0)
+        }
+        MobileMaturedScoreSummary(
+            count = arr.length(),
+            inBandCount = inBand,
+            avgPinballQ50 = if (arr.length() > 0) sumQ50 / arr.length() else null,
+        )
+    }.getOrNull()
+
+    private fun parseQuantBacktestJson(raw: String): MobileQuantBacktestCard? = runCatching {
+        val o = JSONObject(raw)
+        val m = o.getJSONObject("metrics")
+        val cb = o.optJSONObject("cost_breakdown")
+        MobileQuantBacktestCard(
+            strategyId = o.optString("strategy_id"),
+            totalReturnPct = m.optDouble("total_return_pct"),
+            sharpeRatio = m.optDouble("sharpe"),
+            maxDrawdownPct = m.optDouble("max_drawdown_pct"),
+            winRatePct = m.optDouble("win_rate_pct"),
+            tradeCount = m.optInt("trade_count"),
+            feesPaid = cb?.optDouble("total_fees") ?: 0.0,
+            slippagePaid = cb?.optDouble("total_slippage") ?: 0.0,
+            configHash = o.optString("config_hash"),
+            engineVersion = o.optString("engine_version"),
+            disclaimer = o.optString("disclaimer"),
+        )
+    }.getOrNull()
+
+    private fun parseAiConsensusJson(raw: String): MobileAiConsensusCard? = runCatching {
+        val o = JSONObject(raw)
+        val arr = o.optJSONArray("roles") ?: JSONArray()
+        val roles = buildList {
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                add(
+                    MobileAiRoleBrief(
+                        role = r.optString("role"),
+                        summary = r.optString("summary"),
+                        citations = parseStringList(r.optJSONArray("cited_fact_ids")),
+                    )
+                )
+            }
+        }
+        val offline = o.optBoolean("offline_fallback", true)
+        MobileAiConsensusCard(
+            verdict = "${roles.size} role briefs",
+            mode = if (offline) "Deterministic Fallback" else "Local Ollama",
+            modelName = o.optString("model_used"),
+            summary = o.optString("synthesis"),
+            roles = roles,
+            disclaimer = o.optString("disclaimer"),
         )
     }.getOrNull()
 
@@ -916,6 +983,107 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun runForecastFor(key: String, horizon: Int) {
+                    updateState { it.copy(forecastHorizon = if (horizon == 20) 20 else 7, forecastBusy = true) }
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            val eng = rustEngine ?: error("Engine unavailable")
+                            val card = parseForecastCardJson(eng.runForecastJson(key, horizon.toUInt(), true))
+                            withContext(Dispatchers.Main) {
+                                updateState { cur ->
+                                    cur.copy(
+                                        forecastBusy = false,
+                                        forecastByKey = if (card != null) cur.forecastByKey + (key to card) else cur.forecastByKey,
+                                        statusMessage = card?.let { "${it.horizonDays}D Forecast: ${it.statusLabel}" }
+                                    )
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                            withContext(Dispatchers.Main) {
+                                updateState {
+                                    it.copy(
+                                        forecastBusy = false,
+                                        errorByKey = it.errorByKey + (key to mapped)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                fun scoreMaturedFor(key: String) {
+                    updateState { it.copy(forecastBusy = true) }
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            val eng = rustEngine ?: error("Engine unavailable")
+                            val summary = parseMaturedScoresJson(eng.scoreMaturedForecastsJson(key))
+                            withContext(Dispatchers.Main) {
+                                updateState { cur ->
+                                    cur.copy(
+                                        forecastBusy = false,
+                                        maturedScoresByKey = if (summary != null) cur.maturedScoresByKey + (key to summary) else cur.maturedScoresByKey,
+                                        statusMessage = summary?.let { "Matured forecasts scored: ${it.count}" }
+                                    )
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                            withContext(Dispatchers.Main) {
+                                updateState { it.copy(forecastBusy = false, errorByKey = it.errorByKey + (key to mapped)) }
+                            }
+                        }
+                    }
+                }
+
+                fun runBacktestFor(key: String, strategyId: String) {
+                    updateState { it.copy(backtestStrategyId = strategyId, backtestBusy = true) }
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            val eng = rustEngine ?: error("Engine unavailable")
+                            val card = parseQuantBacktestJson(eng.runQuantBacktestJson(key, strategyId))
+                            withContext(Dispatchers.Main) {
+                                updateState { cur ->
+                                    cur.copy(
+                                        backtestBusy = false,
+                                        backtestByKey = if (card != null) cur.backtestByKey + (key to card) else cur.backtestByKey,
+                                        statusMessage = card?.let { "Historical Test ($strategyId): ${"%.2f".format(it.totalReturnPct)}%" }
+                                    )
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                            withContext(Dispatchers.Main) {
+                                updateState { it.copy(backtestBusy = false, errorByKey = it.errorByKey + (key to mapped)) }
+                            }
+                        }
+                    }
+                }
+
+                fun runAiConsensusFor(key: String) {
+                    updateState { it.copy(aiConsensusBusy = true) }
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            val eng = rustEngine ?: error("Engine unavailable")
+                            val card = parseAiConsensusJson(eng.runAiAnalystsJson(key, null))
+                            withContext(Dispatchers.Main) {
+                                updateState { cur ->
+                                    cur.copy(
+                                        aiConsensusBusy = false,
+                                        aiConsensusByKey = if (card != null) cur.aiConsensusByKey + (key to card) else cur.aiConsensusByKey,
+                                        statusMessage = card?.let { "AI Consensus: ${it.mode}" }
+                                    )
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            val mapped = UiErrorMapper.fromThrowable(t, state.locale)
+                            withContext(Dispatchers.Main) {
+                                updateState { it.copy(aiConsensusBusy = false, errorByKey = it.errorByKey + (key to mapped)) }
+                            }
+                        }
+                    }
+                }
+
                 MarketPlusMobileApp(
                     state = state,
                     onSelectTab = { nextTab -> updateState { it.copy(tab = nextTab, fullscreenChart = false) } },
@@ -1278,29 +1446,56 @@ class MainActivity : ComponentActivity() {
                         updateState { it.copy(forecastHorizon = if (h == 20) 20 else 7) }
                     },
                     onRunForecast = { horizon ->
-                        val key = state.selectedKey
-                        updateState { it.copy(forecastBusy = true) }
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            try {
-                                val eng = rustEngine ?: error("Engine unavailable")
-                                val card = parseForecastCardJson(eng.runForecastJson(key, horizon.toUInt(), true))
-                                withContext(Dispatchers.Main) {
-                                    updateState { cur ->
-                                        cur.copy(
-                                            forecastBusy = false,
-                                            forecastByKey = if (card != null) cur.forecastByKey + (key to card) else cur.forecastByKey,
-                                            statusMessage = card?.let { "${it.horizonDays}D Forecast: ${it.statusLabel}" }
-                                        )
+                        runForecastFor(state.selectedKey, horizon)
+                    },
+                    onCommandInputChange = { txt -> updateState { it.copy(commandInput = txt) } },
+                    onScoreMaturedForecasts = { scoreMaturedFor(state.selectedKey) },
+                    onSelectBacktestStrategy = { sid -> updateState { it.copy(backtestStrategyId = sid) } },
+                    onRunQuantBacktest = { sid -> runBacktestFor(state.selectedKey, sid) },
+                    onRunAiConsensus = { runAiConsensusFor(state.selectedKey) },
+                    onExecuteCommand = { rawCmd ->
+                        val parsed = MobileCommandParser.parse(rawCmd)
+                        if (parsed != null) {
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                val eng = rustEngine
+                                val symQ = parsed.symbolQuery
+                                var resolvedKey = state.selectedKey
+                                if (symQ != null && eng != null) {
+                                    val localMatch = state.instruments.firstOrNull {
+                                        it.symbol.equals(symQ, ignoreCase = true) ||
+                                            it.canonicalKey.contains(":$symQ:", ignoreCase = true)
+                                    }
+                                    val chosen = localMatch ?: runCatching {
+                                        parseInstrumentsJson(eng.searchInstrumentsJson(symQ, null)).firstOrNull()
+                                    }.getOrNull()
+                                    if (chosen != null) {
+                                        runCatching { eng.ensureInstrumentJson(instrumentToJson(chosen)) }
+                                        resolvedKey = chosen.canonicalKey
+                                        withContext(Dispatchers.Main) {
+                                            updateState { cur ->
+                                                val exists = cur.instruments.any { it.canonicalKey == chosen.canonicalKey }
+                                                cur.copy(instruments = if (exists) cur.instruments else cur.instruments + chosen)
+                                            }
+                                        }
                                     }
                                 }
-                            } catch (t: Throwable) {
-                                val mapped = UiErrorMapper.fromThrowable(t, state.locale)
                                 withContext(Dispatchers.Main) {
-                                    updateState {
-                                        it.copy(
-                                            forecastBusy = false,
-                                            errorByKey = it.errorByKey + (key to mapped)
-                                        )
+                                    if (resolvedKey != state.selectedKey) {
+                                        loadSymbolWorkspace(resolvedKey, state.interval, state.rangeCode, forceRefresh = false)
+                                    }
+                                    when (parsed.mnemonic) {
+                                        "GP" -> updateState { it.copy(tab = MobileNavTab.Chart, statusMessage = "Executed: $rawCmd") }
+                                        "JRN" -> updateState { it.copy(tab = MobileNavTab.Journal, statusMessage = "Executed: $rawCmd") }
+                                        "FC" -> {
+                                            val h = parsed.arg?.trim()?.toIntOrNull()?.let { if (it == 20) 20 else 7 } ?: state.forecastHorizon
+                                            runForecastFor(resolvedKey, h)
+                                        }
+                                        "BT" -> {
+                                            val sid = parsed.arg?.trim()?.ifBlank { null } ?: state.backtestStrategyId
+                                            runBacktestFor(resolvedKey, sid)
+                                        }
+                                        "AI" -> runAiConsensusFor(resolvedKey)
+                                        else -> triggerLiveAnalysis(resolvedKey)
                                     }
                                 }
                             }
