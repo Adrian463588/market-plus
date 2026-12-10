@@ -9,6 +9,11 @@ use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+pub mod declarative;
+pub use declarative::{
+    builtin_strategy, evaluate_declarative_causal, DeclarativeStrategy, StrategyPresetKind,
+};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FactorWeights {
     pub technical: f64,
