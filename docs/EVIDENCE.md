@@ -25,3 +25,25 @@ Every command listed below was executed directly on branch `feat/sprint-13-human
 - `cargo-audit`, `cargo-deny`, `gitleaks`, `ktlint`, and `detekt` CLIs are absent on this Windows host; substituted `secret_scan.py`, SPDX 2.3 inventory, `npm audit`, `cargo clippy -D warnings`, and Gradle Android Lint (`:lintDebug`, `:lintVitalRelease`).
 - Commercial Windows Authenticode certificate is absent (`MarketPlus-v2.5.0-windows-x64-setup.exe` is unsigned).
 - Live IDX Broker Summary API (`docs/adr/ADR-007-idx-broker-summary-source.md`) and paid FX Economic Calendar remain `BLOCKED` pending licensed user credentials.
+
+---
+
+## Sprint 2 Reconciled Delta Verification (`feat/sprint-02-quant-research`, 2026-12-10)
+
+All commands below were executed on branch `feat/sprint-02-quant-research` after final code edits (`64273b4`):
+
+| Gate | Exact Command | Exit Code | Result | Evidence / Notes |
+|---|---|---:|---|---|
+| Rust format & clippy | `cargo fmt --all -- --check; cargo clippy --workspace --all-targets -- -D warnings` | `0` | Clean (`0` diffs, `0` warnings) | All 15 Rust workspace crates |
+| Rust full workspace tests | `cargo test --workspace` | `0` | Passed across all 15 crates (`domain` 7/7, `fundamentals` 2/2, `storage` 10/10, `strategy` 3/3, `backtest` 1/1 + 5/5 `quant_tests`, `forecast` 4/4, `retrieval` 4/4 + 4/4 `eval_analysts`, `application` 5/5 lib + 2/5 e2e non-live + 2/3 reconciliation non-live, 4 live-network tests `#[ignore]`) | Exercises real local Ollama `gemma4:e2b` in `e2e_idx_research_signal_event_study_and_grounded_report` |
+| Desktop lint & typecheck | `npm run lint; npm run typecheck` (in `apps/desktop/ui`) | `0` | Clean (`0` ESLint errors/warnings, clean TypeScript) | Covers new IPC & QuantTerminal types |
+| Desktop Vitest unit suite | `npm test` (in `apps/desktop/ui`) | `0` | `3` test files, `19` tests passed (0 stderr warnings) | Includes `CommandBar`, `BentoGrid`, `ForecastCard` tabular accessibility, `BacktestPanel` manifest/cost breakdown, `AiAnalystsPanel` FTS5 search & `.md` export |
+| Desktop production build | `npm run build` (in `apps/desktop/ui`) | `0` | `vite build` succeeded cleanly in `1.57s` | Bundled JS `390.44 kB` + `182.39 kB` (`lightweight-charts`) |
+| Desktop dependency audit | `npm audit` (in `apps/desktop/ui`) | `0` | `found 0 vulnerabilities` | Clean |
+| Desktop Playwright E2E + A11y | `node tests/e2e/desktop-ui.mjs` | `0` | `PASSED. Console errors: 0` | `1440px`/`1366px`/`1024px`, Light/Dark, `reduced-motion: reduce`, [desktop-terminal-bento.png](file:///d:/SEMESTER13/KodeProject/MarketPlus/MarketPlus/MarketPlus/docs/screenshots/desktop/desktop-terminal-bento.png) |
+| WCAG 2.2 AA Contrast Check | `node scripts/check-contrast.mjs` | `0` | `PASS (light & dark themes >= 4.5:1)` | CSS design tokens verified |
+| Allowlist & License Guard | `node scripts/check-allowlist-and-licenses.mjs` | `0` | `allowlist check: PASS (0 violations)`; `license check: PASS (560 workspace + transitive crates, 0 copyleft)` | Zero copyleft runtime dependencies |
+| Secret Scan | `python scripts/secret_scan.py` | `0` | `secret_scan: PASS (0 secret patterns matched)` | Repo tree scanned |
+| Runtime No-Mock Guard | `bash scripts/no-mock-guard.sh` | `0` | `no-mock-guard: PASS` | Production paths clean |
+| Python Sidecar Lint | `ruff check research` | `0` | `All checks passed!` | Offline `research/` sidecar clean |
+| Android Gradle Lint & Unit Tests | `./gradlew.bat :shared:testDebugUnitTest :androidApp:lintDebug :androidApp:testDebugUnitTest --no-daemon` | `0` | `BUILD SUCCESSFUL in 1m 59s` (`78` actionable tasks) | Verified Android compatibility after Rust updates |

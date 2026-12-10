@@ -2,6 +2,20 @@
 
 All notable changes to Market Plus are documented in this file using Semantic Versioning.
 
+## [Unreleased] - `feat/sprint-02-quant-research` (Sprint 2 Hardening & BSA Traceability)
+
+### Added & Improved
+- **Market Calendars & Point-in-Time Fundamentals (`crates/domain`, `crates/fundamentals`, `crates/storage`)**:
+  - Added canonical H7/H20 session progression helpers (`IDX_BEI_WIB_2026_V1`, `CRYPTO_24X7_UTC_V1`, `FX_WEEKDAY_UTC_V1`) in `crates/domain/src/idx_calendar.rs`.
+  - Added `FORMULA_VERSION` (`2.7.0`), `available_ts`, `coverage_pct`, and `missing_concepts` to `FundamentalRatios` plus explicit point-in-time restatement and LQ45 constituent tests.
+- **Reproducible Backtest Manifest, Ledger Conservation & Forecast Embargo (`crates/backtest`, `crates/forecast`)**:
+  - Added `ExperimentManifest`, `CostBreakdown` (gross P&L, fees, slippage, spread, expectancy, cash+inventory conservation check), and `run_cost_sensitivity` (`[0.5x, 1.0x, 2.0x]`).
+  - Upgraded `crates/forecast` to compute calendar-aware `maturity_ts` + `calendar_id`, strictly purged/embargoed walk-forward folds (`test_start = split + horizon_days`), OOS `MAE`/`RMSE`/`directional_accuracy`/`sample_count`/`regime_label`, and checked maturity gating (`score_matured_entry_checked`).
+- **Read-Only AI Tool Allowlist, Audit Log, FTS5 Search & Desktop Accessibility (`crates/retrieval`, `crates/application`, `apps/desktop`)**:
+  - Added explicit `ReadOnlyAnalystTool` validation denying write/order/shell/SQL tools, expanded prompt-injection sanitization, AI consensus audit logging, `search_research_corpus` (FTS5), and Obsidian `.md` memo export IPC + UI (`AiAnalystsPanel`).
+  - Surfaced accessible semantic `<table scope="col">` quantile alternatives and calendar/OOS metrics in `ForecastCard`, and `ExperimentManifest` + `CostBreakdown` + copy action in `BacktestPanel`.
+  - Added `docs/REPO_AUDIT.md`, `docs/RISK_REGISTER.md`, `corpus/decisions/ADR-003-sprint2-quant-research-reconciliation.md`, and updated `docs/REQUIREMENTS_TRACEABILITY.md` (`FR-001..FR-083`, `AC-01..AC-17`).
+
 ## [2.6.0] - 2026-12-10 (Sprint 2 Quant Terminal, 7D/20D Forecast & Local AI Analysts)
 
 ### Added & Improved

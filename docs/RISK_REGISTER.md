@@ -1,0 +1,12 @@
+# Sprint 2 Risk Register — Quantitative Research & Intelligence Workbench
+
+| ID | Risk Description | Category | Severity | Likelihood | Mitigation / Control in Code | Residual Status |
+|---|---|---|---|---|---|---|
+| **RSK-01** | Commercial IDX Broker Summary / real-time Level 1 data feed licensing | Data Rights | High | High | Keep commercial IDX Broker HTTP API `BLOCKED`; support authorized CSV/JSON import with explicit `statistical proxy` disclaimer (`ADR-007`). | Mitigated / Blocked on user license |
+| **RSK-02** | Look-ahead or survivorship bias in backtest or PIT filings | Quant Correctness | Critical | Low | Enforce next-bar causal fills (`signals[i - 1] -> bars[i]`), `published_ts <= as_of_ts`, `available_ts <= as_of`, lookahead canary tests (`quant_tests.rs`, `storage`). | Controlled & tested |
+| **RSK-03** | Forecast overlapping target leakage or false positive ML promotion | Quant Modeling | High | Medium | Strict embargo gap `split + horizon_days`, block-bootstrap 90% CI > 0 vs both `M0` & `M1`, 80% coverage band `[0.70, 0.90]`, premature scoring error (`score_matured_entry_checked`). | Controlled & tested |
+| **RSK-04** | Yahoo Finance / scraping Terms of Service redistribution risk | Compliance | Medium | Medium | Local single-user research workstation only; allowlist + license guard (`check-allowlist-and-licenses.mjs`); no bulk redistribution. | Controlled |
+| **RSK-05** | Local Ollama unavailable, `:cloud` model leakage, or hallucinated numbers | AI Safety | High | Medium | Loopback check (`127.0.0.1`/`localhost`/`::1`), `:cloud` tag exclusion, `ReadOnlyAnalystTool` allowlist, `verify_numeric_traceability`, banned-phrase filter, deterministic fallback. | Controlled & tested |
+| **RSK-06** | Untrusted filing/news prompt injection attempting order placement | Security | High | Low | `sanitize_untrusted_text` neutralizes injection patterns, zero order/execution/shell/SQL tools exist in codebase, `audit_event` logs every AI run. | Controlled & tested |
+| **RSK-07** | Android release keystore mismatch wiping user's existing SQLite DB | Release Ops | Medium | Low | Never sign release APK with debug key; keep `MARKETPLUS_KEYSTORE_PASS` out of repo/logs and document `apksigner` command for local signing. | Controlled |
+| **RSK-08** | FX tick-volume misinterpretation vs centralized exchange volume | Data Semantics | Low | Medium | Explicit `VolumeKind::Unavailable` / tick-volume labeling and `FX_WEEKDAY_UTC_V1` calendar badge in secondary Crypto/FX workspace. | Controlled |

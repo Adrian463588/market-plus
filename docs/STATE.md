@@ -1,6 +1,6 @@
 # Market Plus — Phase 0 to Phase 5 state inventory (`v2.6.0` verified)
 
-Updated after Sprint 2 Quant Terminal (`v2.6.0`, `2026-12-10`).
+Updated after Sprint 2 Quant Research & Hardening (`feat/sprint-02-quant-research`, `2026-12-10`; base `v2.6.0` on `main@0e832af`).
 Primary Android target device: **Samsung Galaxy S20 Ultra (`RRCN3008VYE`, `SM_G988B`, Android API 33)** (currently running release-signed `v2.5.0`, `versionCode 250`).
 
 ## 1. Acceptance and feature classification
