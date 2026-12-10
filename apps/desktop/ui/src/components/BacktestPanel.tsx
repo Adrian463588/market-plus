@@ -1,6 +1,16 @@
+import { useState } from 'react';
 import type { Locale } from '../i18n';
-import type { BacktestReport, Instrument, ModelCard } from '../ipc';
+import {
+  api,
+  BacktestReport,
+  canonicalKey,
+  Instrument,
+  ModelCard,
+  QuantBacktestReport,
+  SweepReport,
+} from '../ipc';
 import { ConceptHelpButton } from './ConceptHelpButton';
+import { DisclaimerNote } from './DisclaimerNote';
 
 interface BacktestPanelProps {
   selectedInstrument: Instrument;
@@ -29,6 +39,38 @@ export function BacktestPanel({
   onRunBacktest,
   onEvaluateMlBaseline,
 }: BacktestPanelProps) {
+  const [presetId, setPresetId] = useState<'sma-cross' | 'rsi-mean-reversion' | 'donchian-breakout' | 'buy-and-hold'>('sma-cross');
+  const [quantReport, setQuantReport] = useState<QuantBacktestReport | null>(null);
+  const [sweepReport, setSweepReport] = useState<SweepReport | null>(null);
+  const [quantBusy, setQuantBusy] = useState(false);
+  const [quantErr, setQuantErr] = useState<string | null>(null);
+
+  const runQuantPreset = async () => {
+    setQuantBusy(true);
+    setQuantErr(null);
+    try {
+      const rep = await api.runQuantBacktest(canonicalKey(selectedInstrument.id), presetId);
+      setQuantReport(rep);
+    } catch (e) {
+      setQuantErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setQuantBusy(false);
+    }
+  };
+
+  const runSweep = async () => {
+    setQuantBusy(true);
+    setQuantErr(null);
+    try {
+      const sw = await api.runQuantSweep(canonicalKey(selectedInstrument.id), [5, 10, 20], [20, 50, 100]);
+      setSweepReport(sw);
+    } catch (e) {
+      setQuantErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setQuantBusy(false);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div className="mp-card">
@@ -152,6 +194,90 @@ export function BacktestPanel({
             </table>
           </div>
         )}
+      </div>
+
+      <div className="mp-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <strong>Declarative Quant Engine &amp; Market Rules ({selectedInstrument.id.symbol})</strong>
+            <div className="mp-muted" style={{ fontSize: '12px' }}>
+              Next-bar open fills · T+2 settlement, ARA/ARB &amp; zero-volume rejection · Reproducible config &amp; data hashes
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <label htmlFor="mp-quant-preset" className="mp-sr-only">Strategy preset</label>
+            <select
+              id="mp-quant-preset"
+              value={presetId}
+              onChange={(e) => setPresetId(e.target.value as typeof presetId)}
+              style={{
+                minHeight: '36px',
+                padding: '4px 10px',
+                borderRadius: 'var(--mp-radius-sm)',
+                border: '1px solid var(--mp-border-strong)',
+                background: 'var(--mp-surface)',
+                color: 'var(--mp-ink)',
+              }}
+            >
+              <option value="sma-cross">SMA Cross (20/50)</option>
+              <option value="rsi-mean-reversion">RSI Mean Reversion (14)</option>
+              <option value="donchian-breakout">Donchian Breakout (20/10)</option>
+              <option value="buy-and-hold">Buy &amp; Hold Benchmark</option>
+            </select>
+            <button type="button" className="mp-btn" disabled={quantBusy} onClick={runQuantPreset}>
+              {quantBusy ? 'Running…' : 'Run Preset'}
+            </button>
+            <button type="button" className="mp-btn" disabled={quantBusy} onClick={runSweep}>
+              Run Parameter Sweep
+            </button>
+          </div>
+        </div>
+        {quantErr && <div className="mp-banner mp-banner-warn">{quantErr}</div>}
+        {quantReport && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
+            <div className="mp-muted">
+              Profile: <strong>{quantReport.profile_id}</strong> · Config SHA: <code>{quantReport.config_hash.slice(0, 12)}</code> ·
+              Data SHA: <code>{quantReport.data_hash.slice(0, 12)}</code> · Engine {quantReport.engine_version}
+            </div>
+            <table className="mp-table">
+              <thead>
+                <tr>
+                  <th>Return %</th>
+                  <th>CAGR %</th>
+                  <th>Sharpe</th>
+                  <th>Calmar</th>
+                  <th>Max DD (Dur)</th>
+                  <th>Alpha / Beta / IR</th>
+                  <th>Trades (Rej)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>{quantReport.metrics.total_return_pct.toFixed(2)}%</td>
+                  <td>{quantReport.metrics.cagr_pct.toFixed(2)}%</td>
+                  <td>{quantReport.metrics.sharpe.toFixed(2)}</td>
+                  <td>{quantReport.metrics.calmar.toFixed(2)}</td>
+                  <td className="mp-down">
+                    {quantReport.metrics.max_drawdown_pct.toFixed(2)}% ({quantReport.metrics.max_drawdown_duration_bars}b)
+                  </td>
+                  <td>
+                    {quantReport.metrics.alpha.toFixed(2)}% / {quantReport.metrics.beta.toFixed(2)} /{' '}
+                    {quantReport.metrics.information_ratio.toFixed(2)}
+                  </td>
+                  <td>
+                    {quantReport.metrics.trade_count} ({quantReport.metrics.rejected_fills})
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        {sweepReport && (
+          <div className="mp-banner mp-banner-warn" style={{ fontSize: '12px' }}>
+            {sweepReport.deflated_sharpe_warning} (Best: fast={sweepReport.best_fast}, slow={sweepReport.best_slow})
+          </div>
+        )}
+        <DisclaimerNote context="backtest" compact />
       </div>
 
       {mlCard && (

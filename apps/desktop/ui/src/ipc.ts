@@ -566,6 +566,33 @@ export const api = {
   startCryptoStream: (instrumentKey: string, interval: string) =>
     call<string>('start_crypto_stream', { instrumentKey, interval }),
   stopCryptoStream: () => call<boolean>('stop_crypto_stream'),
+  evaluateDataQuality: (instrumentKey: string, interval: string) =>
+    call<DataQualityReport>('evaluate_data_quality', { instrumentKey, interval }),
+  runQuantBacktest: (
+    instrumentKey: string,
+    strategyIdOrToml: string,
+    initialCapital?: number,
+    enforceMarketRules?: boolean,
+  ) =>
+    call<QuantBacktestReport>('run_quant_backtest', {
+      instrumentKey,
+      strategyIdOrToml,
+      initialCapital,
+      enforceMarketRules,
+    }),
+  runQuantSweep: (instrumentKey: string, fastGrid: number[], slowGrid: number[]) =>
+    call<SweepReport>('run_quant_sweep', { instrumentKey, fastGrid, slowGrid }),
+  runForecast: (instrumentKey: string, horizonDays: number, persist = true) =>
+    call<ForecastReport>('run_forecast', { instrumentKey, horizonDays, persist }),
+  scoreMaturedForecasts: (instrumentKey?: string) =>
+    call<ForecastWithEvaluation[]>('score_matured_forecasts', { instrumentKey }),
+  runAiAnalysts: (instrumentKey: string, modelTag?: string) =>
+    call<AnalystConsensusReport>('run_ai_analysts', { instrumentKey, modelTag }),
+  saveWorkspaceLayout: (layout: WorkspaceLayoutRecord) =>
+    call<void>('save_workspace_layout', { layout }),
+  listWorkspaceLayouts: () => call<WorkspaceLayoutRecord[]>('list_workspace_layouts'),
+  compareInstruments: (instrumentKeys: string[]) =>
+    call<CompareReport>('compare_instruments', { instrumentKeys }),
 };
 
 export interface LiveKlinePush {
@@ -750,4 +777,176 @@ export interface ForexM5Report {
       methodology_note: string;
     };
   };
+}
+
+export interface DataQualityReport {
+  instrument_key: string;
+  interval: string;
+  bar_count: number;
+  missing_bars: number;
+  max_zero_volume_streak: number;
+  split_jump_timestamps: number[];
+  stale: boolean;
+  age_ms: number;
+  passed: boolean;
+  warnings: string[];
+}
+
+export interface QuantMetrics {
+  total_return_pct: number;
+  cagr_pct: number;
+  annual_vol_pct: number;
+  sharpe: number;
+  sortino: number;
+  calmar: number;
+  max_drawdown_pct: number;
+  max_drawdown_duration_bars: number;
+  turnover: number;
+  exposure_pct: number;
+  win_rate_pct: number;
+  profit_factor: number;
+  benchmark_return_pct: number;
+  alpha: number;
+  beta: number;
+  information_ratio: number;
+  trade_count: number;
+  rejected_fills: number;
+  annual_trading_days: number;
+}
+
+export interface QuantBacktestReport {
+  simulated: boolean;
+  strategy_id: string;
+  strategy_name: string;
+  instrument_key: string;
+  profile_id: string;
+  config_hash: string;
+  data_hash: string;
+  engine_version: string;
+  metrics: QuantMetrics;
+  rejected_reasons: string[];
+  disclaimer: string;
+}
+
+export interface SweepTrialPoint {
+  fast_period: number;
+  slow_period: number;
+  total_return_pct: number;
+  sharpe: number;
+  max_drawdown_pct: number;
+  trade_count: number;
+}
+
+export interface SweepReport {
+  sweep_id: string;
+  instrument_key: string;
+  strategy_id: string;
+  trial_count: number;
+  best_fast: number;
+  best_slow: number;
+  best_sharpe: number;
+  deflated_sharpe: number;
+  deflated_sharpe_warning: string;
+  trials: SweepTrialPoint[];
+}
+
+export interface ForecastReport {
+  instrument_key: string;
+  horizon_days: number;
+  as_of_ts: number;
+  maturity_ts: number;
+  spot_price: number;
+  q10_ret: number;
+  q50_ret: number;
+  q90_ret: number;
+  q10_price: number;
+  q50_price: number;
+  q90_price: number;
+  model_name: string;
+  promoted: boolean;
+  status_label: string;
+  folds_evaluated: number;
+  pinball_loss_oos: number;
+  baseline_m0_pinball: number;
+  baseline_m1_pinball: number;
+  mase: number;
+  coverage_80_oos: number;
+  ci90_improvement_low: number;
+  ci90_improvement_high: number;
+  pit_bins: number[];
+  disclaimer: string;
+}
+
+export interface ForecastLedgerEntry {
+  id: string;
+  instrument_key: string;
+  horizon_days: number;
+  model_name: string;
+  promoted: boolean;
+  status_label: string;
+  as_of_ts: number;
+  maturity_ts: number;
+  spot_price: number;
+  q10_ret: number;
+  q50_ret: number;
+  q90_ret: number;
+  q10_price: number;
+  q50_price: number;
+  q90_price: number;
+  pinball_loss_oos: number;
+  coverage_80_oos: number;
+  created_at_ts: number;
+}
+
+export interface ForecastEvaluationRecord {
+  forecast_id: string;
+  realized_price: number;
+  realized_log_ret: number;
+  in_80_band: boolean;
+  pinball_q10: number;
+  pinball_q50: number;
+  pinball_q90: number;
+  scored_at_ts: number;
+}
+
+export interface ForecastWithEvaluation {
+  forecast: ForecastLedgerEntry;
+  evaluation: ForecastEvaluationRecord | null;
+}
+
+export interface RoleBrief {
+  role: string;
+  summary: string;
+  cited_fact_ids: string[];
+  status: string;
+  warnings: string[];
+}
+
+export interface AnalystConsensusReport {
+  instrument_key: string;
+  as_of_iso: string;
+  model_used: string;
+  offline_fallback: boolean;
+  roles: RoleBrief[];
+  synthesis: string;
+  cited_fact_ids: string[];
+  disclaimer: string;
+}
+
+export interface WorkspaceLayoutRecord {
+  layout_id: string;
+  name: string;
+  tiles_json: string;
+  updated_at_ts: number;
+}
+
+export interface CompareReport {
+  instruments: Array<{
+    instrument_key: string;
+    bar_count: number;
+    total_return_pct: number;
+    annualized_vol_pct: number;
+    series: Array<{ ts: number; return_pct: number }>;
+  }>;
+  correlations: Array<[string, string, number]>;
 }

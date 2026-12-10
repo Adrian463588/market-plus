@@ -1,10 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AiAnalystsPanel } from './components/AiAnalystsPanel';
 import { BacktestPanel } from './components/BacktestPanel';
+import { BentoGrid } from './components/BentoGrid';
 import { ChartWorkspace, PlanOverlay } from './components/ChartWorkspace';
+import { CommandBar } from './components/CommandBar';
+import { ComparePanel } from './components/ComparePanel';
 import { ConceptHelpButton } from './components/ConceptHelpButton';
+import { DisclaimerNote } from './components/DisclaimerNote';
+import { ForecastCard } from './components/ForecastCard';
 import { JournalPanel } from './components/JournalPanel';
 import { ScreenerPanel } from './components/ScreenerPanel';
 import { SettingsPanel } from './components/SettingsPanel';
+import type { ParsedCommand } from './utils/commandParser';
 import { Locale, STRINGS } from './i18n';
 import {
   AlertRule,
@@ -20,6 +27,8 @@ import {
   DiagnosticsSnapshot,
   EquityResearchReport,
   FearGreedPoint,
+  ForecastReport,
+  ForecastWithEvaluation,
   ForexM5Report,
   FundamentalSnapshot,
   GroundedExplanation,
@@ -43,11 +52,13 @@ import {
 
 type NavTab =
   | 'markets'
+  | 'terminal'
   | 'chart'
   | 'screener'
   | 'fundamentals'
   | 'flow'
   | 'cryptofx'
+  | 'compare'
   | 'sentiment'
   | 'backtest'
   | 'journal'
@@ -67,6 +78,10 @@ function NavIcon({ id }: { id: NavTab }) {
     'aria-hidden': true as const,
   };
   switch (id) {
+    case 'terminal':
+      return <svg {...common}><rect x="2" y="2.5" width="5" height="5" rx="1" /><rect x="9" y="2.5" width="5" height="5" rx="1" /><rect x="2" y="9" width="12" height="4.5" rx="1" /></svg>;
+    case 'compare':
+      return <svg {...common}><path d="M3 11l3.5-4 3 2.5L13 5M3 5l3.5 3.5L10 6l3 4" /></svg>;
     case 'markets':
       return <svg {...common}><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M5 9.5L7.5 7l2 1.8L12 5.5" /></svg>;
     case 'chart':
@@ -138,6 +153,11 @@ export function App() {
   const [backtest, setBacktest] = useState<BacktestReport | null>(null);
   const [mlCard, setMlCard] = useState<ModelCard | null>(null);
   const [mlBusy, setMlBusy] = useState(false);
+  const [forecastHorizon, setForecastHorizon] = useState<7 | 20>(7);
+  const [forecast, setForecast] = useState<ForecastReport | null>(null);
+  const [forecastLedger, setForecastLedger] = useState<ForecastWithEvaluation[]>([]);
+  const [forecastBusy, setForecastBusy] = useState(false);
+  const [compareInitKeys, setCompareInitKeys] = useState<string[] | undefined>(undefined);
   const [journalTrack, setJournalTrack] = useState<JournalTrackRecord | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationWithEval[]>([]);
   const [manualPositions, setManualPositions] = useState<ManualPosition[]>([]);
@@ -781,6 +801,84 @@ export function App() {
     }
   };
 
+  const handleRunForecast = async (horizonOverride?: 7 | 20) => {
+    const h = horizonOverride ?? forecastHorizon;
+    setForecastBusy(true);
+    setErrorMsg(null);
+    try {
+      const rep = await api.runForecast(selectedKey, h, true);
+      setForecast(rep);
+      const ledger = await api.scoreMaturedForecasts(selectedKey);
+      setForecastLedger(ledger);
+      setStatusMsg(`${selectedInstrument.id.symbol} ${h}D forecast: ${rep.status_label}`);
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setForecastBusy(false);
+    }
+  };
+
+  const handleScoreForecastLedger = async () => {
+    setErrorMsg(null);
+    try {
+      const ledger = await api.scoreMaturedForecasts(selectedKey);
+      setForecastLedger(ledger);
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleTerminalCommand = async (parsed: ParsedCommand, matched?: Instrument) => {
+    if (matched) {
+      await handleSelectInstrument(matched, parsed.mnemonic === 'GP' || parsed.mnemonic === 'DES');
+    }
+    switch (parsed.mnemonic) {
+      case 'GP':
+        setTab('chart');
+        break;
+      case 'DES':
+        setTab('terminal');
+        break;
+      case 'N':
+        setLabsOpen(true);
+        setTab('sentiment');
+        break;
+      case 'FA':
+        setTab('fundamentals');
+        break;
+      case 'BT':
+        setLabsOpen(true);
+        setTab('backtest');
+        break;
+      case 'FC': {
+        const h: 7 | 20 = parsed.arg?.trim() === '20' ? 20 : 7;
+        setForecastHorizon(h);
+        setTab('terminal');
+        break;
+      }
+      case 'CMP': {
+        if (parsed.compareSymbols.length > 0) {
+          const keys = parsed.compareSymbols
+            .map((sym) => instruments.find((i) => i.id.symbol.toUpperCase() === sym))
+            .filter((i): i is Instrument => Boolean(i))
+            .map((i) => canonicalKey(i.id));
+          if (keys.length > 0) setCompareInitKeys(keys);
+        }
+        setLabsOpen(true);
+        setTab('compare');
+        break;
+      }
+      case 'SCR':
+        setTab('screener');
+        break;
+      case 'AI':
+        setLabsOpen(true);
+        setTab('ai');
+        break;
+    }
+    setStatusMsg(`Executed command: ${parsed.raw}`);
+  };
+
   const filteredInstruments = useMemo(() => {
     const q = search.trim().toLowerCase();
     return instruments.filter((i) => {
@@ -795,6 +893,7 @@ export function App() {
   }, [instruments, search, assetFilter]);
 
   const primaryNavItems: Array<{ id: NavTab; label: string }> = [
+    { id: 'terminal', label: 'Terminal' },
     { id: 'chart', label: t.navChart },
     { id: 'markets', label: t.navMarkets },
     { id: 'screener', label: t.navScreener },
@@ -805,6 +904,7 @@ export function App() {
   ];
 
   const labsNavItems: Array<{ id: NavTab; label: string }> = [
+    { id: 'compare', label: 'Compare' },
     { id: 'journal', label: t.navJournal },
     ...(labsBacktest ? [{ id: 'backtest' as NavTab, label: t.navBacktest }] : []),
     ...(labsSentiment ? [{ id: 'sentiment' as NavTab, label: t.navSentiment }] : []),
@@ -943,6 +1043,7 @@ export function App() {
           ☰
         </button>
         <strong>{t.appName}</strong>
+        <CommandBar instruments={instruments} onExecute={(p, m) => void handleTerminalCommand(p, m)} />
         <div style={{ position: 'relative' }}>
           <input
             id="mp-symbol-search"
@@ -1222,6 +1323,62 @@ export function App() {
             <div role="status" className="mp-card" style={{ background: 'var(--mp-pastel-blue)', padding: '10px 14px' }}>
               {statusMsg}
             </div>
+          )}
+
+          {tab === 'terminal' && (
+            <BentoGrid
+              layoutId="sprint2-default"
+              tiles={[
+                {
+                  id: 'forecast',
+                  title: `Quantile Forecast (${selectedInstrument.id.symbol})`,
+                  spanCols: 8,
+                  accentToken: 'var(--mp-pastel-lavender)',
+                  content: (
+                    <ForecastCard
+                      symbol={selectedInstrument.id.symbol}
+                      horizonDays={forecastHorizon}
+                      forecast={forecast}
+                      ledger={forecastLedger}
+                      busy={forecastBusy}
+                      onHorizonChange={(h) => setForecastHorizon(h)}
+                      onRunForecast={() => void handleRunForecast()}
+                      onScoreLedger={() => void handleScoreForecastLedger()}
+                    />
+                  ),
+                },
+                {
+                  id: 'stats',
+                  title: 'Session & Provenance',
+                  spanCols: 4,
+                  accentToken: 'var(--mp-pastel-blue)',
+                  content: (
+                    <div style={{ fontSize: '12px', display: 'grid', gap: '6px' }}>
+                      <div><strong>Instrument:</strong> {selectedKey}</div>
+                      <div><strong>Last Close:</strong> {lastBar ? lastBar.close : 'Not loaded'}</div>
+                      <div><strong>Bars Cached:</strong> {bars.length}</div>
+                      <div><strong>Feed State:</strong> {dataStateChip.label}</div>
+                      <button type="button" className="mp-btn mp-btn-primary" onClick={() => setTab('chart')}>
+                        Open Interactive Chart (GP)
+                      </button>
+                    </div>
+                  ),
+                },
+                {
+                  id: 'analysts',
+                  title: 'Local AI Research Consensus',
+                  spanCols: 12,
+                  accentToken: 'var(--mp-pastel-mint)',
+                  content: (
+                    <AiAnalystsPanel
+                      instrumentKey={selectedKey}
+                      symbol={selectedInstrument.id.symbol}
+                      ollamaHealth={ollamaHealth}
+                    />
+                  ),
+                },
+              ]}
+            />
           )}
 
           {tab === 'markets' && (
@@ -1987,19 +2144,35 @@ export function App() {
           )}
 
           {tab === 'backtest' && (
-            <BacktestPanel
-              selectedInstrument={selectedInstrument}
-              interval={interval}
-              locale={locale}
-              navBacktestLabel={t.navBacktest}
-              runBacktestLabel={t.runBacktest}
-              backtestEmptyHint={t.backtestEmptyHint}
-              backtest={backtest}
-              mlCard={mlCard}
-              mlBusy={mlBusy}
-              onRunBacktest={() => void handleRunBacktest()}
-              onEvaluateMlBaseline={() => void handleEvaluateMlBaseline()}
-            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <BacktestPanel
+                selectedInstrument={selectedInstrument}
+                interval={interval}
+                locale={locale}
+                navBacktestLabel={t.navBacktest}
+                runBacktestLabel={t.runBacktest}
+                backtestEmptyHint={t.backtestEmptyHint}
+                backtest={backtest}
+                mlCard={mlCard}
+                mlBusy={mlBusy}
+                onRunBacktest={() => void handleRunBacktest()}
+                onEvaluateMlBaseline={() => void handleEvaluateMlBaseline()}
+              />
+              <ForecastCard
+                symbol={selectedInstrument.id.symbol}
+                horizonDays={forecastHorizon}
+                forecast={forecast}
+                ledger={forecastLedger}
+                busy={forecastBusy}
+                onHorizonChange={(h) => setForecastHorizon(h)}
+                onRunForecast={() => void handleRunForecast()}
+                onScoreLedger={() => void handleScoreForecastLedger()}
+              />
+            </div>
+          )}
+
+          {tab === 'compare' && (
+            <ComparePanel instruments={instruments} initialKeys={compareInitKeys} />
           )}
 
           {tab === 'journal' && (
@@ -2027,33 +2200,41 @@ export function App() {
           )}
 
           {tab === 'ai' && (
-            <div className="mp-card">
-              <strong>Research Assistant (Advisory Only)</strong>
-              <p className="mp-muted" style={{ fontSize: '12px' }}>
-                {ollamaHealth?.model_ready
-                  ? `Connected to local assistant (${ollamaHealth.configured_model})`
-                  : 'AI model unavailable: local Ollama runtime is not connected. Deterministic rules, indicators, and ratios remain active; generated prose is withheld until a local model is configured.'}
-              </p>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                <input className="mp-input" style={{ flex: 1 }} value={aiQuery} onChange={(e) => setAiQuery(e.target.value)} aria-label="Ask about ratios, flow, or signals" />
-                <button className="mp-btn mp-btn-primary" onClick={handleExplainAi} disabled={loading}>
-                  {t.explainAction}
-                </button>
-              </div>
-              {explanation && (
-                <div style={{ marginTop: '14px', padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
-                  {explanation.abstain && (
-                    <div className="mp-badge mp-badge-amber" style={{ marginBottom: '8px' }}>Insufficient Evidence — Summary Withheld</div>
-                  )}
-                  <p>{explanation.thesis}</p>
-                  <div style={{ fontSize: '12px' }}>
-                    <strong>Sources:</strong> {explanation.evidence_ids.join(', ') || 'None'}
-                  </div>
-                  <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                    <strong>Risks:</strong> {explanation.risks.join('; ')}
-                  </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <AiAnalystsPanel
+                instrumentKey={selectedKey}
+                symbol={selectedInstrument.id.symbol}
+                ollamaHealth={ollamaHealth}
+              />
+              <div className="mp-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <strong>Grounded Single-Signal Explorer (Advisory Only)</strong>
+                <p className="mp-muted" style={{ fontSize: '12px' }}>
+                  {ollamaHealth?.model_ready
+                    ? `Connected to local assistant (${ollamaHealth.configured_model})`
+                    : 'AI model unavailable: local Ollama runtime is not connected. Deterministic rules, indicators, and ratios remain active; generated prose is withheld until a local model is configured.'}
+                </p>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input className="mp-input" style={{ flex: 1 }} value={aiQuery} onChange={(e) => setAiQuery(e.target.value)} aria-label="Ask about ratios, flow, or signals" />
+                  <button className="mp-btn mp-btn-primary" onClick={handleExplainAi} disabled={loading}>
+                    {t.explainAction}
+                  </button>
                 </div>
-              )}
+                {explanation && (
+                  <div style={{ marginTop: '6px', padding: '12px', background: 'var(--mp-surface-alt)', borderRadius: '8px' }}>
+                    {explanation.abstain && (
+                      <div className="mp-badge mp-badge-amber" style={{ marginBottom: '8px' }}>Insufficient Evidence — Summary Withheld</div>
+                    )}
+                    <p>{explanation.thesis}</p>
+                    <div style={{ fontSize: '12px' }}>
+                      <strong>Sources:</strong> {explanation.evidence_ids.join(', ') || 'None'}
+                    </div>
+                    <div style={{ fontSize: '12px', marginTop: '4px' }}>
+                      <strong>Risks:</strong> {explanation.risks.join('; ')}
+                    </div>
+                  </div>
+                )}
+                <DisclaimerNote context="ai" compact />
+              </div>
             </div>
           )}
 

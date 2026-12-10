@@ -50,7 +50,15 @@ try {
   await page.getByRole('button', { name: 'Toggle Drawings List' }).waitFor();
   await page.screenshot({ path: path.join(outDir, 'desktop-chart-terminal.png') });
 
-  // Switch to Screener and Markets overview tabs
+  // Verify Terminal (BentoGrid + ForecastCard + CommandBar)
+  const cmdBar = page.getByRole('combobox', { name: 'Terminal Command Bar (Ctrl+K)' });
+  await cmdBar.fill('BBCA.JK FC 20');
+  await cmdBar.press('Enter');
+  await page.getByText(/Quantile Forecast Band/i).waitFor();
+  await page.getByRole('note').first().waitFor();
+  await page.screenshot({ path: path.join(outDir, 'desktop-terminal-bento.png') });
+
+  // Switch back to Chart & Screener & Markets overview tabs
   await page.getByRole('button', { name: 'Screener' }).click();
   await page.getByRole('button', { name: 'Run Screener' }).waitFor();
   await page.getByRole('button', { name: 'Markets' }).click();

@@ -1,0 +1,162 @@
+import React from 'react';
+import { ForecastReport, ForecastWithEvaluation } from '../ipc';
+import { DisclaimerNote } from './DisclaimerNote';
+
+interface ForecastCardProps {
+  symbol: string;
+  horizonDays: 7 | 20;
+  forecast: ForecastReport | null;
+  ledger: ForecastWithEvaluation[];
+  busy: boolean;
+  onHorizonChange: (h: 7 | 20) => void;
+  onRunForecast: () => void;
+  onScoreLedger: () => void;
+}
+
+export const ForecastCard: React.FC<ForecastCardProps> = ({
+  symbol,
+  horizonDays,
+  forecast,
+  ledger,
+  busy,
+  onHorizonChange,
+  onRunForecast,
+  onScoreLedger,
+}) => {
+  const dirIcon = (r: number) => (r >= 0 ? '▲ +' : '▼ ');
+
+  return (
+    <div className="mp-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+        <div>
+          <strong>
+            Quantile Forecast Band ({symbol} · {horizonDays}D)
+          </strong>
+          <div className="mp-muted" style={{ fontSize: '12px' }}>
+            Walk-forward log-return bands (q10 / q50 / q90) gated against M0 &amp; M1 baselines
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={horizonDays === 7 ? 'mp-btn mp-btn-primary' : 'mp-btn'}
+            onClick={() => onHorizonChange(7)}
+          >
+            7D
+          </button>
+          <button
+            type="button"
+            className={horizonDays === 20 ? 'mp-btn mp-btn-primary' : 'mp-btn'}
+            onClick={() => onHorizonChange(20)}
+          >
+            20D
+          </button>
+          <button type="button" className="mp-btn" onClick={onScoreLedger}>
+            Score Matured
+          </button>
+          <button type="button" className="mp-btn mp-btn-primary" disabled={busy} onClick={onRunForecast}>
+            {busy ? 'Running…' : `Run ${horizonDays}D Forecast`}
+          </button>
+        </div>
+      </div>
+
+      {!forecast ? (
+        <div className="mp-empty">
+          Run a {horizonDays}D forecast to inspect out-of-sample pinball loss, 80% coverage, and Promotion Gate status.
+        </div>
+      ) : (
+        <>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <span
+              className="mp-badge"
+              style={{
+                background: forecast.promoted ? 'var(--mp-pastel-mint)' : 'var(--mp-pastel-amber)',
+                color: 'var(--mp-ink)',
+              }}
+            >
+              {forecast.promoted ? `✓ Promoted: ${forecast.model_name}` : `⚠ ${forecast.status_label}`}
+            </span>
+            <span className="mp-muted" style={{ fontSize: '12px' }}>
+              Active model: <strong>{forecast.model_name}</strong> · Folds: {forecast.folds_evaluated} · Coverage:{' '}
+              {(forecast.coverage_80_oos * 100).toFixed(1)}%
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+            <div style={{ padding: '10px', borderRadius: 'var(--mp-radius-sm)', background: 'var(--mp-pastel-rose)', border: '1px solid var(--mp-border)' }}>
+              <div className="mp-label">Lower 10% (q10)</div>
+              <strong>{forecast.q10_price.toFixed(2)}</strong>
+              <div style={{ fontSize: '12px', color: 'var(--mp-down)' }}>
+                {dirIcon(forecast.q10_ret)}
+                {(forecast.q10_ret * 100).toFixed(2)}%
+              </div>
+            </div>
+            <div style={{ padding: '10px', borderRadius: 'var(--mp-radius-sm)', background: 'var(--mp-pastel-blue)', border: '1px solid var(--mp-border)' }}>
+              <div className="mp-label">Median 50% (q50)</div>
+              <strong>{forecast.q50_price.toFixed(2)}</strong>
+              <div style={{ fontSize: '12px', color: forecast.q50_ret >= 0 ? 'var(--mp-up)' : 'var(--mp-down)' }}>
+                {dirIcon(forecast.q50_ret)}
+                {(forecast.q50_ret * 100).toFixed(2)}%
+              </div>
+            </div>
+            <div style={{ padding: '10px', borderRadius: 'var(--mp-radius-sm)', background: 'var(--mp-pastel-mint)', border: '1px solid var(--mp-border)' }}>
+              <div className="mp-label">Upper 90% (q90)</div>
+              <strong>{forecast.q90_price.toFixed(2)}</strong>
+              <div style={{ fontSize: '12px', color: 'var(--mp-up)' }}>
+                {dirIcon(forecast.q90_ret)}
+                {(forecast.q90_ret * 100).toFixed(2)}%
+              </div>
+            </div>
+            <div style={{ padding: '10px', borderRadius: 'var(--mp-radius-sm)', background: 'var(--mp-surface-alt)', border: '1px solid var(--mp-border)' }}>
+              <div className="mp-label">OOS Pinball Loss</div>
+              <strong>{forecast.pinball_loss_oos.toFixed(4)}</strong>
+              <div className="mp-muted" style={{ fontSize: '11px' }}>
+                M0 {forecast.baseline_m0_pinball.toFixed(4)} · M1 {forecast.baseline_m1_pinball.toFixed(4)}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {ledger.length > 0 && (
+        <div style={{ overflowX: 'auto' }}>
+          <div className="mp-label" style={{ marginBottom: '4px' }}>
+            Append-Only Forecast Ledger ({ledger.length} recent)
+          </div>
+          <table className="mp-table" style={{ width: '100%', fontSize: '12px' }}>
+            <thead>
+              <tr>
+                <th>Horizon</th>
+                <th>Model</th>
+                <th>Status</th>
+                <th>Spot</th>
+                <th>q10 / q90</th>
+                <th>Realized</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ledger.slice(0, 6).map(({ forecast: f, evaluation }) => (
+                <tr key={f.id}>
+                  <td>{f.horizon_days}D</td>
+                  <td>{f.model_name}</td>
+                  <td>{f.status_label}</td>
+                  <td>{f.spot_price.toFixed(2)}</td>
+                  <td>
+                    {f.q10_price.toFixed(2)} – {f.q90_price.toFixed(2)}
+                  </td>
+                  <td>
+                    {evaluation
+                      ? `${evaluation.realized_price.toFixed(2)} (${evaluation.in_80_band ? 'In 80%' : 'Outside'})`
+                      : 'Pending maturity'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <DisclaimerNote context="forecast" compact />
+    </div>
+  );
+};
