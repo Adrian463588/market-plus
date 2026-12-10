@@ -2773,4 +2773,137 @@ mod tests {
             .unwrap()
             .is_empty());
     }
+
+    #[test]
+    fn point_in_time_filings_restatements_and_constituents_respect_as_of() {
+        let store = SqliteResearchStore::open_in_memory().unwrap();
+        let bbca = InstrumentId::new("IDX", "BBCA", AssetClass::Equity, "IDR").unwrap();
+        let bmri = InstrumentId::new("IDX", "BMRI", AssetClass::Equity, "IDR").unwrap();
+        store
+            .upsert_instrument(&Instrument {
+                id: bbca.clone(),
+                name: "Bank Central Asia".into(),
+                tick_size: Decimal::from(25),
+                lot_size: Decimal::from(100),
+                timezone: "Asia/Jakarta".into(),
+                sector: Some("Banking".into()),
+                active: true,
+            })
+            .unwrap();
+        store
+            .upsert_instrument(&Instrument {
+                id: bmri.clone(),
+                name: "Bank Mandiri".into(),
+                tick_size: Decimal::from(25),
+                lot_size: Decimal::from(100),
+                timezone: "Asia/Jakarta".into(),
+                sector: Some("Banking".into()),
+                active: true,
+            })
+            .unwrap();
+
+        let t1 = 1_790_000_000_000i64;
+        let t2 = 1_791_000_000_000i64;
+        let t3 = 1_792_000_000_000i64;
+
+        let f_orig = Filing {
+            id: "bbca-q3-rev1".into(),
+            instrument_id: bbca.clone(),
+            period_end: "2026-09-30".into(),
+            published_ts: t2,
+            received_ts: t2 + 1000,
+            revision: 1,
+            currency: "IDR".into(),
+            source_url: "https://www.idx.co.id".into(),
+            content_hash: "rev1".into(),
+        };
+        let f_restate = Filing {
+            id: "bbca-q3-rev2".into(),
+            instrument_id: bbca.clone(),
+            period_end: "2026-09-30".into(),
+            published_ts: t3,
+            received_ts: t3 + 1000,
+            revision: 2,
+            currency: "IDR".into(),
+            source_url: "https://www.idx.co.id".into(),
+            content_hash: "rev2".into(),
+        };
+        store
+            .upsert_filing_and_facts(
+                &f_orig,
+                &[FinancialFact {
+                    filing_id: f_orig.id.clone(),
+                    concept: "net_income".into(),
+                    dimension: "default".into(),
+                    period_start: "2026-01-01".into(),
+                    period_end: "2026-09-30".into(),
+                    value: Some(Decimal::from(40_000)),
+                    unit: "IDR".into(),
+                    scale: 1_000_000_000,
+                    page: Some(1),
+                    confidence: 1.0,
+                }],
+            )
+            .unwrap();
+        store
+            .upsert_filing_and_facts(
+                &f_restate,
+                &[FinancialFact {
+                    filing_id: f_restate.id.clone(),
+                    concept: "net_income".into(),
+                    dimension: "default".into(),
+                    period_start: "2026-01-01".into(),
+                    period_end: "2026-09-30".into(),
+                    value: Some(Decimal::from(41_250)),
+                    unit: "IDR".into(),
+                    scale: 1_000_000_000,
+                    page: Some(1),
+                    confidence: 1.0,
+                }],
+            )
+            .unwrap();
+
+        // Before T2: zero filings leaked
+        assert!(store.query_filings_as_of(&bbca, t1).unwrap().is_empty());
+        // At T2: only rev1 visible with original 40_000 figure
+        let at_t2 = store.query_filings_as_of(&bbca, t2).unwrap();
+        assert_eq!(at_t2.len(), 1);
+        assert_eq!(at_t2[0].0.revision, 1);
+        assert_eq!(at_t2[0].1[0].value, Some(Decimal::from(40_000)));
+        // At T3: rev2 appears first while rev1 history remains preserved
+        let at_t3 = store.query_filings_as_of(&bbca, t3).unwrap();
+        assert_eq!(at_t3.len(), 2);
+        assert_eq!(at_t3[0].0.revision, 2);
+
+        // Historical LQ45 membership respects valid_to & available_ts
+        store
+            .upsert_index_membership(&IndexMembership {
+                index_id: "LQ45".into(),
+                instrument_id: bbca.clone(),
+                valid_from: t1,
+                valid_to: None,
+                available_ts: t1,
+                source: "IDX".into(),
+            })
+            .unwrap();
+        store
+            .upsert_index_membership(&IndexMembership {
+                index_id: "LQ45".into(),
+                instrument_id: bmri.clone(),
+                valid_from: t1,
+                valid_to: Some(t2),
+                available_ts: t1,
+                source: "IDX".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .query_index_constituents_as_of("LQ45", t1)
+                .unwrap()
+                .len(),
+            2
+        );
+        let lq_t2 = store.query_index_constituents_as_of("LQ45", t2).unwrap();
+        assert_eq!(lq_t2, vec![bbca]);
+    }
 }

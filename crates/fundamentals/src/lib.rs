@@ -6,12 +6,31 @@ use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+pub const FORMULA_VERSION: &str = "2.7.0";
+
+const CORE_FUNDAMENTAL_CONCEPTS: &[&str] = &[
+    "revenue",
+    "net_income",
+    "total_assets",
+    "total_liabilities",
+    "total_equity",
+    "operating_cash_flow",
+];
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FundamentalRatios {
     pub filing_id: String,
     pub period_end: String,
     pub published_ts: i64,
+    #[serde(default)]
+    pub available_ts: i64,
+    #[serde(default)]
+    pub formula_version: String,
     pub currency: String,
+    #[serde(default)]
+    pub coverage_pct: f64,
+    #[serde(default)]
+    pub missing_concepts: Vec<String>,
     pub pe_ratio: Option<f64>,
     pub pe_note: Option<String>,
     pub pb_ratio: Option<f64>,
@@ -188,11 +207,24 @@ pub fn compute_ratios(
         _ => None,
     };
 
+    let missing_concepts: Vec<String> = CORE_FUNDAMENTAL_CONCEPTS
+        .iter()
+        .filter(|&&c| fact_val(&map, c).is_none())
+        .map(|&c| c.to_string())
+        .collect();
+    let coverage_pct = ((CORE_FUNDAMENTAL_CONCEPTS.len() - missing_concepts.len()) as f64
+        / CORE_FUNDAMENTAL_CONCEPTS.len() as f64)
+        * 100.0;
+
     FundamentalRatios {
         filing_id: filing.id.clone(),
         period_end: filing.period_end.clone(),
         published_ts: filing.published_ts,
+        available_ts: filing.published_ts,
+        formula_version: FORMULA_VERSION.into(),
         currency: filing.currency.clone(),
+        coverage_pct,
+        missing_concepts,
         pe_ratio,
         pe_note,
         pb_ratio,
@@ -549,6 +581,13 @@ mod tests {
             },
         ];
         let r = compute_ratios(&filing, &facts, Some(1000.0), Some(100.0));
+        assert_eq!(r.formula_version, FORMULA_VERSION);
+        assert_eq!(r.available_ts, filing.published_ts);
+        assert!(r.coverage_pct < 100.0);
+        assert!(r.missing_concepts.contains(&"revenue".to_string()));
+        assert!(r
+            .missing_concepts
+            .contains(&"operating_cash_flow".to_string()));
         assert!(r.pe_ratio.is_none());
         assert!(r.pe_note.is_some());
         assert!(r.balance_sheet_reconciled);
@@ -566,7 +605,11 @@ mod tests {
                 filing_id: format!("f-{sym}"),
                 period_end: "2026-09-30".into(),
                 published_ts: 1000,
+                available_ts: 1000,
+                formula_version: FORMULA_VERSION.into(),
                 currency: "IDR".into(),
+                coverage_pct: 100.0,
+                missing_concepts: Vec::new(),
                 pe_ratio: Some(pe),
                 pe_note: None,
                 pb_ratio: Some(pb),
