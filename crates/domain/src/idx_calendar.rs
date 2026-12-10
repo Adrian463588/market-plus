@@ -146,6 +146,79 @@ pub fn align_idx_tick(price: f64) -> f64 {
     ((price / tick).round() * tick).max(tick)
 }
 
+/// Returns `true` when `utc_ms` falls on an eligible BEI weekday session (Mon-Fri WIB)
+/// and not on an official 2026 BEI holiday.
+pub fn is_idx_trading_day(utc_ms: i64) -> bool {
+    let (y, m, d, weekday, _, _, _) = wib_components(utc_ms);
+    if weekday >= 5 {
+        return false;
+    }
+    let wib_date = format!("{y:04}-{m:02}-{d:02}");
+    holiday_name_for_wib_date(&wib_date).is_none()
+}
+
+/// Advances `origin_utc_ms` by `sessions` eligible BEI WIB trading days.
+pub fn add_idx_trading_sessions(origin_utc_ms: i64, sessions: usize) -> i64 {
+    if sessions == 0 {
+        return origin_utc_ms;
+    }
+    let mut ts = origin_utc_ms;
+    let mut remaining = sessions;
+    let mut guard = 0usize;
+    while remaining > 0 && guard < sessions * 10 + 60 {
+        ts += 86_400_000;
+        if is_idx_trading_day(ts) {
+            remaining -= 1;
+        }
+        guard += 1;
+    }
+    ts
+}
+
+fn is_weekday_utc(utc_ms: i64) -> bool {
+    let days = utc_ms.div_euclid(1000).div_euclid(86_400);
+    let weekday = (days + 3).rem_euclid(7); // 0=Mon..4=Fri
+    weekday < 5
+}
+
+/// Advances `origin_utc_ms` by `sessions` eligible daily sessions on the instrument's
+/// canonical calendar and returns `(maturity_ts, calendar_id)`.
+pub fn add_market_sessions(
+    asset_class: crate::AssetClass,
+    venue: &str,
+    origin_utc_ms: i64,
+    sessions: usize,
+) -> (i64, &'static str) {
+    if venue.eq_ignore_ascii_case("IDX")
+        || matches!(
+            asset_class,
+            crate::AssetClass::Equity | crate::AssetClass::Index
+        )
+    {
+        return (
+            add_idx_trading_sessions(origin_utc_ms, sessions),
+            "IDX_BEI_WIB_2026_V1",
+        );
+    }
+    if matches!(asset_class, crate::AssetClass::Crypto) {
+        return (
+            origin_utc_ms + (sessions as i64) * 86_400_000,
+            "CRYPTO_24X7_UTC_V1",
+        );
+    }
+    let mut ts = origin_utc_ms;
+    let mut remaining = sessions;
+    let mut guard = 0usize;
+    while remaining > 0 && guard < sessions * 5 + 30 {
+        ts += 86_400_000;
+        if is_weekday_utc(ts) {
+            remaining -= 1;
+        }
+        guard += 1;
+    }
+    (ts, "FX_WEEKDAY_UTC_V1")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,5 +246,34 @@ mod tests {
         assert_eq!(idx_tick_size(4500.0), 10.0); // e.g. TLKM
         assert_eq!(idx_tick_size(6100.0), 25.0); // e.g. BBCA
         assert_eq!(align_idx_tick(6112.0), 6100.0);
+    }
+
+    #[test]
+    fn market_session_calendars_skip_closures() {
+        // 2026-08-14 03:00Z = Friday 10:00 WIB (just before weekend + Aug 17 holiday)
+        let fri_aug14_wib = 1_786_935_600_000 - 3 * 86_400_000;
+        assert_eq!(format_wib_date(fri_aug14_wib), "2026-08-14");
+        assert!(is_idx_trading_day(fri_aug14_wib));
+
+        let (idx_1, cal_idx) =
+            add_market_sessions(crate::AssetClass::Equity, "IDX", fri_aug14_wib, 1);
+        assert_eq!(cal_idx, "IDX_BEI_WIB_2026_V1");
+        assert_eq!(format_wib_date(idx_1), "2026-08-18");
+
+        // H7 from Aug 14 skips Aug 15-16 (wknd), Aug 17 (holiday), Aug 22-23 (wknd), Aug 25 (holiday)
+        let (idx_7, _) = add_market_sessions(crate::AssetClass::Equity, "IDX", fri_aug14_wib, 7);
+        assert_eq!(format_wib_date(idx_7), "2026-08-27");
+
+        // Crypto 24/7 calendar adds exact 7 * 24h
+        let (crypto_7, cal_c) =
+            add_market_sessions(crate::AssetClass::Crypto, "BINANCE", fri_aug14_wib, 7);
+        assert_eq!(cal_c, "CRYPTO_24X7_UTC_V1");
+        assert_eq!(crypto_7 - fri_aug14_wib, 7 * 86_400_000);
+
+        // FX skips UTC weekends (Aug 15-16, Aug 22-23) without IDX holidays
+        let (fx_7, cal_fx) =
+            add_market_sessions(crate::AssetClass::Fx, "GLOBAL_FX", fri_aug14_wib, 7);
+        assert_eq!(cal_fx, "FX_WEEKDAY_UTC_V1");
+        assert_eq!(format_wib_date(fx_7), "2026-08-25");
     }
 }
